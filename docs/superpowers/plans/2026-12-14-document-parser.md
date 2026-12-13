@@ -24,7 +24,7 @@
 - Pinned starting versions: `presidio-analyzer==2.2.366`, `spacy==3.8.21`, `en_core_web_lg==3.8.0`, `gliner==0.2.30`, `rapidocr==3.10.1`, GLiNER model `knowledgator/gliner-pii-large-v1.0` at revision `f847f54fbc97ad6e78bfa20ed9c5e5d5c43327b9`.
 - On Linux, `torch` comes from the CPU-only index, or it pulls in several GB of GPU files.
 - Follow `AGENTS.md`. Commits go straight to `main` in this new repo, one per task and one per fix. AI use is disclosed in `SUBMISSION.md`.
-- Helpers named in tests (`read`, `read_text`, `page`, `fields`, `codes`, `values`, `clean_text`, `assert_no_pii`, `system` and so on) live in `tests/helpers.py` and `tests/conftest.py`. Create each in the task that first uses it. `system` is the whole service in a temp folder, with `system.spy` standing in for both the local and external LLM.
+- Helpers named in tests (`read`, `read_text`, `page`, `fields`, `codes`, `values`, `clean_text`, `assert_no_pii`, `system` and so on) live in `tests/helpers.py` and `tests/conftest.py`. Create each in the task that first uses it. `system` wraps the same app as the `service` fixture from Task 3, but calls the pipeline directly, with `system.spy` standing in for both the local and external LLM.
 
 **Definition of done:** `docs/requirements.md`. Each requirement has a test in `tests/acceptance/`, written in Task 3 and marked `@pending("Task N")`. The task that builds it removes the mark. A task is finished only when its own marks are gone and `uv run pytest` passes.
 
@@ -83,7 +83,7 @@ def test_working_folder_is_untouched(repo):
 ```
 
 - [ ] **Step 2: Run** `uv run pytest tests/test_prove_fix.py -v`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Make a temporary git worktree at HEAD. Run the tests there and expect a pass. Undo the commit with `git revert --no-commit`, put `tests/`, `samples/` and `synthetic/` back to HEAD, and run again, expecting pytest exit code 1. Use the current Python with the worktree's `src` first on `PYTHONPATH`. Always remove the worktree.
+- [ ] **Step 3: Implement.** Make a temporary git worktree at HEAD. Run the tests there and expect a pass. Undo the commit with `git revert --no-commit`, put `tests/` and `samples/` back to HEAD, and run again, expecting pytest exit code 1. Use the current Python with the worktree's `src` first on `PYTHONPATH`. Always remove the worktree.
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit:** `feat: set up the project and a checker that proves fixes`
 
@@ -96,7 +96,7 @@ Everything else is tested against these documents. Follow `docs/test-data.md` fo
 - Test: `tests/test_synthetic.py`
 
 **Interfaces:**
-- Produces: `synthetic.generate.make(template: str, seed: int) -> Sample`; `Sample(name: str, data: bytes, truth: Truth)`; `Truth(doc_type: str, fields: dict[str, object], pii: list[tuple[str, str]], lookalikes: list[str])`, where `pii` is (kind, value) as printed. `TEMPLATES: list[str]`. `synthetic.scans.damage(image: np.ndarray, level: Literal["clean","scan","bad"], seed: int) -> np.ndarray`.
+- Produces: `synthetic.generate.make(template: str, seed: int) -> Sample`; `Sample(name: str, data: bytes, truth: Truth)`; `Truth(doc_type: str, fields: dict[str, object], pii: list[tuple[str, str]], lookalikes: list[str])`, where `pii` is (kind, value) as printed. `fields` lists every field for the type, with `None` for one the document doesn't show. `TEMPLATES: list[str]`. `synthetic.scans.damage(image: np.ndarray, level: Literal["clean","scan","bad"], seed: int) -> np.ndarray`.
 
 | Template | What it looks like |
 |---|---|
@@ -164,10 +164,10 @@ These are written before the service exists, and fail until it does.
 ```python
 def test_every_requirement_has_a_test():
     rows = read_requirements("docs/requirements.md")
-    assert {r.id for r in rows if r.task.isdigit()} == ids_tagged_in("tests/acceptance")
+    assert {r.id for r in rows if r.task.isdigit() and not r.id.startswith("DOC-")} == ids_tagged_in("tests/acceptance")
 
-def test_pending_marks_name_the_task_in_the_list():
-    for t in pending_tests(): assert t.task in tasks_for(t.requirement_ids)
+def test_no_test_is_left_pending_past_its_task():      # the list names the last task a requirement needs
+    for t in pending_tests(): assert all(t.task_number <= task_for(i) for i in t.requirement_ids)
 
 def test_the_leak_check_catches_leaks():
     truth = truth_with(pii=[("PERSON", "Murugan Selvaraj"), ("AADHAAR", "4821 7736 1094")])
@@ -177,7 +177,7 @@ def test_the_leak_check_catches_leaks():
 ```
 
 - [ ] **Step 2: Run** `uv run pytest tests/test_requirements_list.py -v`. Expected: FAIL.
-- [ ] **Step 3: Write one or more tests for every row** of `docs/requirements.md` that names a task, checking exactly what its "What the test checks" column says. Split a test where parts are built in different tasks, and mark each part with its own task.
+- [ ] **Step 3: Write one or more tests for every row** of `docs/requirements.md` that names a task, checking exactly what its "What the test checks" column says. Split a test where parts are built in different tasks, and mark each part with its own task. Two need more than HTTP: `forget_rule_results` swaps each type's `extract` for one that returns every field empty, and the EXT-1 test adds its pretend type to a temporary copy of `src/padpp` and runs that copy.
 - [ ] **Step 4: Run** `uv run pytest --requirements`. Expected: the suite passes, every requirement shows as pending or by document, and none as met. Read each failure reason with `-rx`: it must be that the service doesn't exist, not a mistake in the test.
 - [ ] **Step 5: Commit:** `test: add a test for every requirement`
 
@@ -433,7 +433,7 @@ def test_failed_check_drops_below_the_llm_line():
 ```
 
 - [ ] **Step 2: Run** `uv run pytest tests/doctypes tests/test_confidence.py -v`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Label matching ignores case and allows missing spaces. Board labels are tried before common ones, longest first. The total is the sum of `fixed_charges`, `energy_charges`, `taxes`, `other_charges`, `subsidy` (negative) and `arrears`; the last three are optional fields. Totals may differ by 1.00 for rounding. A board file can list `not_charged` fields, which stay empty and are never sent to an LLM. Base confidence is 0.95 for digital text and 0.90 times word confidence for OCR; a failed check multiplies by 0.55. Also check that the due date isn't before the bill date and the billing period isn't reversed.
+- [ ] **Step 3: Implement.** `extract` returns every field in `fields`, with the value `None` when it isn't found. Label matching ignores case and allows missing spaces. Board labels are tried before common ones, longest first. The total is the sum of `fixed_charges`, `energy_charges`, `taxes`, `other_charges`, `subsidy` (negative) and `arrears`; the last three are optional fields. Totals may differ by 1.00 for rounding. A board file can list `not_charged` fields, which stay empty and are never sent to an LLM. Base confidence is 0.95 for digital text and 0.90 times word confidence for OCR; a failed check multiplies by 0.55. Also check that the due date isn't before the bill date and the billing period isn't reversed.
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit:** `feat: extract electricity bills using board files`
 
@@ -496,7 +496,7 @@ def test_large_upload_never_touches_disk(client, monkeypatch):
 ```
 
 - [ ] **Step 2: Run** `uv run pytest -v`. Expected: the new tests FAIL.
-- [ ] **Step 3: Implement.** For now only fields with a `kind` are tokenised; text cleaning arrives in Task 11. The duplicate check uses a keyed hash of the file. Running a job again replaces its old result. Errors log the step and error type only. `padpp` creates `.env` with random keys on first run, then starts the API on port 8080 and the worker as a second process. FastAPI's default validation errors echo the input, so replace that handler.
+- [ ] **Step 3: Implement.** For now only fields with a `kind` are tokenised; text cleaning arrives in Task 11. The duplicate check uses a keyed hash of the file. Running a job again replaces its old result. Errors log the step and error type only. `padpp` creates `.env` with random keys only when there is no `.env`, no keys in the environment and no stored data. In any other case a missing key stops startup, because new keys would make stored data unreadable. It then starts the API on port 8080 and the worker as a second process. FastAPI's default validation errors echo the input, so replace that handler.
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Try it for real.** Run `uv run padpp`, upload `samples/bill_bescom.pdf` with `curl`, and read the result.
 - [ ] **Step 6: Commit:** `feat: process a bill from upload to JSON`
