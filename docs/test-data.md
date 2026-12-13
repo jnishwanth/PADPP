@@ -1,0 +1,50 @@
+# Where the test documents come from
+
+Every document in this repo is made up. The brief disqualifies any submission that contains real personal data.
+
+## How it works
+
+We copy the **structure** of official blank forms and published rules, then fill them with invented people and numbers. A generator in `synthetic/` draws each document and saves the correct answers next to it, so accuracy can be measured.
+
+## Sources
+
+| Document | Source | What we take from it |
+|---|---|---|
+| Sale deed, Tamil Nadu style | [Tamil Nadu Police Housing Corporation, blank model deed](http://tnphc.com/mel-sale-deed/SALE%20DEED-New%20Format%20(09.08.2017).pdf) | "VENDOR" and "PURCHASER", survey and sub-division numbers, "NORTH BY" boundaries. It names a real officer, whom we leave out. |
+| Sale deed, Karnataka style | [Karnataka registration department, blank deed for a first sale](https://igr.karnataka.gov.in/storage/pdf-files/Sale%20Deed%20(First%20Sale).pdf) | Lettered schedules, occupation and age, Khata number, acres and guntas |
+| Sale deed, general | [West Bengal registration department, blank model deed](https://wbregistration.gov.in/(S(vobyd5iu4xkwjyhmalclsgl0))/Help/Model_Sale_Deed.doc) | Full party wording with PAN, amount in figures and words, "butted and bounded by", witnesses |
+| BESCOM bill | [A redrawn bill with invented values](https://ebbillcalc.com/bescom-bill-explained/) (unofficial) | Section order and labels: RR No., Account ID, present and previous reading, surcharge, subsidy, net payable |
+| TANGEDCO bill | Articles only: [bill fields](https://www.tristarenergy.in/blog/understanding-tangedco-eb-bill), [consumer number](https://subspace.money/pay/tneb-bill-payment), [charges](https://powershutdown.in/tneb-bill-calculator/) (all unofficial) | Two-month cycle, 12-digit consumer number in 2-3-3-4 groups |
+| What any bill must show | [Maharashtra rules, 15.2.4](https://www.mahadiscom.in/consumer/wp-content/uploads/2017/11/SupplyCodeEnglishFinal20_01_2005.pdf) and [Punjab rules, Annexure 6](https://www.pspcl.in/pdfs/twenty-seventeen/07/SupplyCode20242507.pdf) | A check that our fake bills have the fields real ones are required to have |
+| Public notice, spreadsheet | None needed | Our own layouts |
+
+All were read on 14 Dec 2026. The source files are not copied into this repo.
+
+## Making sure a fake can't be a real person
+
+| Detail | Rule |
+|---|---|
+| Aadhaar | Always fails the official checksum |
+| PAN | Fourth letter is always D, which no real PAN uses. The brief's own example, `ABCDE1234F`, does the same. |
+| GSTIN | Built around one of those PANs |
+| TANGEDCO consumer number | Starts with region 00, which isn't among the region codes we found, such as 02, 04 and 08 |
+| BESCOM Account ID | Starts with 0000 |
+| Email | Ends in `example.com`, which is reserved for examples |
+| IFSC | Bank code `ZZZZ` |
+| Phone | Uses the pattern 90000 000xx. India has no range reserved for examples, so this is the weakest rule. |
+| Names and addresses | Invented combinations. Towns are real, because place names must look right to the detectors. |
+
+## What we won't use
+
+- **Sample deeds and bills from Scribd, Studocu or property sites.** Several look like real signed documents.
+- **Aadhaar and PAN image collections.** The ones we found appear to contain real cards.
+- **[Maskara](https://huggingface.co/datasets/somukandula/maskara-indian-pii-200k)**, a made-up text set of Indian personal data, is a possible extra test for the detectors. It would be downloaded for a benchmark, not copied here. We haven't checked it yet.
+
+## Known limits
+
+- No electricity board publishes a blank sample bill that we could find. Bill layouts are the least certain part. The two-state requirement is met, but real bills will differ.
+- The articles disagree on some Tamil Nadu details, such as whether homes pay a fixed charge. We leave the fixed charge out and treat this as a test layout, not as fact.
+- Registration stamps, which carry the document number and date, have no official template we could find. Ours follow their usual wording.
+- Handwriting, regional language text, and real signatures and photographs are not covered.
+
+Because we write both the documents and the rules, our scores will look better than real life. That's why one bill is made separately by Nish and kept hidden until the rules are finished.
