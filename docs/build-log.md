@@ -15,6 +15,9 @@ One short entry per task: what was added, tests added, decisions made, fixes pro
 - Pytest runs with strict markers and with warnings treated as errors.
 - Only exit codes 0 and 1 from pytest count as an answer after the undo. Anything else (such as an import error) is "can't tell", not proof.
 - The checker's test repos set their own git name and email, turn off commit signing, and ignore the machine's git config.
+- The project is built with `uv_build`, uv's own build tool. It understands the `src/` layout with no extra settings, and it is the one uv recommends, so there is nothing else to install.
+- `pythonpath = ["scripts"]` in the pytest settings. `scripts/` is a plain folder, not a package, so without this the tests could not do `import prove_fix`.
+- Ruff (the linter and formatter) skips the `docs` folder and `.superpowers`. Ruff also reformats the Python examples written inside markdown files, and on the first run it silently rewrote the plan. Documents are not code, so they are left alone.
 - `[project.scripts]` is left out until the task that creates the command-line tool.
 
 **Fixes proved**: none yet. This task builds the checker itself.

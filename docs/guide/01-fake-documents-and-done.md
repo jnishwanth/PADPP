@@ -8,14 +8,14 @@ This page covers the first milestone. Right now it only covers how "done" is def
 
 Two rules keep this honest:
 
-- Tests are written first. We run a new test and watch it fail for the reason we expect. Only then do we write the code. A test that has never failed proves nothing, because it might pass no matter what the code does.
+- Tests are written first. A test is a small program that checks one thing about the code. We use a tool called pytest to run them. We run a new test and watch it fail for the reason we expect. Only then do we write the code. A test that has never failed proves nothing, because it might pass no matter what the code does.
 - A requirement test for something not built yet is marked `@pending`. It is expected to fail. If it starts passing while the mark is still on, the suite breaks. That forces whoever built the feature to remove the mark, so the list of what is finished is always true.
 
 ## How a fix is proved
 
 Suppose a test fails, we change something, and the test goes green. It feels like we fixed it. But a green test does not tell us which change did the work. Another change, made earlier or later, may be what really fixes it. The change we are proud of may do nothing.
 
-So every fix goes through `scripts/prove_fix.py`. In plain words, it does this:
+So every fix goes through `scripts/prove_fix.py`. It is run with `uv`, the tool that manages this project's Python and its packages. It also uses `git`, the tool that records every change to the project as a numbered step called a commit. In plain words, the script does this:
 
 1. It makes a separate copy of the repo. Git calls this a worktree. Your own working folder is never touched.
 2. In the copy, it runs the test and checks it passes. If it does not pass, there is nothing to prove, and the script says it can't tell.
@@ -32,28 +32,38 @@ There are three answers, and they are told apart by the exit code (a number a pr
 | 1 | Not proved | The test still passes without this change. |
 | 2 | Can't tell | The test already fails before the undo, or the undo conflicts with later commits, or the tests could not run at all. |
 
-"Can't tell" is not a pass. A test that crashes on a missing import is not the same as a test that fails, so the script refuses to treat it as proof.
+"Can't tell" is not a pass. Pytest has its own exit codes. Code 1 means "the tests ran and at least one failed". Any other code, such as a test file that cannot even be loaded because a module it imports at the top is missing, means the tests did not run properly. The script only treats code 1 as proof.
+
+### Two limits to know about
+
+- **The copy holds only committed files.** It is made from the last commit. Anything git ignores is missing from it, such as `models/`, `data/` and `.env`, and so is any change you have not committed. A test that needs one of those fails in the copy before anything is undone, and the answer is "can't tell". The fix itself must be committed before you run the checker.
+- **The checker sees that the test failed, not why.** If the test fails for a different reason after the undo, the checker still says "proved". For example, a test that imports a module inside its own function can fail with an import error once the undo removes that module. Pytest counts that as an ordinary failure, so it looks like proof. When in doubt, read the failure message. To do that, run the same tests by hand on a copy with the commit undone.
 
 ### Worked example: two changes, only one is the real fix
 
-A toy project has a function `value()` that should return 2. It returns 1 because of a bug. Its test says `assert value() == 2`, so the test fails.
+A toy project has a function `value()` that should return 2. A bug makes it return 1. Its test says `assert value() == 2`, so the test fails.
 
-Two people each make a change that makes `value()` return 2:
+Then two commits are made:
 
-- Commit A turns on switch A.
-- Commit B turns on switch B.
+- Commit X is a bystander. It adds a harmless note in another file. It has nothing to do with `value()`.
+- Commit F is the real fix. It turns on a switch that makes `value()` return 2.
 
-The function returns 2 if either switch is on. After both commits the test is green. Both people believe they fixed the bug.
+After both, the test is green. Looking at the green test alone, X and F look equally likely to be the fix. Run the checker on each:
 
-Now run the checker on commit A. It undoes A in the copy. Switch B is still on, so the test still passes. Result: **not proved**, exit code 1, with the message "the test run still passes without this change". A is not what makes the test pass.
+- On X: it undoes X in the copy. F is still there, so the test still passes. Result: **not proved**, exit code 1, with the message "the test run still passes without this change". X is not what makes the test pass.
+- On F: it undoes F in the copy. The switch is off again, so the test fails. Result: **proved**, exit code 0. F is the fix.
 
-Run it on commit B. The same thing happens: A is still on. Also **not proved**.
+This is built as a test in `tests/test_prove_fix.py`: `test_change_that_did_not_fix_it_is_caught`. The real fix being proved is `test_real_fix_is_proved`.
 
-Both commits hide the bug from each other. The test is green, but neither change can be shown to matter. That is the warning sign. The next step is to ask what the test really checks. For example, the test might need to check each switch alone. Once the test is improved so that it fails when either switch is off, each fix can be proved on its own.
+### Second example: two changes that each hide the bug
 
-If only A had existed, undoing it would turn the test red, and the checker would say **proved**.
+Sometimes there is no single fix. Suppose the toy `value()` returns 2 if switch A or switch B is on. Commit A turns on switch A. Commit B turns on switch B. After both, the test is green, and both authors believe they fixed the bug.
 
-This exact situation is built as a test in `tests/test_prove_fix.py` (`test_two_changes_that_each_hide_the_bug`).
+Run the checker on A. It undoes A, but B is still on, so the test still passes: **not proved**. Run it on B. A is still on, so again **not proved**. Each commit hides the other. The test is green, but neither change can be shown to matter.
+
+That is the warning sign. The next step is to ask what the test really checks. It may need to check each switch on its own. Once the test fails when either switch alone is off, each fix can be proved separately.
+
+This is built as a test in `tests/test_prove_fix.py`: `test_two_changes_that_each_hide_the_bug`.
 
 ## Files to open first
 
