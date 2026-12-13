@@ -1,0 +1,17 @@
+# Guide to this project
+
+This guide is written for Nish. It explains what was built, why it was built that way, and what a panel might ask. It uses short sentences and explains each technical word the first time it appears.
+
+There is one page per milestone. Each page says what the milestone does, why it is done that way, which files to open first, how to try it, and likely questions.
+
+Read the pages in order. Later tasks add a line to the list below.
+
+## Pages
+
+1. [Fake documents, and what "done" means](01-fake-documents-and-done.md)
+
+## Other places to look
+
+- `docs/build-log.md`: a short entry per task. What was added, what was decided, what is still open.
+- `docs/requirements.md`: the list of things the service must do. This is the definition of "done".
+- `AGENTS.md`: the working rules for this repo.

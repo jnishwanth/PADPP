@@ -1,0 +1,26 @@
+[project]
+name = "padpp"
+version = "0.1.0"
+description = "A privacy-aware parser for Indian bills, deeds, spreadsheets and notices."
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+benchmarks = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# scripts/ is not a package; this lets tests import prove_fix from it.
+pythonpath = ["scripts"]
+addopts = ["--strict-markers", "--strict-config"]
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+# Ruff would also reformat the python examples inside the markdown documents.
+extend-exclude = ["docs", ".superpowers"]
