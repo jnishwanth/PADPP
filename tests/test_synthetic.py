@@ -34,6 +34,7 @@ PDFS = [t for t in TEMPLATES if t != "table_customers"]
 SCANS = ["bill_tangedco_scan", "deed_multi_scan"]
 BILLS = [t for t in TEMPLATES if t.startswith("bill")]
 DEEDS = [t for t in TEMPLATES if t.startswith("deed")]
+STAMP_TOP = 100  # points up from the bottom edge: the sheet stamp of a deed lies below this
 PAGES = {"bill": 1, "notice": 1, "deed_simple": 3, "deed_injection": 3, "deed_multi_scan": 5}
 
 BILL_FIELDS = [
@@ -814,6 +815,48 @@ def test_sellers_were_adults_when_they_bought_the_land(template):
         (bought,) = re.findall(earlier_sale, text, re.IGNORECASE)
         ages = [v for k, v in fields.items() if re.fullmatch(r"sellers\.\d\.age", k)]
         assert int(bought) < 2026 and int(bought) - (2026 - min(ages)) >= 21
+
+
+TAMIL_NADU_DEEDS = ["deed_simple", "deed_injection"]
+
+
+def _pages_of(template: str, seed: int) -> list[str]:
+    pdf = pypdfium2.PdfDocument(drawn(template, seed)[0])
+    return [one_line(page.get_textpage().get_text_range()) for page in pdf]
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+@pytest.mark.parametrize("template", TAMIL_NADU_DEEDS)
+def test_every_sheet_of_a_tamil_nadu_deed_carries_the_stamp_of_rule_86(template, seed):
+    """Rule 86: the document's number, its total sheets, this sheet's number, and the officer's
+    seal and signature, on every sheet. Seal and signature are drawn, so they are checked below."""
+    truth, pages = drawn(template, seed)[1], _pages_of(template, seed)
+    serial, year = truth.fields["document_number"].split("/")
+    office = truth.fields["sub_registrar_office"]
+    assert len(pages) > 1
+    for n, page in enumerate(pages, 1):
+        stamp = f"Document No. {serial} of {year} of Book 1 contains {len(pages)} sheets Sheet {n} "
+        # "Sub Registrar" and the office name come under the stamp. No person's name does.
+        assert f"{stamp}Sub Registrar Sub-Registrar Office {office}" in page, (n, page[-300:])
+
+
+@pytest.mark.parametrize("template", TAMIL_NADU_DEEDS)
+def test_the_stamp_has_a_seal_and_a_signature_drawn_clear_of_the_text(template):
+    pdf = pypdfium2.PdfDocument(drawn(template, 1)[0])
+    for page in pdf:
+        # Boxes, rings and strokes are paths. Those low on the page belong to the stamp, and the
+        # frame keeps the text above them.
+        low = [o for o in page.get_objects() if o.type == pdfium_raw.FPDF_PAGEOBJ_PATH]
+        low = [o.get_bounds() for o in low if o.get_bounds()[3] < STAMP_TOP]
+        assert len(low) >= 3, "a box, a seal and a signature"
+        stamp_top = max(top for _, _, _, top in low)
+        text = page.get_textpage()
+        for n in range(text.count_rects()):
+            left, bottom, right, top = text.get_rect(n)
+            words = one_line(text.get_text_bounded(left, bottom, right, top))
+            if bottom < stamp_top:
+                # Only the stamp and the footer may be down here.
+                assert re.match(r"Document No|Sheet|Sub|Made-up|Page", words), words
 
 
 def test_only_the_trap_deed_has_hidden_instructions():

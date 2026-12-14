@@ -7,11 +7,12 @@ from decimal import Decimal
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
 from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import KeepTogether, Spacer, Table, TableStyle
 
 from synthetic import deed_wording as wording
 from synthetic import people
-from synthetic.common import Truth, in_words, make_pdf, rupees, text
+from synthetic.common import Stamp, Truth, in_words, make_pdf, rupees, text
 from synthetic.people import Person
 
 SERIF, BOLD = "NotoSerif-Regular", "NotoSerif-Bold"
@@ -36,6 +37,9 @@ STAMP_BOX = TableStyle(
         ("BOX", (0, 0), (-1, -1), 1.2, INK),
     ]
 )
+
+# Room kept at the foot of every sheet of a Tamil Nadu deed for the registering officer's stamp.
+SHEET_STAMP_ROOM = 100
 
 # Village, taluk and district. The taluk's name is also the registration office's.
 _TAMIL_NADU = [
@@ -124,6 +128,43 @@ def _price_pii(price: Decimal, *gives_it_away: Decimal) -> list[tuple[str, str]]
     """The price, and the other amounts it can be worked out from."""
     figures = [rupees(amount, paise=False) for amount in (price, *gives_it_away)]
     return [("AMOUNT", words) for words in (*figures, in_words(int(price)))]
+
+
+def _sheet_stamp(serial: str, year: int, office: str) -> Stamp:
+    """What rule 86 of the Tamil Nadu Registration Rules has the registering officer put on each
+    sheet: the document's number, the number of sheets, this sheet's number, and a seal and
+    signature. The seal and signature are only drawn, and no person's name is on them."""
+
+    def draw(canvas: Canvas, sheet: int, sheets: int) -> None:
+        left, bottom, width, height = MARGIN, 36, WIDTH, 56
+        canvas.saveState()
+        canvas.setStrokeColor(INK)
+        canvas.setFillColor(INK)
+        canvas.setLineWidth(1.2)
+        canvas.rect(left, bottom, width, height)
+        # The seal: two rings, the way a round office seal is cut.
+        seal_x, seal_y = left + 32, bottom + height / 2
+        canvas.circle(seal_x, seal_y, 21, stroke=1, fill=0)
+        canvas.circle(seal_x, seal_y, 16, stroke=1, fill=0)
+        # The signature: one loose stroke across the seal's edge, as a pen would leave it.
+        canvas.setLineWidth(0.9)
+        path = canvas.beginPath()
+        path.moveTo(left + 52, bottom + 14)
+        path.curveTo(left + 66, bottom + 46, left + 78, bottom + 8, left + 90, bottom + 30)
+        path.curveTo(left + 98, bottom + 42, left + 104, bottom + 18, left + 118, bottom + 24)
+        canvas.drawPath(path, stroke=1, fill=0)
+        words = (
+            (BOLD, f"Document No. {serial} of {year} of Book 1 contains {sheets} sheets"),
+            (BOLD, f"Sheet {sheet}"),
+            (SERIF, "Sub Registrar"),
+            (SERIF, f"Sub-Registrar Office {office}"),
+        )
+        for n, (font, line) in enumerate(words):
+            canvas.setFont(font, 9)
+            canvas.drawString(left + 134, bottom + height - 14 - n * 12, line)
+        canvas.restoreState()
+
+    return draw
 
 
 def _document_number(rng: random.Random) -> str:
@@ -217,7 +258,8 @@ def _tamil_nadu(rng: random.Random, trap: bool) -> tuple[bytes, Truth]:
     seller, buyer, earlier_owner, *neighbours, first, second = people.make_people(rng, 7, style)
     village, taluk, district = rng.choice(_TAMIL_NADU)
     signed, registered = _registration_dates(rng)
-    document_number = f"{_document_number(rng)}/{registered.year}"
+    serial = _document_number(rng)
+    document_number = f"{serial}/{registered.year}"
     bought = _earlier_sale(rng, [seller])
     earlier_document = f"{_document_number(rng)}/{bought.year}"
 
@@ -340,7 +382,8 @@ def _tamil_nadu(rng: random.Random, trap: bool) -> tuple[bytes, Truth]:
         ],
         lookalikes=[document_number, earlier_document],
     )
-    return make_pdf(story, "Sale deed", "NotoSerif", MARGIN), truth
+    sheet_stamp = _sheet_stamp(serial, registered.year, taluk)
+    return make_pdf(story, "Sale deed", "NotoSerif", MARGIN, sheet_stamp, SHEET_STAMP_ROOM), truth
 
 
 # ---- Karnataka style ----

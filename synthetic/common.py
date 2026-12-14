@@ -2,6 +2,7 @@
 
 import io
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -11,6 +12,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Flowable, Paragraph, SimpleDocTemplate
 
 # Noto, from https://github.com/notofonts. The PDF format's built-in fonts have no ₹ sign,
@@ -92,8 +94,46 @@ def text(words: str, style: ParagraphStyle) -> Paragraph:
     return Paragraph(escape(words), style)
 
 
-def make_pdf(story: list[Flowable], title: str, font: str, margin: float) -> bytes:
-    """Lay the story out on A4 pages. The same story always gives the same bytes."""
+# Called once for each page, after the whole document is laid out, so that it can say
+# "sheet 2 of 3". It gets the page's canvas, the page number and the number of pages.
+Stamp = Callable[[Canvas, int, int], None]
+
+
+def _stamping(stamp: Stamp) -> type[Canvas]:
+    """A canvas that keeps every page until the last, so each can be stamped with the total."""
+
+    class StampedCanvas(Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._finished_pages = []
+
+        def showPage(self):
+            self._finished_pages.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            pages = self._finished_pages
+            for number, state in enumerate(pages, 1):
+                self.__dict__.update(state)
+                stamp(self, number, len(pages))
+                super().showPage()
+            super().save()
+
+    return StampedCanvas
+
+
+def make_pdf(
+    story: list[Flowable],
+    title: str,
+    font: str,
+    margin: float,
+    stamp: Stamp | None = None,
+    bottom: float = 42,
+) -> bytes:
+    """Lay the story out on A4 pages. The same story always gives the same bytes.
+
+    A stamp is drawn on every page, in the bottom margin. `bottom` must leave room for it.
+    """
 
     def footer(canvas, doc):
         canvas.setFont(f"{font}-Regular", 6.5)
@@ -110,6 +150,11 @@ def make_pdf(story: list[Flowable], title: str, font: str, margin: float) -> byt
         leftMargin=margin,
         rightMargin=margin,
         topMargin=42,
-        bottomMargin=42,
-    ).build(story, onFirstPage=footer, onLaterPages=footer)
+        bottomMargin=bottom,
+    ).build(
+        story,
+        onFirstPage=footer,
+        onLaterPages=footer,
+        canvasmaker=_stamping(stamp) if stamp else Canvas,
+    )
     return file.getvalue()
