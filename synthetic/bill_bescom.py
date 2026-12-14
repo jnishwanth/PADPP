@@ -26,6 +26,7 @@ from synthetic.bills import (
     TITLE,
     VALUE,
     box,
+    day_text,
     reading_after,
     side_by_side,
     table,
@@ -48,10 +49,6 @@ _TOP_ROW = [
     ("Due Date", 60),
     ("Disconnection Date", 92),
 ]
-
-
-def _day(d: date) -> str:
-    return d.strftime("%d-%m-%Y")
 
 
 def bescom(rng: random.Random) -> tuple[bytes, Truth]:
@@ -102,8 +99,8 @@ def bescom(rng: random.Random) -> tuple[bytes, Truth]:
     top_row = table(
         [
             [label for label, _ in _TOP_ROW],
-            [rr_number, account, bill_number, f"{_day(start)} - {_day(end)}"]
-            + [_day(d) for d in (billed, due, disconnect)],
+            [rr_number, account, bill_number, f"{day_text(start)} - {day_text(end)}"]
+            + [day_text(d) for d in (billed, due, disconnect)],
         ],
         [width for _, width in _TOP_ROW],
         GRID,
@@ -137,13 +134,13 @@ def bescom(rng: random.Random) -> tuple[bytes, Truth]:
             ["Description", "Date", "KWH Meter", "KVAH Meter", "MD Meter", "PF"],
             [
                 "Present Reading",
-                _day(end),
+                day_text(end),
                 rupees(previous + units, paise=False),
                 "—",
                 f"{load * Decimal('0.6'):.2f}",
                 "—",
             ],
-            ["Previous Reading", _day(start), rupees(previous, paise=False), "—", "", ""],
+            ["Previous Reading", day_text(start), rupees(previous, paise=False), "—", "", ""],
             ["Difference", "", str(units), "—", "", ""],
             ["Meter Constant", "", "1", "", "", ""],
             ["Consumption", "", str(units), "", "", ""],

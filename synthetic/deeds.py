@@ -200,8 +200,9 @@ def _plots(rng: random.Random) -> tuple[str, str]:
     """The plot being sold and the one next to it."""
     # Later tests look for leaked values in text with its punctuation removed. A bare 27 would
     # turn up inside dates and amounts and raise false alarms, so every plot number has a letter.
-    # It is never A to F. The log of LLM calls stores a fingerprint of each prompt, written in
-    # the digits 0-9 and letters a-f, and, with the dash removed, a plot number such as 27C could be found inside one.
+    # The letter is never A to F. The log of LLM calls stores a fingerprint of each prompt,
+    # written in the digits 0-9 and the letters a-f, and with the dash removed, a plot number
+    # such as 27C could be found inside one.
     number, letter = rng.randint(4, 240), rng.choice("HJKLM")
     return f"{number}-{letter}", f"{number + 1}-{letter}"
 

@@ -20,6 +20,7 @@ from synthetic.bills import (
     VALUE,
     WIDTH,
     box,
+    day_text,
     reading_after,
     side_by_side,
     to_paise,
@@ -101,9 +102,6 @@ def tangedco(rng: random.Random) -> tuple[bytes, Truth]:
     # A deposit of about three months of charges, plus a year's interest at 5.76%.
     opening = max(Decimal(600), (energy * Decimal("1.5") / 100).quantize(Decimal(1)) * 100)
     interest = to_paise(opening * Decimal("0.0576"))
-
-    def day_text(d: date) -> str:
-        return d.strftime("%d-%m-%Y")
 
     place = partial(
         box,

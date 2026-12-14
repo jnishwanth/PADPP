@@ -5,6 +5,7 @@ bill_tangedco.py. Both follow layouts listed in docs/test-data.md.
 """
 
 import random
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 
@@ -41,6 +42,10 @@ def table(rows: list, widths: list[float], *style: tuple) -> Table:
     return Table(rows, colWidths=widths, style=TableStyle([*PLAIN, *style]))
 
 
+def day_text(d: date) -> str:
+    return d.strftime("%d-%m-%Y")
+
+
 def to_paise(amount: Decimal) -> Decimal:
     return amount.quantize(Decimal("0.01"), ROUND_HALF_UP)
 
@@ -56,9 +61,9 @@ def unpaid(rng: random.Random, charges: Decimal) -> Decimal:
 
 
 def box(
-    title: "str | Paragraph", rows: list[list], widths: list[float], *style: tuple, room: float = 0
+    title: str | Paragraph, rows: list[list], widths: list[float], *style: tuple, room: float = 0
 ) -> Table:
-    """A titled box of label and value lines, the way the Tamil Nadu bill draws each part.
+    """A titled box of label and value lines, as either board's bill draws its parts.
 
     A title that is a Paragraph wraps, and keeps its own style.
 
@@ -88,10 +93,10 @@ def box(
 
 def side_by_side(left: partial, right: partial, widths: list[float]) -> Table:
     """Two boxes in a row. The shorter one gets room at the bottom, so both end together."""
-    sides = [(box, width) for box, width in zip((left, right), widths, strict=True)]
-    lengths = [box().wrap(width, 0)[1] for box, width in sides]
+    sides = list(zip((left, right), widths, strict=True))
+    lengths = [make().wrap(width, 0)[1] for make, width in sides]
     taller = max(lengths)
-    boxes = [box(room=taller - length) for (box, _), length in zip(sides, lengths, strict=True)]
+    boxes = [make(room=taller - length) for (make, _), length in zip(sides, lengths, strict=True)]
     return table(
         [[boxes[0], "", boxes[1]]],
         [widths[0], WIDTH - sum(widths), widths[1]],
