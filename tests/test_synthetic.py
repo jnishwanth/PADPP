@@ -100,7 +100,22 @@ ID_LOOKALIKE = re.compile(
     r"|@"
     r"|\b[1-9]\d{5}\b"  # PIN code
     r"|\b\d+/\d+[A-Z]?\b(?!/)(?<!/20\d\d)"  # survey number, but not a date or document number
+    r"|\b0000\d{6}\b|\b00-\d{3}-|\bZZ\d"  # consumer and meter numbers
+    r"|\b(?:Account|Khata|Plot) No\. \d"
+    r"|\d (?:Sq\. Ft\.|Acres|Guntas)"  # extent
+    r"|Rs\. \d"  # how deeds write an amount
 )
+# Any word from any name. Whole names would miss one whose surname is also somebody's relative.
+ANY_NAME = re.compile(
+    "|".join(
+        rf"\b{word}\b"
+        for _, name, _, relative in NAMES
+        for word in re.findall(r"\w{4,}", f"{name} {relative}")
+    ),
+    re.IGNORECASE,
+)
+# Still an open question, so it is left out of the search above until that is settled.
+STAMP_DUTY_AND_FEE = re.compile(r"(?:Stamp Duty|Registration Fee)(?: paid:)? Rs\. [\d,]+")
 
 drawn = functools.cache(draw)  # (PDF with real text, answers), before any scanning
 made = functools.cache(make)
@@ -213,14 +228,39 @@ def test_every_rule_is_used_by_some_document():
 def test_no_personal_value_is_printed_but_left_out_of_the_answers(template):
     for seed in SEEDS:
         truth, rest = drawn(template, seed)[1], printed_text(template, seed)
+        rest = STAMP_DUTY_AND_FEE.sub("~", rest)
         # Two five-digit meter readings side by side look like a phone number.
-        readings = [str(v) for v in truth.fields.values() if isinstance(v, int)]
-        known = [value for _, value in truth.pii] + truth.lookalikes + readings
+        readings = [str(v) for k, v in truth.fields.items() if k.endswith("_reading")]
+        # PIN codes are only printed inside addresses. Leaving them out here means that an
+        # address nobody listed still gives itself away.
+        listed = [value for kind, value in truth.pii if kind != "PINCODE"]
+        known = listed + truth.lookalikes + readings
         for value in sorted(known, key=len, reverse=True):
             rest = rest.replace(value, "~")
         assert not ID_LOOKALIKE.search(rest), ID_LOOKALIKE.search(rest)
-        for _, name, _, relative in NAMES:
-            assert name.lower() not in rest.lower() and relative.lower() not in rest.lower()
+        assert not ANY_NAME.search(rest), ANY_NAME.search(rest)
+
+
+@pytest.mark.parametrize("template", PDFS)
+def test_every_address_has_its_pin_code_listed(template):
+    for seed in SEEDS:
+        pii = drawn(template, seed)[1].pii
+        assert all(("PINCODE", value[-6:]) in pii for kind, value in pii if kind == "ADDRESS")
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+@pytest.mark.parametrize("template", DEEDS)
+def test_deeds_list_what_was_sold_and_for_how_much(template, seed):
+    truth = drawn(template, seed)[1]
+    f = truth.fields
+    assert {
+        ("AMOUNT", rupees(f["sale_consideration"], paise=False)),
+        ("AMOUNT", in_words(f["consideration_in_words"])),
+        ("SURVEY_NO", f["property.survey_number"]),
+        ("PLOT_NO", f["property.plot_number"]),
+        ("EXTENT", f"{f['property.area']} {f['property.area_unit']}"),
+        ("PLACE", f["property.village"]),
+    } <= set(truth.pii)
 
 
 def test_the_notice_has_nothing_personal():
@@ -263,6 +303,7 @@ LABELS = {
         "consumer_name": "Name",
         "service_address": "Address",
         "billing_period_start": "Billing period",
+        "billing_period_end": r"Billing period \S+ to",
         "bill_date": "Bill date",
         "due_date": "Due date",
         "previous_reading": r"Previous reading [\d-]+",
@@ -287,32 +328,50 @@ LABELS = {
         "consumer_name": "Name",
         "service_address": "Address",
         "billing_period_start": "Billing Period",
+        "billing_period_end": r"Billing Period \S+ to",
         "energy_charges": "Energy Charges",
         "subsidy": r"Less: Govt\. Subsidy",
         "arrears": "Arrears",
         "total_amount": "Total Amount Payable",
     },
     "deed_simple": {
-        "document_number": r"Document No\.",
+        "document_number": r"GOVERNMENT OF TAMIL NADU Document No\.",
         "registration_date": "Date of Registration",
         "sub_registrar_office": "Sub-Registrar Office",
         "stamp_duty": r"Stamp Duty Rs\.",
         "registration_fee": r"Registration Fee Rs\.",
-        "property.survey_number": r"SCHEDULE OF PROPERTY .*? Survey No\.",
-        "property.plot_number": r"SCHEDULE OF PROPERTY .*? Plot No\.",
+        "sale_consideration": r"for a total sale consideration of Rs\.",
+        "property.survey_number": r"comprised in Survey No\.",
+        "property.plot_number": r"house site bearing Plot No\.",
+        "property.village": "situated at",
+        "property.taluk": "Village,",
+        "property.district": "Taluk,",
+        "property.area": "measuring to a total extent of",
         "boundaries.north": "NORTH BY -",
         "boundaries.south": "SOUTH BY -",
         "boundaries.east": "EAST BY -",
         "boundaries.west": "WEST BY -",
+        "witnesses.0": r"WITNESSES: 1\.",
+        "witnesses.1": r"WITNESSES: 1\. .*? 2\.",
     },
     "deed_multi_scan": {
         "document_number": r"registered as Document No\.",
         "sub_registrar_office": r"Sub-Registrar,",
-        "property.area": r"Property hereby conveyed.*? measuring",
+        "stamp_duty": r"Stamp Duty paid: Rs\.",
+        "registration_fee": r"Registration Fee paid: Rs\.",
+        "sale_consideration": r"for a total sale consideration of Rs\.",
+        "property.survey_number": r"comprised in Survey No\.",
+        "property.village": "situated at",
+        "property.taluk": "Hobli,",
+        "property.district": "Taluk,",
+        "property.plot_number": r"Residential site bearing Plot No\.",
+        "property.area": "described in Schedule “A” above, measuring",
         "boundaries.north": "North by :",
         "boundaries.south": "South by :",
         "boundaries.east": "East by :",
         "boundaries.west": "West by :",
+        "witnesses.0": r"WITNESSES: 1\. (?:Sri|Smt)\.",
+        "witnesses.1": r"WITNESSES: 1\. .*? 2\. (?:Sri|Smt)\.",
     },
 }
 
@@ -328,6 +387,34 @@ def test_values_sit_beside_the_right_label(template, seed):
         else:
             printed = "|".join(re.escape(p) for p in as_printed(value))
             assert re.search(rf"\b{label} ({printed})(?!\w|[.,]\d)", text), (name, value)
+
+
+# How a deed describes one person. The words around the details differ between the two states.
+PARTY = re.compile(
+    r"(?:Thiru|Tmt|Sri|Smt)\. (?P<name>[^,]+), (?P<relation>[SDW]/o)\. (?P<relative_name>[^,]+), "
+    r"(?:aged about|occupation [^,]+, and aged) (?P<age>\d+) years, residing at (?P<address>.+?), "
+    r"(?:holding PAN (?P<pan>\w+) and )?Aadhaar No\. (?P<aadhaar>[\d ]+)(?:, PAN (?P<pan_last>\w+))?"
+)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+@pytest.mark.parametrize("template", DEEDS)
+def test_sellers_and_buyers_are_the_people_described(template, seed):
+    """Checks whose details are whose, who sells and who buys, and the order they come in."""
+    truth, text = drawn(template, seed)[1], printed_text(template, seed)
+    sellers, buyers = re.split("IN FAVOUR OF|In favour of", text, maxsplit=1)
+    assert re.search("“(THE VENDOR|SELLER)”", sellers)
+    assert re.search("“(THE PURCHASER|PURCHASER)”", buyers)
+
+    printed = {}
+    for role, words in {"sellers": sellers, "buyers": buyers}.items():
+        for n, person in enumerate(PARTY.finditer(words)):
+            details = person.groupdict()
+            last = details.pop("pan_last")
+            details |= {"pan": details["pan"] or last, "age": int(details["age"])}
+            printed |= {f"{role}.{n}.{field}": value for field, value in details.items()}
+    answers = {k: v for k, v in truth.fields.items() if k.startswith(("sellers.", "buyers."))}
+    assert printed == answers
 
 
 def test_indian_amounts():
