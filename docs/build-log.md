@@ -85,3 +85,42 @@ Run from the latest commit, the first three now say "can't tell". Later commits 
 - Compressing twice did little harm: between 1% and 2% of the dots changed.
 - Page 1 of both scans still leans the same way. The plan sets the tilt at 1.2 degrees, so only the direction can vary, and here it came out the same. The stamp and specks differ.
 - Moving the deed wording to its own file changed no sample by a single byte.
+
+## Task 2b: Redraw the Tamil Nadu bill from a proper source
+
+The first Tamil Nadu bill was mostly guesswork. A guide on ebbillcalc.com redraws a TNPDCL bill with invented values and links most explanations to the regulator's documents. We now follow its layout. (TNPDCL is the new name of TANGEDCO.)
+
+**Added**
+- `bill_tangedco` and `bill_tangedco_scan` are redrawn in `synthetic/bills.py`: a header, then boxes for the invoice, the consumer, the connection, the bill, energy consumption, charges, security deposit and notes. We left out the source's banner and watermark, the helpline row (a real phone number), "Mobile No", "Meter No" and the slab table.
+- Slab prices from TNERC Tariff Order 6 of 2025, doubled to cover two months. A simplified subsidy: 200 free units plus 0.25 on the next 200, up to 500 units, and only 100 free above that. Worked check: 380 units gives energy 1,881.00, subsidy 1,035.00, net 846.00.
+- The total is rounded to a whole rupee on a "Round off (g)" line, which can be negative. So `total_amount` can differ from the sum of the other lines by up to 0.50.
+- `TN_OFFICES` in `synthetic/people.py`: Section, Circle and Distribution names for each of our five towns.
+- A second commit replaced `K. S. Balakrishnan` with `P. S. Venkatachalam` (father `P. Sundaram`).
+
+**Tests added or changed** (`tests/test_synthetic.py`, 538 tests now)
+- The labels for the Tamil Nadu bill follow its new layout. The subsidy test knows it is printed positive and stored negative.
+- Bills now add up as parts plus the round-off line the page prints, so a wrong round-off is caught. Both signs of round-off must turn up in seeds 1 to 10.
+- Charges are checked against a second copy of the tariff written in the test, for seeds 1 to 40, with a bill over 500 units that gets 100 free units.
+- Also: the worked example, the dates (period starts June to September, invoice 1 to 3 days after it ends, due date at least 5 days later), readings final-first with commas, box order, the things left out, no helpline number, the security deposit adding up, and the office names.
+- `other_charges` is now checked against the surcharge lines only for BESCOM, where it is a sum. The Tamil Nadu bill prints it directly, and the label test checks it. "No helpline number" passes on the old drawing too, because the old drawing had none. It is a guard.
+
+**Decisions**
+- Is a Section, Circle or Distribution name personal? The rule was "would this narrow down where the customer lives?". A section office serves one town, so `OMALUR` is listed as a `PLACE`, like the village in a deed. A circle and a distribution cover a whole district, as a district does in a deed, which we don't list. This is a judgement. If the detectors turn out to need the district, add it.
+- The source draws the service connection number in 2-3-3-3 groups. We keep 2-3-3-4 because the other sources and the 12-digit rule agree.
+- `fixed_charges` is `0.00` (printed so), `taxes` is `None` (printed as a dash), `arrears` is `None` (no such line). `other_charges` is `0.00`.
+- Some bills are small enough that the free units cover everything, so the total is 0.00. About one draw in seven is like that. It is a real case, and worth having.
+- `"Rs. 846/-"` and the tax code `996912` are listed as lookalikes. The first looks like how deeds write an amount, and the second has six digits like a PIN code. Neither is personal.
+- Bill layouts are drawn in boxes of equal height per row, as the source does.
+
+**Fixes proved**
+
+| Commit | Fix | Tests that fail without it | Result |
+|---|---|---|---|
+| `51e24af` | Tamil Nadu bill drawn the way the board lays it out | slabs and subsidy, dates, labels, printed sums, positive subsidy, box order, round-off signs, samples up to date | Proved |
+| `c57dd7e` | Replace a name shared with a musician | None. No test can say whether a name matches a public figure. | Not provable |
+
+**Open**
+- The Section, Circle and Distribution names are not checked against the board's list of offices.
+- The scan's stamp circle can land on the notes at the bottom of the Tamil Nadu scan. That is part of the damage, not a fault in the bill.
+- `docs/superpowers/plans/2026-12-14-document-parser.md` still names `K. S. Balakrishnan` as an example of an initials-style name. The plan was not edited.
+- `synthetic/bills.py` is now about 500 lines. Each board could have its own file.

@@ -13,7 +13,7 @@ There are eight kinds. One of each is saved in `samples/`:
 | File | What it is | Why we need it |
 |---|---|---|
 | `bill_bescom.pdf` | Karnataka monthly bill | Labels sit beside values. Has every kind of charge. |
-| `bill_tangedco.pdf` | Tamil Nadu two-month bill | A different layout: labels sit above values, names are in capitals, and there is no fixed charge or tax. |
+| `bill_tangedco.pdf` | Tamil Nadu two-month bill | A different layout: a set of boxes (Consumer, Connection, Charges, Security deposit), names in capitals, a subsidy line, a round-off line, and a total in whole rupees. |
 | `bill_tangedco_scan.pdf` | The same layout as a scan, for another customer | Tests reading text from a picture |
 | `deed_simple.pdf` | Tamil Nadu sale deed, one seller and one buyer | The basic deed |
 | `deed_multi_scan.pdf` | Karnataka sale deed, 5 scanned pages, 2 sellers and 3 buyers | Tests long scans and telling people apart |
@@ -147,8 +147,8 @@ A test id looks like `tests/test_x.py::test_name`. The command prints one plain 
 
 - **How do we know this isn't real data?** Every ID follows a rule listed in `docs/test-data.md`, and a test checks every template for ten seeds. Aadhaar and PAN numbers fail official rules, so they can't exist. Names are invented combinations. Some other rules, such as those for phone and survey numbers, are our own judgement, and the document says so.
 - **You wrote the documents and the rules that read them. Isn't that cheating?** Partly, and our scores will look better than real life. That is why one bill is made separately and kept hidden until the rules are finished.
-- **Are the layouts accurate?** The deeds follow blank model deeds from official sources. The BESCOM bill follows a redrawn bill on an unofficial guide. The TANGEDCO layout is our own, because we found no reliable source.
-- **Can the sale price be worked out from what isn't hidden?** Not from the other amounts, because those are hidden too. Stamp duty, the tax paid to register a sale, is a fixed share of the price: 7% in our Tamil Nadu deeds. The registration fee is 2%. Anyone who saw either one could work back to the price. The two part payments add up to it. So the answers list all of them as private, along with the price itself.
+- **Are the layouts accurate?** The deeds follow blank model deeds from official sources. The BESCOM bill follows a redrawn bill on an unofficial guide. The Tamil Nadu bill follows a redrawn bill with invented values on the same unofficial site, with slab prices from another. We never saw the bill that its authors drew from. Real bills will differ.
+- **Can the sale price be worked out from what isn't hidden?** Not from the other amounts, because those are hidden too. Stamp duty, the tax paid to register a sale, is a fixed share of the price: 7% in our Tamil Nadu deeds. The registration fee is 2%. Anyone who saw either one could work back to the price. In the Karnataka deed the two part payments also add up to it. So the answers list all of them as private, along with the price itself.
 - **Why not just trust a green test?** Because a green test does not say which change fixed it. The checker shows that one specific change is what matters.
 - **Why does "can't tell" exist?** A broken test setup looks like a failing test. If we counted it as proof, we could "prove" a fix that does nothing.
 - **Does it change my files?** No. It works in a temporary copy and removes it, even when something goes wrong. The tests check that an unsaved file in the working folder is left alone.
