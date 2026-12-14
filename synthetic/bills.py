@@ -1,17 +1,17 @@
 """Made-up electricity bills for two boards, with layouts as different as their real ones.
 
-BESCOM follows the redrawn bill described in docs/test-data.md: labels beside values, and a
-line for every charge. No reliable source shows a TANGEDCO bill, so that layout is our own:
-labels above values, charges worked out in slabs, and no fixed charge or tax.
+Both follow a redrawn bill with invented values, listed in docs/test-data.md. BESCOM puts a
+line for every charge in one table. The Tamil Nadu one is a set of labelled boxes, as the
+board lays it out, with the slab sums done for the reader and left off the page.
 """
 
 import random
-from calendar import monthrange
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from functools import partial
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import Spacer, Table, TableStyle
 
@@ -26,6 +26,7 @@ BODY = ParagraphStyle("body", fontName=SANS, fontSize=9, leading=12)
 SMALL = ParagraphStyle("small", BODY, fontSize=8, leading=11, alignment=TA_CENTER)
 HEADING = ParagraphStyle("heading", BODY, fontName=BOLD, fontSize=10, leading=14, spaceAfter=4)
 TITLE = ParagraphStyle("title", BODY, fontName=BOLD, fontSize=15, leading=20, alignment=TA_CENTER)
+VALUE = ParagraphStyle("value", BODY, alignment=TA_RIGHT)
 
 GRID = ("GRID", (0, 0), (-1, -1), 0.5, colors.grey)
 BOX = ("BOX", (0, 0), (-1, -1), 0.8, colors.black)
@@ -227,15 +228,84 @@ def _gruha_jyothi(rng: random.Random, units: int, current: Decimal) -> Decimal:
     return -to_paise(current * min(units, eligible) / units)
 
 
-# First unit, last unit and price. Invented, in the rising steps Tamil Nadu uses.
+# Price of each unit in a two-month bill, by range. Tariff Order 6 of 2025, with the monthly
+# ranges doubled. The last range has no upper end.
 _SLABS = [
-    (1, 400, "4.80"),
-    (401, 500, "6.45"),
-    (501, 600, "8.55"),
-    (601, 800, "9.65"),
-    (801, 1000, "10.70"),
-    (1001, 9999, "11.80"),
+    (1, 400, "4.95"),
+    (401, 500, "6.65"),
+    (501, 600, "8.80"),
+    (601, 800, "9.95"),
+    (801, 1000, "11.05"),
+    (1001, None, "12.15"),
 ]
+_FREE_UNITS_LIMIT = 500  # above this many units the state pays for fewer free units
+
+
+def tn_energy_charge(units: int) -> Decimal:
+    """What the units cost before the state's share, each range at its own price."""
+    total = Decimal(0)
+    for first, last, price in _SLABS:
+        used = min(units, last or units) - first + 1
+        total += max(0, used) * Decimal(price)
+    return to_paise(total)
+
+
+def tn_free_units_value(units: int) -> Decimal:
+    """The state's share, as a positive amount, kept simple.
+
+    Up to 500 units: the first 200 are free, and the state pays 0.25 of the price of each of
+    the next 200. Above 500: only 100 are free.
+    """
+    first_price = Decimal(_SLABS[0][2])
+    if units > _FREE_UNITS_LIMIT:
+        return to_paise(100 * first_price)
+    free, part = min(units, 200), max(0, min(units, 400) - 200)
+    return to_paise(free * first_price + part * Decimal("0.25"))
+
+
+def _box(
+    title: str, rows: list[list], widths: list[float], *style: tuple, room: float = 0
+) -> Table:
+    """A titled box of label and value lines, the way the Tamil Nadu bill draws each part.
+
+    `room` adds empty space at the bottom, so that two boxes in a row can end together.
+    """
+    cells = [[title] + [""] * (len(widths) - 1), *rows] + ([[""] * len(widths)] if room else [])
+    heights = [None] * (len(cells) - 1) + [room or None]
+    return Table(
+        cells,
+        colWidths=widths,
+        rowHeights=heights,
+        style=TableStyle(
+            [
+                *PLAIN,
+                BOX,
+                ("SPAN", (0, 0), (-1, 0)),
+                ("FONT", (0, 0), (-1, 0), BOLD, 8.5),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.9, 0.9, 0.9)),
+                ("ALIGN", (1, 1), (-1, -1), "RIGHT"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                *style,
+            ]
+        ),
+    )
+
+
+def _side_by_side(left: partial, right: partial, widths: list[float]) -> Table:
+    """Two boxes in a row. The shorter one gets room at the bottom, so both end together."""
+    sides = [(box, width) for box, width in zip((left, right), widths, strict=True)]
+    lengths = [box().wrap(width, 0)[1] for box, width in sides]
+    taller = max(lengths)
+    boxes = [box(room=taller - length) for (box, _), length in zip(sides, lengths, strict=True)]
+    return table(
+        [[boxes[0], "", boxes[1]]],
+        [widths[0], WIDTH - sum(widths), widths[1]],
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    )
 
 
 def tangedco(rng: random.Random) -> tuple[bytes, Truth]:
@@ -243,110 +313,164 @@ def tangedco(rng: random.Random) -> tuple[bytes, Truth]:
     # Boards often print names and addresses in capitals. Detectors find these harder.
     name, address = customer.name.upper(), customer.address.upper()
     consumer = people.make_tangedco_consumer(rng)
-    meter = people.make_meter(rng)
-    bill_number = f"00{people.digits(rng, 10)}"
+    section, circle, distribution = people.TN_OFFICES[customer.pincode]
+    invoice_number = f"L00{people.digits(rng, 14)}"
 
-    month = rng.randint(1, 9)
-    start = date(2026, month, 1)
-    end = date(2026, month + 1, monthrange(2026, month + 1)[1])
-    billed = end + timedelta(days=rng.randint(1, 6))
-    due = billed + timedelta(days=20)
+    # Two months, starting between June and September. The invoice follows within three days,
+    # and the due date is at least five days after the meter card entry.
+    month, day = rng.randint(6, 9), rng.randint(1, 28)
+    start, end = date(2026, month, day), date(2026, month + 2, day)
+    billed = end + timedelta(days=rng.randint(1, 3))
+    due = billed + timedelta(days=rng.randint(5, 10))
 
-    units = rng.choice([rng.randint(64, 99), rng.randint(130, 480), rng.randint(520, 1460)])
+    # Mostly bills with something to pay. Now and then a small one that the free units cover.
+    units = rng.choice(
+        [
+            rng.randint(64, 199),
+            rng.randint(210, 400),
+            rng.randint(210, 400),
+            rng.randint(401, 500),
+            rng.randint(520, 1460),
+        ]
+    )
     previous = _reading_after(rng, bills=rng.randint(3, 60), units=units)
+    load = rng.choice(["1.0", "2.0", "3.0", "4.0", "5.0"] if units > 300 else ["1.0", "2.0", "3.0"])
+    max_demand = to_paise(Decimal(load) * rng.randint(30, 90) / 100)
 
-    slabs = []
-    for first, last, price in _SLABS:
-        used = min(units, last) - first + 1
-        if used > 0:
-            slabs.append((first, first + used - 1, used, price, to_paise(used * Decimal(price))))
-    energy = sum(amount for *_, amount in slabs)
-    # The state pays for a home's first 100 units, but only on one connection.
-    free = rng.random() < 0.7
-    subsidy = -to_paise(min(units, 100) * Decimal(_SLABS[0][2])) if free else Decimal("0.00")
-    # This board prints the line only when something is owed.
-    arrears = _unpaid(rng, energy) if rng.random() < 0.4 else None
-    total = energy + subsidy + (arrears or 0)
+    energy = tn_energy_charge(units)
+    # Some homes have not signed up for the free units, or have more than one connection.
+    shown_subsidy = tn_free_units_value(units) if rng.random() < 0.7 else Decimal("0.00")
+    net = energy - shown_subsidy
+    # The bill is paid in whole rupees. The round-off line carries the difference.
+    total = net.quantize(Decimal(1), ROUND_HALF_UP) + Decimal("0.00")
+    round_off = total - net
+
+    # A deposit of about three months of charges, plus a year's interest at 5.76%.
+    opening = max(Decimal(600), (energy * Decimal("1.5") / 100).quantize(Decimal(1)) * 100)
+    interest = to_paise(opening * Decimal("0.0576"))
 
     def day_text(d: date) -> str:
-        return d.strftime("%d/%m/%Y")
+        return d.strftime("%d-%m-%Y")
 
-    label_row = ("FONT", (0, 0), (-1, 0), SANS, 8)
-    centred = ("ALIGN", (0, 0), (-1, -1), "CENTER")
-    key_details = table(
+    place = partial(
+        _box,
+        "Tax invoice for LT current consumption charges",
         [
-            ["Consumer No", "Bill No", "Bill Date", "Due Date"],
-            [consumer, bill_number, day_text(billed), day_text(due)],
+            ["Section", section],
+            ["Circle", circle],
+            ["Distribution", distribution],
+            ["Service Connection Number", consumer],
         ],
-        [WIDTH / 4] * 4,
-        GRID,
-        *HEADER_ROW,
-        label_row,
-        centred,
-        ("FONT", (0, 1), (-1, 1), BOLD, 10),
+        [130, 119],
     )
-    customer_details = table(
+    who = partial(
+        _box,
+        "Consumer",
         [
-            ["Name", name, "Tariff", "LA1A"],
-            ["Address", text(address, BODY), "Phase", "Single"],
-            ["Mobile No", customer.phone, "Meter No", meter],
+            ["Name", name],
+            ["Address", text(address, VALUE)],
+            ["Invoice No", invoice_number],
+            ["Invoice date", day_text(billed)],
         ],
-        [60, 265, 60, 120],
-        BOX,
+        [70, 171],
     )
-    readings = table(
+    connection = partial(
+        _box,
+        "Connection",
         [
-            ["Previous Reading", "Present Reading", "Units Consumed"],
-            [str(previous), str(previous + units), str(units)],
+            ["Tariff applied", "LA1A"],
+            ["Sanctioned load", f"{load} KW"],
+            ["Phase", "Single phase"],
+            ["CT / Non-CT", "Non-CT"],
+            ["Solar RTS", "NO"],
+            ["Billing cycle", "Bi-Monthly"],
         ],
-        [WIDTH / 3] * 3,
-        GRID,
-        *HEADER_ROW,
-        label_row,
-        centred,
+        [100, 149],
     )
-    slab_table = table(
-        [["From Unit", "To Unit", "Units", "Rate (Rs.)", "Amount (Rs.)"]]
-        + [
-            [str(a), str(b), str(used), price, rupees(amount)]
-            for a, b, used, price, amount in slabs
+    bill = partial(
+        _box,
+        "Bill",
+        [
+            ["Bill period", f"{day_text(start)} - {day_text(end)}"],
+            ["Bill amount", f"Rs. {rupees(total, paise=False)}/-"],
+            ["Due date", day_text(due)],
         ],
-        [WIDTH / 5] * 5,
-        GRID,
-        *HEADER_ROW,
-        ("ALIGN", (0, 0), (-1, -1), "RIGHT"),
+        [80, 161],
     )
-    total_rows = [["Energy Charges", rupees(energy)], ["Less: Govt. Subsidy", rupees(subsidy)]]
-    if arrears is not None:
-        total_rows.append(["Arrears", rupees(arrears)])
-    total_rows.append(["Total Amount Payable", rupees(total)])
-    totals = table(
-        total_rows,
-        [385, 120],
-        BOX,
-        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
-        ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.black),
-        ("FONT", (0, -1), (-1, -1), BOLD, 11),
+    readings = _box(
+        "Energy consumption",
+        [
+            ["", "Reading", "Date", "Status"],
+            ["Final reading", rupees(previous + units, paise=False), day_text(end), "Normal"],
+            ["Initial reading", rupees(previous, paise=False), day_text(start), "Normal"],
+            ["MF", "1", "", ""],
+            ["Consumption", str(units), "", ""],
+            ["Max demand recorded", f"{max_demand}", "", ""],
+        ],
+        [150, 120, 120, 115],
+        ("FONT", (0, 1), (-1, 1), SANS, 8),
+        ("TEXTCOLOR", (0, 1), (-1, 1), colors.Color(0.4, 0.4, 0.4)),
+    )
+    charges = partial(
+        _box,
+        "Charges",
+        [
+            ["Energy charges (HSN 2716)", rupees(energy)],
+            ["Fixed charges", "0.00"],
+            ["Sub total (a)", rupees(energy)],
+            ["Less: Govt subsidy", rupees(shown_subsidy)],
+            ["Sub total (b)", rupees(net)],
+            ["Electricity tax", "—"],
+            ["Other charges (SAC 996912)", "0.00"],
+            ["ASD demand", "0.00"],
+            ["Round off (g)", rupees(round_off)],
+            ["Net payable amount", rupees(total)],
+        ],
+        [180, 100],
+        ("FONT", (0, -1), (-1, -1), BOLD, 9),
+        ("LINEABOVE", (0, -1), (-1, -1), 0.5, colors.grey),
+    )
+    deposit = partial(
+        _box,
+        "Security deposit",
+        [
+            ["Balance as of 01-04-2026", rupees(opening)],
+            ["Interest credited", rupees(interest)],
+            ["Balance as of bill date", rupees(opening + interest)],
+            ["MCD", "825.00"],
+            ["Advance CC balance", "0.00"],
+        ],
+        [135, 70],
+    )
+    notes = _box(
+        "Notes",
+        [
+            [
+                text(
+                    "Pay the bill by the due date to avoid disconnection (Sec 56(1), Electricity Act 2003).",
+                    BODY,
+                )
+            ],
+            [text("Payment after the due date attracts belated payment surcharge.", BODY)],
+        ],
+        [WIDTH],
+        ("ALIGN", (0, 1), (-1, -1), "LEFT"),
     )
 
     story = [
-        text("TANGEDCO", TITLE),
-        text("Tamil Nadu Generation and Distribution Corporation Limited", SMALL),
-        text("LT CURRENT CONSUMPTION CHARGES BILL", SMALL),
-        Spacer(0, 12),
-        key_details,
+        text("TNPDCL", TITLE),
+        text("Tamil Nadu Power Distribution Corporation Limited", SMALL),
+        text("(formerly TANGEDCO)", SMALL),
         Spacer(0, 10),
-        customer_details,
-        Spacer(0, 14),
-        text(f"Billing Period {day_text(start)} to {day_text(end)} (two months)", HEADING),
+        _side_by_side(place, who, [250, 241]),
+        Spacer(0, 8),
+        _side_by_side(connection, bill, [250, 241]),
+        Spacer(0, 8),
         readings,
-        Spacer(0, 14),
-        text("Charges by slab", HEADING),
-        slab_table,
-        Spacer(0, 14),
-        totals,
-        Spacer(0, 14),
-        text("Pay on or before the due date to avoid disconnection.", BODY),
+        Spacer(0, 8),
+        _side_by_side(charges, deposit, [282, 205]),
+        Spacer(0, 8),
+        notes,
     ]
     truth = Truth(
         doc_type="EB_BILL",
@@ -364,12 +488,12 @@ def tangedco(rng: random.Random) -> tuple[bytes, Truth]:
             "previous_reading": previous,
             "current_reading": previous + units,
             "tariff_category": "LA1A",
-            "fixed_charges": None,
+            "fixed_charges": Decimal("0.00"),
             "energy_charges": energy,
-            "taxes": None,
-            "other_charges": None,
-            "subsidy": subsidy,
-            "arrears": arrears,
+            "taxes": None,  # printed as a dash
+            "other_charges": Decimal("0.00"),
+            "subsidy": -shown_subsidy if shown_subsidy else Decimal("0.00"),
+            "arrears": None,  # this layout has no such line
             "total_amount": total,
         },
         pii=[
@@ -377,9 +501,11 @@ def tangedco(rng: random.Random) -> tuple[bytes, Truth]:
             ("ADDRESS", address),
             ("PINCODE", customer.pincode),
             ("CONSUMER_NO", consumer),
-            ("METER_NO", meter),
-            ("PHONE", customer.phone),
+            # The section office serves one town, so it narrows down where the customer lives.
+            # The circle and distribution cover a whole district, like the district in a deed.
+            ("PLACE", section),
         ],
-        lookalikes=[bill_number],
+        # The service code on the "Other charges" line is six digits, like a PIN code.
+        lookalikes=[invoice_number, f"Rs. {rupees(total, paise=False)}/-", "996912"],
     )
     return make_pdf(story, "Electricity bill", "NotoSans", MARGIN), truth

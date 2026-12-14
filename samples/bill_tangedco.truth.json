@@ -6,21 +6,21 @@
     "consumer_number": "00-287-603-2709",
     "consumer_name": "LAKSHMIKANTH GOWDA",
     "service_address": "FLAT A1, VAIGAI ENCLAVE, NO. 4/6, THENDRAL NAGAR 2ND STREET, PERUNDURAI, ERODE - 638052",
-    "billing_period_start": "2026-08-01",
-    "billing_period_end": "2026-09-30",
-    "bill_date": "2026-10-06",
-    "due_date": "2026-10-26",
-    "units_consumed": 76,
-    "previous_reading": 1592,
-    "current_reading": 1668,
+    "billing_period_start": "2026-07-24",
+    "billing_period_end": "2026-09-24",
+    "bill_date": "2026-09-27",
+    "due_date": "2026-10-03",
+    "units_consumed": 426,
+    "previous_reading": 23035,
+    "current_reading": 23461,
     "tariff_category": "LA1A",
-    "fixed_charges": null,
-    "energy_charges": "364.80",
+    "fixed_charges": "0.00",
+    "energy_charges": "2152.90",
     "taxes": null,
-    "other_charges": null,
-    "subsidy": "-364.80",
-    "arrears": "277.25",
-    "total_amount": "277.25"
+    "other_charges": "0.00",
+    "subsidy": "-1040.00",
+    "arrears": null,
+    "total_amount": "1113.00"
   },
   "pii": [
     [
@@ -40,15 +40,13 @@
       "00-287-603-2709"
     ],
     [
-      "METER_NO",
-      "ZZ7447117"
-    ],
-    [
-      "PHONE",
-      "90000 00033"
+      "PLACE",
+      "PERUNDURAI"
     ]
   ],
   "lookalikes": [
-    "008961193271"
+    "L0074471178961193",
+    "Rs. 1,113/-",
+    "996912"
   ]
 }

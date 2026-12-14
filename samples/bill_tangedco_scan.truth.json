@@ -6,21 +6,21 @@
     "consumer_number": "00-884-853-1860",
     "consumer_name": "GURMUKH SINGH DHALIWAL",
     "service_address": "NO. 162/7, PUNNAGAI STREET, ANNUR, COIMBATORE - 641653",
-    "billing_period_start": "2026-08-01",
-    "billing_period_end": "2026-09-30",
-    "bill_date": "2026-10-01",
-    "due_date": "2026-10-21",
-    "units_consumed": 91,
-    "previous_reading": 1131,
-    "current_reading": 1222,
+    "billing_period_start": "2026-07-17",
+    "billing_period_end": "2026-09-17",
+    "bill_date": "2026-09-19",
+    "due_date": "2026-09-27",
+    "units_consumed": 182,
+    "previous_reading": 2263,
+    "current_reading": 2445,
     "tariff_category": "LA1A",
-    "fixed_charges": null,
-    "energy_charges": "436.80",
+    "fixed_charges": "0.00",
+    "energy_charges": "900.90",
     "taxes": null,
-    "other_charges": null,
-    "subsidy": "0.00",
-    "arrears": "711.98",
-    "total_amount": "1148.78"
+    "other_charges": "0.00",
+    "subsidy": "-900.90",
+    "arrears": null,
+    "total_amount": "0.00"
   },
   "pii": [
     [
@@ -40,15 +40,13 @@
       "00-884-853-1860"
     ],
     [
-      "METER_NO",
-      "ZZ1481091"
-    ],
-    [
-      "PHONE",
-      "90000 00086"
+      "PLACE",
+      "ANNUR"
     ]
   ],
   "lookalikes": [
-    "003071540923"
+    "L0014810913071540",
+    "Rs. 0/-",
+    "996912"
   ]
 }

@@ -88,6 +88,15 @@ _TOWNS: dict[State, list[tuple[str, str]]] = {
         ("Doddaballapura, Bengaluru Rural", "561203"),
     ],
 }
+# The Tamil Nadu board names its offices after places: the section office of the town, then the
+# circle and distribution of the district. By PIN code, to match _TOWNS above.
+TN_OFFICES = {
+    "636455": ("OMALUR", "SALEM", "SALEM"),
+    "638052": ("PERUNDURAI", "ERODE", "ERODE"),
+    "641653": ("ANNUR", "COIMBATORE", "COIMBATORE"),
+    "625106": ("MELUR", "MADURAI", "MADURAI"),
+    "621005": ("MANACHANALLUR", "TIRUCHIRAPPALLI", "TIRUCHIRAPPALLI"),
+}
 _STREETS: dict[State, list[str]] = {
     "Tamil Nadu": [
         "Punnagai Street",

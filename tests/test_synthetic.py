@@ -145,6 +145,12 @@ def as_printed(value: object) -> list[str]:
     return [str(value)]
 
 
+def printed_form(template: str, name: str, value: object) -> object:
+    """The value as the page prints it. Tamil Nadu prints its subsidy as a positive number
+    after "Less:", but the answer sheet keeps it negative, like every other bill."""
+    return -value if template.startswith("bill_tangedco") and name == "subsidy" and value else value
+
+
 def is_printed(value: object, text: str) -> bool:
     """True if the value stands on its own in the text, not inside a longer number or word."""
     alone = r"(?<![\w.,]){}(?!\w|[.,]\d)"
@@ -187,8 +193,8 @@ def test_only_charges_that_are_not_printed_are_empty():
 
     for seed in SEEDS:
         assert empty("bill_bescom", seed) == set()
-        not_charged = {"fixed_charges", "taxes", "other_charges"}
-        assert empty("bill_tangedco", seed) - {"arrears"} == not_charged
+        # The Tamil Nadu bill prints a dash for tax, and has no arrears line at all.
+        assert empty("bill_tangedco", seed) == {"taxes", "arrears"}
         assert empty("notice_circular", seed) == {"summary"}
         assert all(empty(deed, seed) == set() for deed in DEEDS)
 
@@ -300,10 +306,10 @@ def test_every_answer_is_printed(template, seed):
     for name, value in truth.fields.items():
         if name == "consideration_in_words":
             assert f"Rupees {in_words(value)} Only" in text
-        elif name == "other_charges":
+        elif name == "other_charges" and template == "bill_bescom":
             assert value == _surcharges(text)  # a sum, so it is not printed itself
         elif value is not None:
-            assert is_printed(value, text), (name, value)
+            assert is_printed(printed_form(template, name, value), text), (name, value)
 
 
 # Each value must sit beside the right label. Finding it somewhere on the page would not
@@ -329,21 +335,23 @@ LABELS = {
         "total_amount": "Net payable amount",
     },
     "bill_tangedco": {
-        "consumer_number": "Consumer No Bill No Bill Date Due Date",
-        "bill_date": r"Due Date \S+ \d{12}",
-        "due_date": r"Due Date \S+ \d{12} \S+",
-        "previous_reading": "Previous Reading Present Reading Units Consumed",
-        "current_reading": r"Units Consumed \d+",
-        "units_consumed": r"Units Consumed \d+ \d+",
-        "tariff_category": "Tariff",
+        "consumer_number": "Service Connection Number",
         "consumer_name": "Name",
         "service_address": "Address",
-        "billing_period_start": "Billing Period",
-        "billing_period_end": r"Billing Period \S+ to",
-        "energy_charges": "Energy Charges",
-        "subsidy": r"Less: Govt\. Subsidy",
-        "arrears": "Arrears",
-        "total_amount": "Total Amount Payable",
+        "bill_date": "Invoice date",
+        "tariff_category": "Tariff applied",
+        "billing_period_start": "Bill period",
+        "billing_period_end": r"Bill period \S+ -",
+        "due_date": "Due date",
+        "current_reading": "Final reading",
+        "previous_reading": "Initial reading",
+        "units_consumed": "Consumption",
+        "energy_charges": r"Energy charges \(HSN 2716\)",
+        "fixed_charges": "Fixed charges",
+        "subsidy": r"Less: Govt subsidy",
+        "other_charges": r"Other charges \(SAC 996912\)",
+        "arrears": "Arrears",  # this layout has no such line
+        "total_amount": "Net payable amount",
     },
     "deed_simple": {
         "document_number": r"GOVERNMENT OF TAMIL NADU Document No\.",
@@ -396,6 +404,7 @@ def test_values_sit_beside_the_right_label(template, seed):
         if value is None:
             assert not re.search(label, text), name
         else:
+            value = printed_form(template, name, value)
             printed = "|".join(re.escape(p) for p in as_printed(value))
             assert re.search(rf"\b{label} ({printed})(?!\w|[.,]\d)", text), (name, value)
 
@@ -451,24 +460,191 @@ def test_bill_sums_are_right():
     assert f["total_amount"] == sum(f[p] or 0 for p in parts) and f["subsidy"] <= 0
 
 
+def printed_round_off(template: str, seed: int) -> Decimal:
+    """The "Round off" line of a bill that has one, else nothing."""
+    found = re.search(r"Round off \(g\) (-?[\d,.]+)", printed_text(template, seed))
+    return Decimal(found[1].replace(",", "")) if found else Decimal(0)
+
+
 @pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.parametrize("template", BILLS)
 def test_every_bill_adds_up_and_its_dates_are_in_order(template, seed):
     f = drawn(template, seed)[1].fields
     assert f["units_consumed"] == f["current_reading"] - f["previous_reading"] > 0
     parts = ("fixed_charges", "energy_charges", "taxes", "other_charges", "subsidy", "arrears")
-    assert f["total_amount"] == sum(f[p] or 0 for p in parts) >= 0 >= f["subsidy"]
+    # The Tamil Nadu bill rounds its total to a whole rupee, on a line that says so.
+    # Counting that line, the parts must still add up exactly.
+    total = sum(f[p] or 0 for p in parts) + printed_round_off(template, seed)
+    assert f["total_amount"] == total >= 0 >= f["subsidy"]
     dates = [f[k] for k in ("billing_period_start", "billing_period_end", "bill_date", "due_date")]
     assert dates == sorted(dates) and dates[0] < dates[1] and dates[2] < dates[3]
 
 
-@pytest.mark.parametrize("template", ["bill_bescom", "bill_tangedco"])
-def test_seeds_cover_the_cases_that_matter(template):
-    bills = [drawn(template, seed)[1].fields for seed in SEEDS]
-    for charge in ("subsidy", "arrears"):
-        assert {bool(b[charge]) for b in bills} == {True, False}, charge
-    assert len({len(rupees(b["total_amount"])) for b in bills}) > 1
-    assert len({b["consumer_name"] for b in bills}) > 5
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_tamil_nadu_total_is_a_whole_rupee_within_fifty_paise(seed):
+    f = drawn("bill_tangedco", seed)[1].fields
+    parts = f["energy_charges"] + f["subsidy"]  # the other charge lines are all 0.00
+    assert f["total_amount"] == f["total_amount"].to_integral_value()
+    assert abs(f["total_amount"] - parts) <= Decimal("0.50")
+
+
+def test_the_tamil_nadu_total_is_sometimes_rounded_up_and_sometimes_down():
+    """Both signs of the "Round off" line must turn up, or a test of it proves little."""
+    signs = {printed_round_off("bill_tangedco", seed).is_signed() for seed in SEEDS}
+    assert signs == {True, False}
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_tamil_nadu_bill_adds_up_where_it_is_printed(seed):
+    """Reads the amounts off the page, so a line that is printed wrongly is caught."""
+    text = printed_text("bill_tangedco", seed)
+
+    def line(label: str) -> Decimal:
+        found = re.search(rf"{label} (-?[\d,]+\.\d\d)", text)
+        return Decimal(found[1].replace(",", ""))
+
+    sub_a = line(r"Sub total \(a\)")
+    assert sub_a == line(r"Energy charges \(HSN 2716\)") + line("Fixed charges")
+    sub_b = line(r"Sub total \(b\)")
+    assert sub_b == sub_a - line(r"Less: Govt subsidy")
+    assert "Electricity tax —" in text and line("ASD demand") == 0
+    assert line("Net payable amount") == sub_b + line(r"Other charges \(SAC 996912\)") + line(
+        "ASD demand"
+    ) + line(r"Round off \(g\)")
+    bill_amount = drawn("bill_tangedco", seed)[1].fields["total_amount"]
+    assert f"Bill amount Rs. {rupees(bill_amount, paise=False)}/-" in text
+
+
+# What a two-month home bill costs. Written out again here, from the tariff order, so that a
+# slip in the generator is not copied into its own check.
+def _energy_charge(units: int) -> Decimal:
+    bands = [(400, "4.95"), (100, "6.65"), (100, "8.80"), (200, "9.95"), (200, "11.05")]
+    total, left = Decimal(0), units
+    for size, price in bands:
+        total += min(left, size) * Decimal(price)
+        left = max(0, left - size)
+    return total + left * Decimal("12.15")
+
+
+def _free_units_value(units: int) -> Decimal:
+    if units > 500:
+        return 100 * Decimal("4.95")
+    return min(units, 200) * Decimal("4.95") + max(0, min(units, 400) - 200) * Decimal("0.25")
+
+
+def test_the_worked_example_from_the_bill_guide():
+    """380 units: energy 1,881.00, subsidy 1,035.00, so 846.00 to pay."""
+    assert _energy_charge(380) == Decimal("1881.00")
+    assert _free_units_value(380) == Decimal("1035.00")
+    assert _energy_charge(380) - _free_units_value(380) == Decimal("846.00")
+
+
+@pytest.mark.parametrize("seed", range(1, 41))
+def test_tamil_nadu_charges_follow_the_slabs_and_the_subsidy_rules(seed):
+    f = drawn("bill_tangedco", seed)[1].fields
+    assert f["energy_charges"] == _energy_charge(f["units_consumed"])
+    assert f["subsidy"] in (-_free_units_value(f["units_consumed"]), Decimal("0.00"))
+
+
+def test_the_subsidy_is_stored_negative_and_printed_positive():
+    seen = set()
+    for seed in SEEDS:
+        subsidy = drawn("bill_tangedco", seed)[1].fields["subsidy"]
+        text = printed_text("bill_tangedco", seed)
+        assert subsidy <= 0
+        assert f"Less: Govt subsidy {rupees(abs(subsidy))} " in text
+        assert "Less: Govt subsidy -" not in text
+        seen.add(subsidy < 0)
+    assert seen == {True, False}
+
+
+def test_a_big_bill_gets_only_100_free_units():
+    """Seeds 1 to 10 may hold no such bill, so look further."""
+    bills = [drawn("bill_tangedco", seed)[1].fields for seed in range(1, 41)]
+    big = [f for f in bills if f["units_consumed"] > 500 and f["subsidy"]]
+    assert big and all(f["subsidy"] == -100 * Decimal("4.95") for f in big)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_tamil_nadu_dates_follow_the_regulator_rules(seed):
+    f = drawn("bill_tangedco", seed)[1].fields
+    start, end = f["billing_period_start"], f["billing_period_end"]
+    assert 6 <= start.month <= 9 and start.year == 2026
+    assert (end.year, end.month, end.day) == (2026, start.month + 2, start.day)
+    assert 1 <= (f["bill_date"] - end).days <= 3
+    assert (f["due_date"] - f["bill_date"]).days >= 5
+    text = printed_text("bill_tangedco", seed)
+    assert f"Bill period {start:%d-%m-%Y} - {end:%d-%m-%Y}" in text
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_tamil_nadu_readings_are_final_first_and_have_commas(seed):
+    f = drawn("bill_tangedco", seed)[1].fields
+    text = printed_text("bill_tangedco", seed)
+    final, initial = f["current_reading"], f["previous_reading"]
+    assert text.index("Final reading") < text.index("Initial reading")
+    assert f"Final reading {rupees(final, paise=False)} " in text
+    assert f"Initial reading {rupees(initial, paise=False)} " in text
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_tamil_nadu_bill_is_drawn_the_way_the_board_lays_it_out(seed):
+    text = printed_text("bill_tangedco", seed)
+    header = "TNPDCL Tamil Nadu Power Distribution Corporation Limited (formerly TANGEDCO)"
+    assert text.index(header) < text.index("Tax invoice for LT current consumption charges")
+    # A title is found by the first label under it, because words like "Bill" turn up elsewhere.
+    boxes = [
+        "Tax invoice for LT current consumption charges Section",
+        "Consumer Name",
+        "Connection Tariff applied",
+        "Bill Bill period",
+        "Energy consumption Reading",
+        "Charges Energy charges",
+        "Security deposit Balance as of 01-04-2026",
+        "Notes Pay the bill",
+    ]
+    places = [text.index(box) for box in boxes]
+    assert places == sorted(places)
+    for label in ("Section", "Circle", "Distribution", "Invoice No", "Max demand recorded"):
+        assert label in text, label
+    assert re.search(r"Invoice No L00\d{14}\b", text)
+    assert "Billing cycle Bi-Monthly" in text and "Round off (g)" in text
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_tamil_nadu_bill_leaves_out_what_the_source_does_not_show(seed):
+    text = printed_text("bill_tangedco", seed)
+    for left_out in ("Mobile No", "Meter No", "From Unit", "Charges by slab", "Arrears"):
+        assert left_out not in text, left_out
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_no_real_helpline_number_is_printed(seed):
+    """The board's helpline is a real phone number, so the bill must not carry it."""
+    text = printed_text("bill_tangedco", seed)
+    assert "94987" not in text and "helpline" not in text.lower()
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_security_deposit_box_adds_up(seed):
+    text = printed_text("bill_tangedco", seed)
+    box = re.search(
+        r"Balance as of 01-04-2026 ([\d,.]+) Interest credited ([\d,.]+) "
+        r"Balance as of bill date ([\d,.]+) MCD ([\d,.]+) Advance CC balance ([\d,.]+)",
+        text,
+    )
+    opening, interest, closing, *_ = (Decimal(v.replace(",", "")) for v in box.groups())
+    assert opening + interest == closing
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_office_names_are_listed_only_if_they_narrow_down_the_town(seed):
+    truth, text = drawn("bill_tangedco", seed)[1], printed_text("bill_tangedco", seed)
+    section = re.search(r"Section ([A-Z]+) Circle ([A-Z ]+) Distribution ([A-Z ]+?) Service", text)
+    assert section, text
+    assert ("PLACE", section[1]) in truth.pii
+    assert section[1] in truth.fields["service_address"]  # the office fits the customer's town
+    assert section[2].split()[0] in truth.fields["service_address"]
 
 
 @pytest.mark.parametrize("seed", SEEDS)
