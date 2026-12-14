@@ -851,6 +851,18 @@ def test_the_word_notification_is_underlined():
     )
 
 
+@pytest.mark.parametrize("template", ["bill_bescom", "bill_tangedco"])
+def test_seeds_cover_the_cases_that_matter(template):
+    """Seeds 1 to 10 must hit both sides of each charge that is sometimes zero."""
+    bills = [drawn(template, seed)[1].fields for seed in SEEDS]
+    # The Tamil Nadu layout has no arrears line, so only its subsidy is checked.
+    charges = ("subsidy",) if template == "bill_tangedco" else ("subsidy", "arrears")
+    for charge in charges:
+        assert {bool(b[charge]) for b in bills} == {True, False}, charge
+    assert len({len(rupees(b["total_amount"])) for b in bills}) > 1
+    assert len({b["consumer_name"] for b in bills}) > 5
+
+
 @pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.parametrize("template", DEEDS)
 def test_every_deed_is_plausible(template, seed):
