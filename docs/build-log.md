@@ -41,7 +41,7 @@ One short entry per task: what was added, tests added, decisions made, fixes pro
 - Pillow and numpy damage the scans. OpenCV was not needed.
 - Scans use different people from the digital version of the same layout.
 - The TANGEDCO bill prints names in capitals and shows the arrears line only when something is owed. Then `arrears` is empty rather than zero.
-- Survey numbers, document numbers, RR numbers, meter numbers and bank accounts got their own "can't be real" rules. They are in `docs/test-data.md`.
+- Survey numbers, document numbers, RR numbers (BESCOM's number for one electricity connection), meter numbers and bank accounts got their own "can't be real" rules. They are in `docs/test-data.md`.
 - The sale price in words, the two part payments, the stamp duty and the registration fee all count as private, because the price can be worked out from them. Stamp duty and fee were left out at first. The review caught that.
 
 **Checked by breaking it**: seven faults were put in one at a time: number overflow in the damage, swapped readings, neighbours left out of the answers, no checksum rule, a column too narrow, words that differ from the price, and a "scan" that keeps its text. Each made at least one test fail. The plan's own damage test did not notice the overflow. `test_ink_stays_darker_than_paper` did.
@@ -50,5 +50,5 @@ One short entry per task: what was added, tests added, decisions made, fixes pro
 
 **Open**
 - Two five-digit meter readings side by side, such as `83827 84225`, look like a phone number. The detectors will need to cope with that.
-- The TANGEDCO layout, its slab prices, and the registration stamps on both deeds are guesses. See "Known limits" in `docs/test-data.md`.
+- The TANGEDCO layout, its slab prices (a price for each range of units, rising with use), and the registration stamps on both deeds are guesses. See "Known limits" in `docs/test-data.md`.
 - `synthetic/deeds.py` is long, about 670 lines. Much of it is the wording of the deeds. It could be split by state.

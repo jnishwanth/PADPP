@@ -13,9 +13,9 @@ We copy the **structure** of official blank forms and published rules, then fill
 | Document | Source | What we take from it |
 |---|---|---|
 | Sale deed, Tamil Nadu style | [Tamil Nadu Police Housing Corporation, blank model deed](http://tnphc.com/mel-sale-deed/SALE%20DEED-New%20Format%20(09.08.2017).pdf) | "VENDOR" and "PURCHASER", survey and sub-division numbers, "NORTH BY" boundaries. It names a real officer, whom we leave out. |
-| Sale deed, Karnataka style | [Karnataka registration department, blank deed for a first sale](https://igr.karnataka.gov.in/storage/pdf-files/Sale%20Deed%20(First%20Sale).pdf) | Lettered schedules, occupation and age, Khata number, acres and guntas |
+| Sale deed, Karnataka style | [Karnataka registration department, blank deed for a first sale](https://igr.karnataka.gov.in/storage/pdf-files/Sale%20Deed%20(First%20Sale).pdf) | Lettered schedules, occupation and age, Khata number (the property's number in the local tax records), acres and guntas |
 | Sale deed, general | [West Bengal registration department, blank model deed](https://wbregistration.gov.in/(S(vobyd5iu4xkwjyhmalclsgl0))/Help/Model_Sale_Deed.doc) | Full party wording with PAN, amount in figures and words, "butted and bounded by", witnesses |
-| BESCOM bill | [A redrawn bill with invented values](https://ebbillcalc.com/bescom-bill-explained/) (unofficial) | Section order and labels: RR No., Account ID, present and previous reading, surcharge, subsidy, net payable |
+| BESCOM bill | [A redrawn bill with invented values](https://ebbillcalc.com/bescom-bill-explained/) (unofficial) | Section order and labels: RR No. (Revenue Register number, which identifies one electricity connection), Account ID, present and previous reading, surcharge, subsidy, net payable |
 | TANGEDCO bill | Articles only: [bill fields](https://www.tristarenergy.in/blog/understanding-tangedco-eb-bill), [consumer number](https://subspace.money/pay/tneb-bill-payment), [charges](https://powershutdown.in/tneb-bill-calculator/) (all unofficial) | Two-month cycle, 12-digit consumer number in 2-3-3-4 groups |
 | What any bill must show | [Maharashtra rules, 15.2.4](https://www.mahadiscom.in/consumer/wp-content/uploads/2017/11/SupplyCodeEnglishFinal20_01_2005.pdf) and [Punjab rules, Annexure 6](https://www.pspcl.in/pdfs/twenty-seventeen/07/SupplyCode20242507.pdf) | A check that our fake bills have the fields real ones are required to have |
 | Public notice, spreadsheet | None needed | Our own layouts |
@@ -57,7 +57,7 @@ This has limits. We looked only at the first page of results, and fame changes. 
 
 - No electricity board publishes a blank sample bill that we could find. Bill layouts are the least certain part. The two-state requirement is met, but real bills will differ.
 - The articles disagree on some Tamil Nadu details, such as whether homes pay a fixed charge. We leave the fixed charge out and treat this as a test layout, not as fact.
-- The TANGEDCO layout, its slab prices and the tariff code `LA1A` are stand-ins, not checked against an official order. Our bill guide lists the board under a newer name, TNPDCL. We keep TANGEDCO because the brief does.
+- The TANGEDCO layout, its slab prices and the tariff code `LA1A` are stand-ins, not checked against an official order. A slab is a range of units with its own price: the first units cost least, and each further range costs more. Our bill guide lists the board under a newer name, TNPDCL. We keep TANGEDCO because the brief does.
 - Real BESCOM bills round the total to the nearest rupee and can show interest on late payment. Ours do neither, so the total is always the exact sum of the lines.
 - Stamp duty and registration fee are 7% and 2% in the Tamil Nadu deeds, and 5% and 2% in the Karnataka one. These are typical figures, not checked against the current rules.
 - Registration stamps, which carry the document number and date, have no official template we could find. Ours follow their usual wording.

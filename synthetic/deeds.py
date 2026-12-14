@@ -130,7 +130,9 @@ def _long_day(d: date) -> str:
 
 def _plots(rng: random.Random) -> tuple[str, str]:
     """The plot being sold and the one next to it."""
-    # The letter keeps it from matching any bare number, and H to M never appear in hash codes.
+    # Later tests look for leaked values in text with its punctuation removed. A bare 27 would
+    # turn up inside dates and amounts and raise false alarms, so every plot number has a letter.
+    # It is never A to F, because those appear, next to digits, in hash codes.
     number, letter = rng.randint(4, 240), rng.choice("HJKLM")
     return f"{number}-{letter}", f"{number + 1}-{letter}"
 
