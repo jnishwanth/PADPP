@@ -34,6 +34,10 @@ class Truth:
     pii: list[tuple[str, str]]  # (kind, value), with the value as printed
     lookalikes: list[str]  # printed values that look personal but are not
 
+    def __post_init__(self) -> None:
+        # Two people can live at the same PIN code, but the answer is needed only once.
+        self.pii = list(dict.fromkeys(self.pii))
+
 
 def rupees(amount: Decimal | int, paise: bool = True) -> str:
     """1234567 becomes 12,34,567.00: a comma after the last three digits, then every two."""

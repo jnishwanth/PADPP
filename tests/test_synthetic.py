@@ -242,6 +242,13 @@ def test_no_personal_value_is_printed_but_left_out_of_the_answers(template):
         assert not ANY_NAME.search(rest), ANY_NAME.search(rest)
 
 
+@pytest.mark.parametrize("template", TEMPLATES)
+def test_no_private_value_is_listed_twice(template):
+    for seed in SEEDS:
+        pii = drawn(template, seed)[1].pii
+        assert len(pii) == len(set(pii))
+
+
 @pytest.mark.parametrize("template", PDFS)
 def test_every_address_has_its_pin_code_listed(template):
     for seed in SEEDS:

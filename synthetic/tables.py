@@ -68,7 +68,7 @@ def customers(rng: random.Random) -> tuple[bytes, Truth]:
     truth = Truth(
         doc_type="STRUCTURED_DATA",
         fields={"row_count": count, "columns": dict(COLUMNS)},
-        pii=list(dict.fromkeys(pii + notes_pii)),
+        pii=pii + notes_pii,
         lookalikes=notes_lookalikes,
     )
     return _write(rows), truth
