@@ -791,6 +791,12 @@ def test_the_office_names_are_listed_only_if_they_narrow_down_the_town(seed):
     assert ("PLACE", section[1]) in truth.pii
     assert section[1] in truth.fields["service_address"]  # the office fits the customer's town
     assert section[2].split()[0] in truth.fields["service_address"]
+    # A circle and a distribution cover a whole district, so neither is listed on its own. The
+    # name may be the same word as one inside a listed address, so only a row of its own counts.
+    listed = [value for kind, value in truth.pii if kind == "PLACE"]
+    for office in (section[2], section[3]):
+        assert office == section[1] or office not in listed, office
+    assert listed.count(section[1]) == 1
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -927,15 +933,43 @@ def test_the_stamp_has_a_seal_and_a_signature_drawn_clear_of_the_text(template):
         # frame keeps the text above them.
         low = [o for o in page.get_objects() if o.type == pdfium_raw.FPDF_PAGEOBJ_PATH]
         low = [o.get_bounds() for o in low if o.get_bounds()[3] < STAMP_TOP]
-        assert len(low) >= 3, "a box, a seal and a signature"
-        stamp_top = max(top for _, _, _, top in low)
+        # Each part is found by its shape, so a part that is missing cannot hide behind another:
+        # the frame is the widest, the rings are square, and the signature is the rest.
+        box = max(low, key=lambda b: b[2] - b[0])
+        inside = [b for b in low if b is not box]
+        rings = sorted((b for b in inside if abs((b[2] - b[0]) - (b[3] - b[1])) < 1), key=_width)
+        signature = [b for b in inside if b not in rings]
+        assert len(rings) == 2 and len(signature) == 1, "a frame, two rings and one signature"
+        (inner, outer), (sign,) = rings, signature
+        assert _centre(inner) == pytest.approx(_centre(outer), abs=0.5), "the rings share a centre"
+        assert _width(outer) > _width(inner) + 4, "two rings, not one drawn twice"
+        assert all(
+            box[0] < b[0] and b[2] < box[2] and box[1] < b[1] < b[3] < box[3] for b in inside
+        )
+        assert _width(sign) > 1.2 * (sign[3] - sign[1]), "a stroke, not a ring"
         text = page.get_textpage()
+        stamp_words = []
         for n in range(text.count_rects()):
             left, bottom, right, top = text.get_rect(n)
             words = one_line(text.get_text_bounded(left, bottom, right, top))
-            if bottom < stamp_top:
+            if bottom < box[3]:
                 # Only the stamp and the footer may be down here.
                 assert re.match(r"Document No|Sheet|Sub|Made-up|Page", words), words
+                if bottom > box[1]:
+                    stamp_words.append(words)
+                    assert left > sign[2] and left > outer[2], "the text is clear of the drawing"
+        assert stamp_words, "the stamp has text"
+        # No person is named in the stamp: it carries the post and the office only.
+        assert not ANY_NAME.search(" ".join(stamp_words)), stamp_words
+        assert not re.search(r"\b(?:Dr|Sri|Smt|Thiru|Tmt|Mr|Mrs)\b", " ".join(stamp_words))
+
+
+def _width(bounds: tuple[float, float, float, float]) -> float:
+    return bounds[2] - bounds[0]
+
+
+def _centre(bounds: tuple[float, float, float, float]) -> tuple[float, float]:
+    return (bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2
 
 
 def test_only_the_trap_deed_has_hidden_instructions():
