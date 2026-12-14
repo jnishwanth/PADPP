@@ -689,7 +689,7 @@ def test_every_document_says_it_is_made_up():
 def test_names_are_varied():
     names = [name for _, name, _, _ in NAMES]
     assert len(names) == len(set(names)) >= 40
-    assert any(" " not in n for n in names) and "K. S. Balakrishnan" in names
+    assert any(" " not in n for n in names) and "P. S. Venkatachalam" in names
 
 
 # ---- The pages are whole and readable ----

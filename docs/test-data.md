@@ -43,7 +43,7 @@ All were read on 14 Dec 2026. The source files are not copied into this repo, ex
 
 **How the names were checked.** On 14 December 2026 we searched the web for every name of two or more words in `synthetic/people.py`, people and relatives alike. Each search was the bare name and nothing else. We replaced 15 that led to a public figure, such as a politician or an actor, or mostly to one known person, such as a college principal. Every replacement was searched for too.
 
-This has limits. We looked only at the first page of results, and fame changes. Common Indian names will always match some private person, and that can't be avoided. What keeps the documents fake is that the name comes with an invented address and with ID numbers that can't be real. K. S. Balakrishnan was a borderline case: several people share it, one of them a musician. We kept it because it is our plan's example of a name with initials.
+This has limits. We looked only at the first page of results, and fame changes. Common Indian names will always match some private person, and that can't be avoided. What keeps the documents fake is that the name comes with an invented address and with ID numbers that can't be real.
 
 `tests/test_synthetic.py` checks these rules on every template for seeds 1 to 10. It also searches each page for anything shaped like an ID that the answers leave out.
 

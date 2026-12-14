@@ -19,7 +19,7 @@ State = Literal["Tamil Nadu", "Karnataka"]
 NAMES = [
     # Tamil
     ("M", "Murugan Selvaraj", "S/o", "Chinnasamy"),
-    ("M", "K. S. Balakrishnan", "S/o", "K. Subramanian"),
+    ("M", "P. S. Venkatachalam", "S/o", "P. Sundaram"),
     ("M", "Vetrivel", "S/o", "Arumugam"),
     ("F", "Thenmozhi Ilango", "W/o", "Ilango Perumal"),
     ("F", "R. Kalaiselvi", "D/o", "Rathinavel"),

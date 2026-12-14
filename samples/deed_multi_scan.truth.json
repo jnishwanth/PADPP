@@ -29,9 +29,9 @@
     "buyers.0.address": "Flat C2, Tungabhadra Residency, No. 39/3, 5th Cross, Belli Modagalu Layout, Kyathsandra, Tumakuru - 572104",
     "buyers.0.aadhaar": "5572 8120 6974",
     "buyers.0.pan": "JYKDB8733M",
-    "buyers.1.name": "K. S. Balakrishnan",
+    "buyers.1.name": "P. S. Venkatachalam",
     "buyers.1.relation": "S/o",
-    "buyers.1.relative_name": "K. Subramanian",
+    "buyers.1.relative_name": "P. Sundaram",
     "buyers.1.age": 68,
     "buyers.1.address": "Flat A1, Tungabhadra Residency, No. 126/8, 2nd Main, Nisarga Nagar, Vijayanagar, Bengaluru - 560040",
     "buyers.1.aadhaar": "8782 9855 1021",
@@ -132,11 +132,11 @@
     ],
     [
       "PERSON",
-      "K. S. Balakrishnan"
+      "P. S. Venkatachalam"
     ],
     [
       "PERSON",
-      "K. Subramanian"
+      "P. Sundaram"
     ],
     [
       "ADDRESS",
