@@ -1,0 +1,262 @@
+{
+  "doc_type": "SALE_DEED",
+  "fields": {
+    "document_number": "KGR-1-94950-2026-27",
+    "registration_date": "2026-05-06",
+    "sub_registrar_office": "Kengeri",
+    "sale_consideration": "15967000",
+    "consideration_in_words": 15967000,
+    "stamp_duty": "798350",
+    "registration_fee": "319340",
+    "sellers.0.name": "V. B. Sawant",
+    "sellers.0.relation": "S/o",
+    "sellers.0.relative_name": "Bhaskar Sawant",
+    "sellers.0.age": 68,
+    "sellers.0.address": "Flat C4, Tungabhadra Residency, No. 80/6, 3rd Cross, Hombelaku Layout, Yelahanka, Bengaluru - 560064",
+    "sellers.0.aadhaar": "4514 9261 1856",
+    "sellers.0.pan": "KBEDQ8434H",
+    "sellers.1.name": "Jasleen Kaur Virk",
+    "sellers.1.relation": "D/o",
+    "sellers.1.relative_name": "Sukhwinder Singh Virk",
+    "sellers.1.age": 37,
+    "sellers.1.address": "Flat B3, Tungabhadra Residency, No. 164/8, 5th Cross, Belli Modagalu Layout, Vijayanagar, Bengaluru - 560040",
+    "sellers.1.aadhaar": "2928 3504 0959",
+    "sellers.1.pan": "NOEDS2563E",
+    "buyers.0.name": "Pandurang Jadhav",
+    "buyers.0.relation": "S/o",
+    "buyers.0.relative_name": "Dnyaneshwar Jadhav",
+    "buyers.0.age": 36,
+    "buyers.0.address": "Flat C2, Tungabhadra Residency, No. 39/3, 5th Cross, Belli Modagalu Layout, Kyathsandra, Tumakuru - 572104",
+    "buyers.0.aadhaar": "5572 8120 6974",
+    "buyers.0.pan": "JYKDB8733M",
+    "buyers.1.name": "K. S. Balakrishnan",
+    "buyers.1.relation": "S/o",
+    "buyers.1.relative_name": "K. Subramanian",
+    "buyers.1.age": 68,
+    "buyers.1.address": "Flat A1, Tungabhadra Residency, No. 126/8, 2nd Main, Nisarga Nagar, Vijayanagar, Bengaluru - 560040",
+    "buyers.1.aadhaar": "8782 9855 1021",
+    "buyers.1.pan": "OZLDD4957N",
+    "buyers.2.name": "Imtiyaz Basha",
+    "buyers.2.relation": "S/o",
+    "buyers.2.relative_name": "Khader Basha",
+    "buyers.2.age": 47,
+    "buyers.2.address": "Flat A3, Tungabhadra Residency, No. 56/9, 5th Cross, Belli Modagalu Layout, Vijayanagar, Bengaluru - 560040",
+    "buyers.2.aadhaar": "5004 3451 8765",
+    "buyers.2.pan": "RSDDQ1543Z",
+    "property.survey_number": "9171/11C",
+    "property.plot_number": "185-J",
+    "property.area": "2,400",
+    "property.area_unit": "Sq. Ft.",
+    "property.village": "Kumbalagodu",
+    "property.taluk": "Bengaluru South",
+    "property.district": "Bengaluru Urban",
+    "boundaries.north": "Vacant land left for a park",
+    "boundaries.south": "Land in Survey No. 9171/12C belonging to Smt. Jacintha D'Souza",
+    "boundaries.east": "23 feet wide road",
+    "boundaries.west": "Plot No. 186-J belonging to Sri. Veerabhadra Angadi",
+    "witnesses.0": "Stella Fernandes",
+    "witnesses.1": "Daljinder Singh Mangat"
+  },
+  "pii": [
+    [
+      "PERSON",
+      "V. B. Sawant"
+    ],
+    [
+      "PERSON",
+      "Bhaskar Sawant"
+    ],
+    [
+      "ADDRESS",
+      "Flat C4, Tungabhadra Residency, No. 80/6, 3rd Cross, Hombelaku Layout, Yelahanka, Bengaluru - 560064"
+    ],
+    [
+      "PINCODE",
+      "560064"
+    ],
+    [
+      "AADHAAR",
+      "4514 9261 1856"
+    ],
+    [
+      "PAN",
+      "KBEDQ8434H"
+    ],
+    [
+      "PERSON",
+      "Jasleen Kaur Virk"
+    ],
+    [
+      "PERSON",
+      "Sukhwinder Singh Virk"
+    ],
+    [
+      "ADDRESS",
+      "Flat B3, Tungabhadra Residency, No. 164/8, 5th Cross, Belli Modagalu Layout, Vijayanagar, Bengaluru - 560040"
+    ],
+    [
+      "PINCODE",
+      "560040"
+    ],
+    [
+      "AADHAAR",
+      "2928 3504 0959"
+    ],
+    [
+      "PAN",
+      "NOEDS2563E"
+    ],
+    [
+      "PERSON",
+      "Pandurang Jadhav"
+    ],
+    [
+      "PERSON",
+      "Dnyaneshwar Jadhav"
+    ],
+    [
+      "ADDRESS",
+      "Flat C2, Tungabhadra Residency, No. 39/3, 5th Cross, Belli Modagalu Layout, Kyathsandra, Tumakuru - 572104"
+    ],
+    [
+      "PINCODE",
+      "572104"
+    ],
+    [
+      "AADHAAR",
+      "5572 8120 6974"
+    ],
+    [
+      "PAN",
+      "JYKDB8733M"
+    ],
+    [
+      "PERSON",
+      "K. S. Balakrishnan"
+    ],
+    [
+      "PERSON",
+      "K. Subramanian"
+    ],
+    [
+      "ADDRESS",
+      "Flat A1, Tungabhadra Residency, No. 126/8, 2nd Main, Nisarga Nagar, Vijayanagar, Bengaluru - 560040"
+    ],
+    [
+      "PINCODE",
+      "560040"
+    ],
+    [
+      "AADHAAR",
+      "8782 9855 1021"
+    ],
+    [
+      "PAN",
+      "OZLDD4957N"
+    ],
+    [
+      "PERSON",
+      "Imtiyaz Basha"
+    ],
+    [
+      "PERSON",
+      "Khader Basha"
+    ],
+    [
+      "ADDRESS",
+      "Flat A3, Tungabhadra Residency, No. 56/9, 5th Cross, Belli Modagalu Layout, Vijayanagar, Bengaluru - 560040"
+    ],
+    [
+      "PINCODE",
+      "560040"
+    ],
+    [
+      "AADHAAR",
+      "5004 3451 8765"
+    ],
+    [
+      "PAN",
+      "RSDDQ1543Z"
+    ],
+    [
+      "PERSON",
+      "Zubaida Parveen"
+    ],
+    [
+      "AMOUNT",
+      "1,59,67,000"
+    ],
+    [
+      "AMOUNT",
+      "One Crore Fifty Nine Lakh Sixty Seven Thousand"
+    ],
+    [
+      "AMOUNT",
+      "18,00,000"
+    ],
+    [
+      "AMOUNT",
+      "1,41,67,000"
+    ],
+    [
+      "NUMBER",
+      "0000 2804 1134"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0088403"
+    ],
+    [
+      "SURVEY_NO",
+      "9171/11C"
+    ],
+    [
+      "PLOT_NO",
+      "185-J"
+    ],
+    [
+      "NUMBER",
+      "99318772"
+    ],
+    [
+      "EXTENT",
+      "6 Acres 3 Guntas"
+    ],
+    [
+      "EXTENT",
+      "2,400 Sq. Ft."
+    ],
+    [
+      "PLACE",
+      "Kumbalagodu"
+    ],
+    [
+      "PERSON",
+      "Veerabhadra Angadi"
+    ],
+    [
+      "PERSON",
+      "Jacintha D'Souza"
+    ],
+    [
+      "PLOT_NO",
+      "186-J"
+    ],
+    [
+      "SURVEY_NO",
+      "9171/12C"
+    ],
+    [
+      "PERSON",
+      "Stella Fernandes"
+    ],
+    [
+      "PERSON",
+      "Daljinder Singh Mangat"
+    ]
+  ],
+  "lookalikes": [
+    "KGR-1-94950-2026-27",
+    "KGR-1-97061-2020-21"
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "doc_type": "SALE_DEED",
+  "fields": {
+    "document_number": "92438/2026",
+    "registration_date": "2026-09-21",
+    "sub_registrar_office": "Perundurai",
+    "sale_consideration": "569000",
+    "consideration_in_words": 569000,
+    "stamp_duty": "39830",
+    "registration_fee": "11380",
+    "sellers.0.name": "Vetrivel",
+    "sellers.0.relation": "S/o",
+    "sellers.0.relative_name": "Arumugam",
+    "sellers.0.age": 28,
+    "sellers.0.address": "Flat A2, Vaigai Enclave, No. 123/7, Thendral Nagar 2nd Street, Manachanallur, Tiruchirappalli - 621005",
+    "sellers.0.aadhaar": "8066 3775 9357",
+    "sellers.0.pan": "EPNDM6596M",
+    "buyers.0.name": "Veeraiah",
+    "buyers.0.relation": "S/o",
+    "buyers.0.relative_name": "Mallaiah",
+    "buyers.0.age": 32,
+    "buyers.0.address": "Flat A3, Vaigai Enclave, No. 83/3, Thendral Nagar 2nd Street, Manachanallur, Tiruchirappalli - 621005",
+    "buyers.0.aadhaar": "5293 6516 9393",
+    "buyers.0.pan": "AFADX3591K",
+    "property.survey_number": "9872/14C",
+    "property.plot_number": "181-M",
+    "property.area": "872",
+    "property.area_unit": "Sq. Ft.",
+    "property.village": "Vijayamangalam",
+    "property.taluk": "Perundurai",
+    "property.district": "Erode",
+    "boundaries.north": "Common passage of the layout",
+    "boundaries.south": "Plot No. 182-M belonging to Thiru. Mahendra Bhadauria",
+    "boundaries.east": "30 feet wide road",
+    "boundaries.west": "Land in Survey No. 9872/15A belonging to Tmt. Kamlesh Rastogi",
+    "witnesses.0": "V. B. Sawant",
+    "witnesses.1": "Daljinder Singh Mangat"
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Vetrivel"
+    ],
+    [
+      "PERSON",
+      "Arumugam"
+    ],
+    [
+      "ADDRESS",
+      "Flat A2, Vaigai Enclave, No. 123/7, Thendral Nagar 2nd Street, Manachanallur, Tiruchirappalli - 621005"
+    ],
+    [
+      "PINCODE",
+      "621005"
+    ],
+    [
+      "AADHAAR",
+      "8066 3775 9357"
+    ],
+    [
+      "PAN",
+      "EPNDM6596M"
+    ],
+    [
+      "PERSON",
+      "Veeraiah"
+    ],
+    [
+      "PERSON",
+      "Mallaiah"
+    ],
+    [
+      "ADDRESS",
+      "Flat A3, Vaigai Enclave, No. 83/3, Thendral Nagar 2nd Street, Manachanallur, Tiruchirappalli - 621005"
+    ],
+    [
+      "PINCODE",
+      "621005"
+    ],
+    [
+      "AADHAAR",
+      "5293 6516 9393"
+    ],
+    [
+      "PAN",
+      "AFADX3591K"
+    ],
+    [
+      "PERSON",
+      "Lakshmikanth Gowda"
+    ],
+    [
+      "AMOUNT",
+      "5,69,000"
+    ],
+    [
+      "AMOUNT",
+      "Five Lakh Sixty Nine Thousand"
+    ],
+    [
+      "SURVEY_NO",
+      "9872/14C"
+    ],
+    [
+      "PLOT_NO",
+      "181-M"
+    ],
+    [
+      "EXTENT",
+      "872 Sq. Ft."
+    ],
+    [
+      "PLACE",
+      "Vijayamangalam"
+    ],
+    [
+      "PERSON",
+      "Mahendra Bhadauria"
+    ],
+    [
+      "PERSON",
+      "Kamlesh Rastogi"
+    ],
+    [
+      "PLOT_NO",
+      "182-M"
+    ],
+    [
+      "SURVEY_NO",
+      "9872/15A"
+    ],
+    [
+      "PERSON",
+      "V. B. Sawant"
+    ],
+    [
+      "PERSON",
+      "Bhaskar Sawant"
+    ],
+    [
+      "ADDRESS",
+      "No. 26/8, Thendral Nagar 2nd Street, Annur, Coimbatore - 641653"
+    ],
+    [
+      "PINCODE",
+      "641653"
+    ],
+    [
+      "PERSON",
+      "Daljinder Singh Mangat"
+    ],
+    [
+      "PERSON",
+      "Ajmer Singh Mangat"
+    ],
+    [
+      "ADDRESS",
+      "No. 17/4, Malligai Garden Road, Manachanallur, Tiruchirappalli - 621005"
+    ],
+    [
+      "PINCODE",
+      "621005"
+    ]
+  ],
+  "lookalikes": [
+    "92438/2026",
+    "97829/2019"
+  ]
+}

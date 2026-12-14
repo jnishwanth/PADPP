@@ -6,6 +6,8 @@ Every document in this repo is made up. The brief disqualifies any submission th
 
 We copy the **structure** of official blank forms and published rules, then fill them with invented people and numbers. A generator in `synthetic/` draws each document and saves the correct answers next to it, so accuracy can be measured.
 
+`uv run python -m synthetic.generate` rebuilds the eight documents in `samples/`. Every page carries a small footer saying it is made up.
+
 ## Sources
 
 | Document | Source | What we take from it |
@@ -17,8 +19,9 @@ We copy the **structure** of official blank forms and published rules, then fill
 | TANGEDCO bill | Articles only: [bill fields](https://www.tristarenergy.in/blog/understanding-tangedco-eb-bill), [consumer number](https://subspace.money/pay/tneb-bill-payment), [charges](https://powershutdown.in/tneb-bill-calculator/) (all unofficial) | Two-month cycle, 12-digit consumer number in 2-3-3-4 groups |
 | What any bill must show | [Maharashtra rules, 15.2.4](https://www.mahadiscom.in/consumer/wp-content/uploads/2017/11/SupplyCodeEnglishFinal20_01_2005.pdf) and [Punjab rules, Annexure 6](https://www.pspcl.in/pdfs/twenty-seventeen/07/SupplyCode20242507.pdf) | A check that our fake bills have the fields real ones are required to have |
 | Public notice, spreadsheet | None needed | Our own layouts |
+| Fonts | [Noto Sans and Noto Serif](https://github.com/notofonts/notofonts.github.io), regular and bold | Both have the ₹ sign. Free to use and share under the SIL Open Font License, kept in `synthetic/fonts/OFL.txt` |
 
-All were read on 14 Dec 2026. The source files are not copied into this repo.
+All were read on 14 Dec 2026. The source files are not copied into this repo, except the fonts.
 
 ## Making sure a fake can't be a real person
 
@@ -29,10 +32,16 @@ All were read on 14 Dec 2026. The source files are not copied into this repo.
 | GSTIN | Built around one of those PANs |
 | TANGEDCO consumer number | Starts with region 00, which isn't among the region codes we found, such as 02, 04 and 08 |
 | BESCOM Account ID | Starts with 0000 |
+| BESCOM RR No., and all meter numbers | Start with ZZ, a prefix we haven't seen used |
+| Survey number | Starts at 9000. Land owners can be looked up online by village and survey number, so a realistic low number could point to a real owner. We think no village goes this high, but found no official limit. |
+| Deed document number | Starts at 90,000, for the same reason. Also our judgement, not an official limit. |
+| Bank account in a deed | Starts with 0000, at a bank that doesn't exist (see IFSC) |
 | Email | Ends in `example.com`, which is reserved for examples |
 | IFSC | Bank code `ZZZZ` |
 | Phone | Uses the pattern 90000 000xx. India has no range reserved for examples, so this is the weakest rule. |
-| Names and addresses | Invented combinations. Towns are real, because place names must look right to the detectors. |
+| Names and addresses | Invented combinations. Towns, villages and PIN codes are real, because place names must look right to the detectors. |
+
+`tests/test_synthetic.py` checks these rules on every template for seeds 1 to 10. It also searches each page for anything shaped like an ID that the answers leave out.
 
 ## What we won't use
 
@@ -44,6 +53,9 @@ All were read on 14 Dec 2026. The source files are not copied into this repo.
 
 - No electricity board publishes a blank sample bill that we could find. Bill layouts are the least certain part. The two-state requirement is met, but real bills will differ.
 - The articles disagree on some Tamil Nadu details, such as whether homes pay a fixed charge. We leave the fixed charge out and treat this as a test layout, not as fact.
+- The TANGEDCO layout, its slab prices and the tariff code `LA1A` are stand-ins, not checked against an official order. Our bill guide lists the board under a newer name, TNPDCL. We keep TANGEDCO because the brief does.
+- Real BESCOM bills round the total to the nearest rupee and can show interest on late payment. Ours do neither, so the total is always the exact sum of the lines.
+- Stamp duty and registration fee are 7% and 2% in the Tamil Nadu deeds, and 5% and 2% in the Karnataka one. These are typical figures, not checked against the current rules.
 - Registration stamps, which carry the document number and date, have no official template we could find. Ours follow their usual wording.
 - Handwriting, regional language text, and real signatures and photographs are not covered.
 

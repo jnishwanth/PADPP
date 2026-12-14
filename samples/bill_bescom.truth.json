@@ -1,0 +1,54 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "BESCOM",
+    "state": "Karnataka",
+    "consumer_number": "0000200432",
+    "consumer_name": "Jasleen Kaur Virk",
+    "service_address": "Flat C4, Tungabhadra Residency, No. 5/5, Sampige Garden Road, Whitefield, Bengaluru - 560066",
+    "billing_period_start": "2026-05-17",
+    "billing_period_end": "2026-06-17",
+    "bill_date": "2026-06-18",
+    "due_date": "2026-07-03",
+    "units_consumed": 104,
+    "previous_reading": 3088,
+    "current_reading": 3192,
+    "tariff_category": "LT-1",
+    "fixed_charges": "300.00",
+    "energy_charges": "603.20",
+    "taxes": "81.29",
+    "other_charges": "36.40",
+    "subsidy": "-1020.89",
+    "arrears": "877.97",
+    "total_amount": "877.97"
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Jasleen Kaur Virk"
+    ],
+    [
+      "ADDRESS",
+      "Flat C4, Tungabhadra Residency, No. 5/5, Sampige Garden Road, Whitefield, Bengaluru - 560066"
+    ],
+    [
+      "PINCODE",
+      "560066"
+    ],
+    [
+      "CONSUMER_NO",
+      "0000200432"
+    ],
+    [
+      "CONSUMER_NO",
+      "ZZ83798"
+    ],
+    [
+      "METER_NO",
+      "ZZ2243598"
+    ]
+  ],
+  "lookalikes": [
+    "0006659527"
+  ]
+}

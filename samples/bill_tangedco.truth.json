@@ -1,0 +1,54 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "TANGEDCO",
+    "state": "Tamil Nadu",
+    "consumer_number": "00-287-603-2709",
+    "consumer_name": "LAKSHMIKANTH GOWDA",
+    "service_address": "FLAT A1, VAIGAI ENCLAVE, NO. 4/6, THENDRAL NAGAR 2ND STREET, PERUNDURAI, ERODE - 638052",
+    "billing_period_start": "2026-08-01",
+    "billing_period_end": "2026-09-30",
+    "bill_date": "2026-10-06",
+    "due_date": "2026-10-26",
+    "units_consumed": 76,
+    "previous_reading": 1592,
+    "current_reading": 1668,
+    "tariff_category": "LA1A",
+    "fixed_charges": null,
+    "energy_charges": "364.80",
+    "taxes": null,
+    "other_charges": null,
+    "subsidy": "-364.80",
+    "arrears": "277.25",
+    "total_amount": "277.25"
+  },
+  "pii": [
+    [
+      "PERSON",
+      "LAKSHMIKANTH GOWDA"
+    ],
+    [
+      "ADDRESS",
+      "FLAT A1, VAIGAI ENCLAVE, NO. 4/6, THENDRAL NAGAR 2ND STREET, PERUNDURAI, ERODE - 638052"
+    ],
+    [
+      "PINCODE",
+      "638052"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-287-603-2709"
+    ],
+    [
+      "METER_NO",
+      "ZZ7447117"
+    ],
+    [
+      "PHONE",
+      "90000 00033"
+    ]
+  ],
+  "lookalikes": [
+    "008961193271"
+  ]
+}

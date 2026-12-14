@@ -1,0 +1,684 @@
+{
+  "doc_type": "STRUCTURED_DATA",
+  "fields": {
+    "row_count": 19,
+    "columns": {
+      "S.No": null,
+      "Customer Name": "PERSON",
+      "Aadhaar": "AADHAAR",
+      "ref2": "PAN",
+      "Mobile": "PHONE",
+      "Email": "EMAIL",
+      "Address": "ADDRESS",
+      "Consumer No": "CONSUMER_NO",
+      "IFSC": "IFSC",
+      "GSTIN": "GSTIN",
+      "Category": null,
+      "Connected On": null,
+      "Units": null,
+      "Amount Due": null,
+      "Notes": null
+    }
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Thenmozhi Ilango"
+    ],
+    [
+      "AADHAAR",
+      "6485 4864 0262"
+    ],
+    [
+      "PAN",
+      "ANADP5420D"
+    ],
+    [
+      "PHONE",
+      "90000 00072"
+    ],
+    [
+      "EMAIL",
+      "thenmozhi.ilango@example.com"
+    ],
+    [
+      "ADDRESS",
+      "No. 95/8, Punnagai Street, Melur, Madurai - 625106"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-458-733-0967"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0936508"
+    ],
+    [
+      "PINCODE",
+      "625106"
+    ],
+    [
+      "PERSON",
+      "Veeraiah"
+    ],
+    [
+      "AADHAAR",
+      "4172 0776 9364"
+    ],
+    [
+      "PAN",
+      "ZKMDQ4019S"
+    ],
+    [
+      "PHONE",
+      "90000 00040"
+    ],
+    [
+      "EMAIL",
+      "veeraiah@example.com"
+    ],
+    [
+      "ADDRESS",
+      "Flat C4, Vaigai Enclave, No. 74/6, Malligai Garden Road, Omalur, Salem - 636455"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-089-389-7511"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0300302"
+    ],
+    [
+      "PINCODE",
+      "636455"
+    ],
+    [
+      "PERSON",
+      "Kamlesh Rastogi"
+    ],
+    [
+      "AADHAAR",
+      "8963 3351 5239"
+    ],
+    [
+      "PAN",
+      "VWXDU0183M"
+    ],
+    [
+      "PHONE",
+      "90000 00056"
+    ],
+    [
+      "EMAIL",
+      "kamlesh.rastogi@example.com"
+    ],
+    [
+      "ADDRESS",
+      "No. 63/1, Thendral Nagar 2nd Street, Annur, Coimbatore - 641653"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-805-218-8622"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0533965"
+    ],
+    [
+      "PINCODE",
+      "641653"
+    ],
+    [
+      "PERSON",
+      "Zubaida Parveen"
+    ],
+    [
+      "AADHAAR",
+      "4075 1377 1921"
+    ],
+    [
+      "PAN",
+      "XNYDW8593H"
+    ],
+    [
+      "PHONE",
+      "90000 00015"
+    ],
+    [
+      "EMAIL",
+      "zubaida.parveen@example.com"
+    ],
+    [
+      "ADDRESS",
+      "No. 108/8, Punnagai Street, Omalur, Salem - 636455"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-581-692-9107"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0624739"
+    ],
+    [
+      "PERSON",
+      "Rukhsana Begum"
+    ],
+    [
+      "AADHAAR",
+      "5065 4367 9950"
+    ],
+    [
+      "PAN",
+      "QNJDJ9188A"
+    ],
+    [
+      "PHONE",
+      "90000 00037"
+    ],
+    [
+      "EMAIL",
+      "rukhsana.begum@example.com"
+    ],
+    [
+      "ADDRESS",
+      "No. 179/8, Neythal Nagar Main Road, Melur, Madurai - 625106"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-360-455-2445"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0499363"
+    ],
+    [
+      "GSTIN",
+      "33QNJDJ9188A1ZE"
+    ],
+    [
+      "PERSON",
+      "Sujatha Medikonda"
+    ],
+    [
+      "AADHAAR",
+      "6998 6708 2521"
+    ],
+    [
+      "PAN",
+      "LNKDQ8299K"
+    ],
+    [
+      "PHONE",
+      "90000 00057"
+    ],
+    [
+      "EMAIL",
+      "sujatha.medikonda@example.com"
+    ],
+    [
+      "ADDRESS",
+      "Flat B4, Vaigai Enclave, No. 75/6, Punnagai Street, Omalur, Salem - 636455"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-025-394-8682"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0927772"
+    ],
+    [
+      "PERSON",
+      "V. B. Sawant"
+    ],
+    [
+      "AADHAAR",
+      "8414 3902 3215"
+    ],
+    [
+      "PAN",
+      "ODXDU0327H"
+    ],
+    [
+      "PHONE",
+      "90000 00033"
+    ],
+    [
+      "EMAIL",
+      "v.b.sawant@example.com"
+    ],
+    [
+      "ADDRESS",
+      "Flat A1, Vaigai Enclave, No. 65/9, Thendral Nagar 2nd Street, Perundurai, Erode - 638052"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-502-254-8832"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0528054"
+    ],
+    [
+      "GSTIN",
+      "33ODXDU0327H1ZO"
+    ],
+    [
+      "PINCODE",
+      "638052"
+    ],
+    [
+      "PERSON",
+      "Rajesh Kumar Tripathi"
+    ],
+    [
+      "AADHAAR",
+      "2310 3336 9906"
+    ],
+    [
+      "PAN",
+      "WEODB9730G"
+    ],
+    [
+      "PHONE",
+      "90000 00039"
+    ],
+    [
+      "EMAIL",
+      "rajesh.kumar.tripathi@example.com"
+    ],
+    [
+      "ADDRESS",
+      "Flat B2, Vaigai Enclave, No. 169/1, Neythal Nagar Main Road, Melur, Madurai - 625106"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-313-854-8707"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0193813"
+    ],
+    [
+      "GSTIN",
+      "33WEODB9730G1ZF"
+    ],
+    [
+      "PERSON",
+      "Mahendra Bhadauria"
+    ],
+    [
+      "AADHAAR",
+      "6336 1615 7701"
+    ],
+    [
+      "PAN",
+      "RKODX0378H"
+    ],
+    [
+      "PHONE",
+      "90000 00029"
+    ],
+    [
+      "EMAIL",
+      "mahendra.bhadauria@example.com"
+    ],
+    [
+      "ADDRESS",
+      "No. 159/5, Thendral Nagar 2nd Street, Omalur, Salem - 636455"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-895-849-9669"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0082659"
+    ],
+    [
+      "PERSON",
+      "Murugan Selvaraj"
+    ],
+    [
+      "AADHAAR",
+      "6431 1467 2902"
+    ],
+    [
+      "PAN",
+      "JPVDV1447D"
+    ],
+    [
+      "PHONE",
+      "90000 00020"
+    ],
+    [
+      "EMAIL",
+      "murugan.selvaraj@example.com"
+    ],
+    [
+      "ADDRESS",
+      "Flat C1, Vaigai Enclave, No. 90/2, Thendral Nagar 2nd Street, Omalur, Salem - 636455"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-307-568-2720"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0511278"
+    ],
+    [
+      "PERSON",
+      "Sanjivani Bhosale"
+    ],
+    [
+      "AADHAAR",
+      "7126 9190 3303"
+    ],
+    [
+      "PAN",
+      "WPSDF9746F"
+    ],
+    [
+      "PHONE",
+      "90000 00084"
+    ],
+    [
+      "EMAIL",
+      "sanjivani.bhosale@example.com"
+    ],
+    [
+      "ADDRESS",
+      "No. 12/6, Vaanavil Avenue, Annur, Coimbatore - 641653"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-791-849-4040"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0950603"
+    ],
+    [
+      "PERSON",
+      "K. S. Balakrishnan"
+    ],
+    [
+      "AADHAAR",
+      "5971 3304 1077"
+    ],
+    [
+      "PAN",
+      "AMBDF5763Z"
+    ],
+    [
+      "PHONE",
+      "90000 00097"
+    ],
+    [
+      "EMAIL",
+      "k.s.balakrishnan@example.com"
+    ],
+    [
+      "ADDRESS",
+      "Flat A3, Vaigai Enclave, No. 110/4, Vaanavil Avenue, Manachanallur, Tiruchirappalli - 621005"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-062-880-6055"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0080028"
+    ],
+    [
+      "PINCODE",
+      "621005"
+    ],
+    [
+      "PERSON",
+      "Puttaswamy"
+    ],
+    [
+      "AADHAAR",
+      "7201 0074 3078"
+    ],
+    [
+      "PAN",
+      "GGWDC8216H"
+    ],
+    [
+      "PHONE",
+      "90000 00011"
+    ],
+    [
+      "EMAIL",
+      "puttaswamy@example.com"
+    ],
+    [
+      "ADDRESS",
+      "No. 112/2, Malligai Garden Road, Omalur, Salem - 636455"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-092-011-9087"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0569856"
+    ],
+    [
+      "PERSON",
+      "Ashwini Gokhale"
+    ],
+    [
+      "AADHAAR",
+      "4967 0658 7207"
+    ],
+    [
+      "PAN",
+      "OJFDC0200R"
+    ],
+    [
+      "PHONE",
+      "90000 00091"
+    ],
+    [
+      "EMAIL",
+      "ashwini.gokhale@example.com"
+    ],
+    [
+      "ADDRESS",
+      "Flat A4, Vaigai Enclave, No. 172/8, Punnagai Street, Annur, Coimbatore - 641653"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-957-537-1472"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0896397"
+    ],
+    [
+      "PERSON",
+      "Poongodi"
+    ],
+    [
+      "AADHAAR",
+      "2551 1489 7605"
+    ],
+    [
+      "PAN",
+      "JDEDH7348C"
+    ],
+    [
+      "PHONE",
+      "90000 00036"
+    ],
+    [
+      "EMAIL",
+      "poongodi@example.com"
+    ],
+    [
+      "ADDRESS",
+      "No. 18/5, Neythal Nagar Main Road, Omalur, Salem - 636455"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-690-885-8041"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0443377"
+    ],
+    [
+      "PERSON",
+      "Gurmukh Singh Dhaliwal"
+    ],
+    [
+      "AADHAAR",
+      "8671 2491 1259"
+    ],
+    [
+      "PAN",
+      "VBNDR3178I"
+    ],
+    [
+      "PHONE",
+      "90000 00083"
+    ],
+    [
+      "EMAIL",
+      "gurmukh.singh.dhaliwal@example.com"
+    ],
+    [
+      "ADDRESS",
+      "No. 83/6, Malligai Garden Road, Melur, Madurai - 625106"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-636-621-8643"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0827927"
+    ],
+    [
+      "PERSON",
+      "Gangamma"
+    ],
+    [
+      "AADHAAR",
+      "4114 7696 7247"
+    ],
+    [
+      "PAN",
+      "VNIDZ2711I"
+    ],
+    [
+      "PHONE",
+      "90000 00006"
+    ],
+    [
+      "EMAIL",
+      "gangamma@example.com"
+    ],
+    [
+      "ADDRESS",
+      "Flat C4, Vaigai Enclave, No. 155/3, Thendral Nagar 2nd Street, Omalur, Salem - 636455"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-592-824-5810"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0553101"
+    ],
+    [
+      "PERSON",
+      "Kayalvizhi Ezhilarasan"
+    ],
+    [
+      "AADHAAR",
+      "7558 8020 8743"
+    ],
+    [
+      "PAN",
+      "CBNDI9569X"
+    ],
+    [
+      "PHONE",
+      "90000 00054"
+    ],
+    [
+      "EMAIL",
+      "kayalvizhi.ezhilarasan@example.com"
+    ],
+    [
+      "ADDRESS",
+      "Flat B3, Vaigai Enclave, No. 158/5, Vaanavil Avenue, Annur, Coimbatore - 641653"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-441-893-7460"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0399796"
+    ],
+    [
+      "PERSON",
+      "Basavaraj Hiremath"
+    ],
+    [
+      "AADHAAR",
+      "2569 3560 2141"
+    ],
+    [
+      "PAN",
+      "FXPDX1098U"
+    ],
+    [
+      "PHONE",
+      "90000 00081"
+    ],
+    [
+      "EMAIL",
+      "basavaraj.hiremath@example.com"
+    ],
+    [
+      "ADDRESS",
+      "Flat A4, Vaigai Enclave, No. 61/5, Malligai Garden Road, Annur, Coimbatore - 641653"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-423-927-6780"
+    ],
+    [
+      "IFSC",
+      "ZZZZ0341515"
+    ],
+    [
+      "PERSON",
+      "S. Manimaran"
+    ],
+    [
+      "PERSON",
+      "Sunita Chaturvedi"
+    ],
+    [
+      "PHONE",
+      "90000 00099"
+    ],
+    [
+      "PHONE",
+      "9000000074"
+    ]
+  ],
+  "lookalikes": [
+    "CMP828479"
+  ]
+}

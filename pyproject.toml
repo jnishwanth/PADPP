@@ -10,13 +10,19 @@ requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = ["openpyxl", "pytest", "ruff"]
+# For the fake document generator and its tests. The service must not rely on this group.
+synthetic = ["numpy", "pillow", "pypdfium2", "python-stdnum", "reportlab", "xlsxwriter"]
 benchmarks = []
+
+[tool.uv]
+# Installed by a plain `uv run`, so tests and the generator need no extra flags.
+default-groups = ["dev", "synthetic"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# scripts/ is not a package; this lets tests import prove_fix from it.
-pythonpath = ["scripts"]
+# "." finds synthetic/. scripts/ is not a package; listing it lets tests import prove_fix.
+pythonpath = [".", "scripts"]
 addopts = ["--strict-markers", "--strict-config"]
 filterwarnings = ["error"]
 

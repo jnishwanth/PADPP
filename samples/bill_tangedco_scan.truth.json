@@ -1,0 +1,54 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "TANGEDCO",
+    "state": "Tamil Nadu",
+    "consumer_number": "00-884-853-1860",
+    "consumer_name": "GURMUKH SINGH DHALIWAL",
+    "service_address": "NO. 162/7, PUNNAGAI STREET, ANNUR, COIMBATORE - 641653",
+    "billing_period_start": "2026-08-01",
+    "billing_period_end": "2026-09-30",
+    "bill_date": "2026-10-01",
+    "due_date": "2026-10-21",
+    "units_consumed": 91,
+    "previous_reading": 1131,
+    "current_reading": 1222,
+    "tariff_category": "LA1A",
+    "fixed_charges": null,
+    "energy_charges": "436.80",
+    "taxes": null,
+    "other_charges": null,
+    "subsidy": "0.00",
+    "arrears": "711.98",
+    "total_amount": "1148.78"
+  },
+  "pii": [
+    [
+      "PERSON",
+      "GURMUKH SINGH DHALIWAL"
+    ],
+    [
+      "ADDRESS",
+      "NO. 162/7, PUNNAGAI STREET, ANNUR, COIMBATORE - 641653"
+    ],
+    [
+      "PINCODE",
+      "641653"
+    ],
+    [
+      "CONSUMER_NO",
+      "00-884-853-1860"
+    ],
+    [
+      "METER_NO",
+      "ZZ1481091"
+    ],
+    [
+      "PHONE",
+      "90000 00086"
+    ]
+  ],
+  "lookalikes": [
+    "003071540923"
+  ]
+}
