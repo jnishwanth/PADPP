@@ -114,8 +114,6 @@ ANY_NAME = re.compile(
     ),
     re.IGNORECASE,
 )
-# Still an open question, so it is left out of the search above until that is settled.
-STAMP_DUTY_AND_FEE = re.compile(r"(?:Stamp Duty|Registration Fee)(?: paid:)? Rs\. [\d,]+")
 
 drawn = functools.cache(draw)  # (PDF with real text, answers), before any scanning
 made = functools.cache(make)
@@ -228,7 +226,6 @@ def test_every_rule_is_used_by_some_document():
 def test_no_personal_value_is_printed_but_left_out_of_the_answers(template):
     for seed in SEEDS:
         truth, rest = drawn(template, seed)[1], printed_text(template, seed)
-        rest = STAMP_DUTY_AND_FEE.sub("~", rest)
         # Two five-digit meter readings side by side look like a phone number.
         readings = [str(v) for k, v in truth.fields.items() if k.endswith("_reading")]
         # PIN codes are only printed inside addresses. Leaving them out here means that an
@@ -256,6 +253,9 @@ def test_deeds_list_what_was_sold_and_for_how_much(template, seed):
     assert {
         ("AMOUNT", rupees(f["sale_consideration"], paise=False)),
         ("AMOUNT", in_words(f["consideration_in_words"])),
+        # Both are a fixed share of the price, so either one gives it away.
+        ("AMOUNT", rupees(f["stamp_duty"], paise=False)),
+        ("AMOUNT", rupees(f["registration_fee"], paise=False)),
         ("SURVEY_NO", f["property.survey_number"]),
         ("PLOT_NO", f["property.plot_number"]),
         ("EXTENT", f"{f['property.area']} {f['property.area_unit']}"),

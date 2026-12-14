@@ -93,8 +93,10 @@ def _price_text(price: Decimal) -> str:
     return f"{_figures(price)} (Rupees {in_words(int(price))} Only)"
 
 
-def _price_pii(price: Decimal) -> list[tuple[str, str]]:
-    return [("AMOUNT", rupees(price, paise=False)), ("AMOUNT", in_words(int(price)))]
+def _price_pii(price: Decimal, *gives_it_away: Decimal) -> list[tuple[str, str]]:
+    """The price, and the other amounts it can be worked out from."""
+    figures = [rupees(amount, paise=False) for amount in (price, *gives_it_away)]
+    return [("AMOUNT", words) for words in (*figures, in_words(int(price)))]
 
 
 def _document_number(rng: random.Random) -> str:
@@ -341,7 +343,7 @@ def _tamil_nadu(rng: random.Random, trap: bool) -> tuple[bytes, Truth]:
             *_party_pii(seller),
             *_party_pii(buyer),
             ("PERSON", earlier_owner.name),
-            *_price_pii(price),
+            *_price_pii(price, stamp_duty, fee),
             ("SURVEY_NO", survey),
             ("PLOT_NO", plot),
             ("EXTENT", f"{extent} {unit}"),
@@ -534,10 +536,7 @@ def multi(rng: random.Random) -> tuple[bytes, Truth]:
         pii=[
             *[pair for p in (*sellers, *buyers) for pair in _party_pii(p)],
             ("PERSON", earlier_owner.name),
-            *_price_pii(price),
-            # The two payments give the price away when added together.
-            ("AMOUNT", rupees(advance, paise=False)),
-            ("AMOUNT", rupees(balance, paise=False)),
+            *_price_pii(price, stamp_duty, fee, advance, balance),
             ("NUMBER", bank_account),
             ("IFSC", ifsc),
             ("SURVEY_NO", survey),
