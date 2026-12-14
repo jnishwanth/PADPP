@@ -136,7 +136,7 @@ def test_damage_keeps_the_page_readable():       # guards against number overflo
 ```
 
 - [ ] **Step 2: Run** `uv run pytest tests/test_synthetic.py -v`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement.** reportlab draws PDFs. Scans render the PDF with pypdfium2, then tilt, blur, add uneven light, speckle, a stamp circle and JPEG loss: `scan` is 200 dpi and 1.2°, `bad` is 150 dpi and 2.6°. `python-stdnum` is a test-only dependency. People come from at least 40 made-up names covering Tamil, Kannada, Marathi, Telugu, Hindi, Muslim, Christian and Sikh names, including initials ("K. S. Balakrishnan") and single names.
+- [ ] **Step 3: Implement.** reportlab draws PDFs. Scans render the PDF with pypdfium2, then tilt, blur, add uneven light, speckle, a stamp circle and JPEG loss: `scan` is 200 dpi and 1.2°, `bad` is 150 dpi and 2.6°. `python-stdnum` is a test-only dependency. People come from at least 40 made-up names covering Tamil, Kannada, Marathi, Telugu, Hindi, Muslim, Christian and Sikh names, including initials ("P. S. Venkatachalam") and single names.
 - [ ] **Step 4: Run the tests.** Expected: PASS.
 - [ ] **Step 5: Generate and look.** Run `uv run python -m synthetic.generate`. Expected: 8 files and 8 `.truth.json` files in `samples/`. Open every one and check it by eye.
 - [ ] **Step 6: Commit:** `feat: add fake document generator`

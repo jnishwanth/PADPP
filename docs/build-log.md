@@ -124,3 +124,47 @@ The first Tamil Nadu bill was mostly guesswork. A guide on ebbillcalc.com redraw
 - The scan's stamp circle can land on the notes at the bottom of the Tamil Nadu scan. That is part of the damage, not a fault in the bill.
 - `docs/superpowers/plans/2026-12-14-document-parser.md` still names `K. S. Balakrishnan` as an example of an initials-style name. The plan was not edited.
 - `synthetic/bills.py` is now about 500 lines. Each board could have its own file.
+
+## Task 2c: Match the other fakes to real layouts
+
+New references were available: a college's real BESCOM bills (2022 and 2024), the Tamil Nadu registration rules, and a real Karnataka notification. The owner changed the rule on real documents: they may be looked at to copy layout, if they belong to an organisation or have the personal details removed. The files are kept outside the repo, in `PADPP-references/`. We took layout, labels and standard wording, and never a name, number, address or signature.
+
+**Added** (one commit each)
+- `29a352c` `refactor`: `synthetic/bills.py` holds what both boards share. Each board's bill is in `bill_bescom.py` and `bill_tangedco.py`. No sample changed by a single byte, and the old and new code gave identical PDFs for seeds 1 to 20.
+- `eceb880` BESCOM bill redrawn. Header with the company name, "(Wholly Owned Government of Karnataka Undertaking)", the board's GSTN and the sub-division's office line. One row of labels over values. "Name & Address:" as one block. "Meter Readings for Meter ID" over the table with its seven rows. "Your Detailed Bill" with two interest lines (always 0.00), a bill rounding adjustment, the total in words, and the "Details for NEFT/RTGS, This Bill Payment Only" box. The total is rounded to a whole rupee, so it can differ from the sum of the lines by up to 0.50.
+- `5ee97bc` Every sheet of `deed_simple` and `deed_injection` carries the stamp of rule 86 in its bottom margin: "Document No. 92438 of 2026 of Book 1 contains 3 sheets", "Sheet 1", "Sub Registrar", and the office name, with a drawn seal and signature and no name. `make_pdf` in `synthetic/common.py` can now stamp every page after the whole document is laid out, so each page knows the total. The box on page 1 is unchanged, and so is `document_number`.
+- `84dcd7d` The notice is laid out like a Karnataka notification: "GOVERNMENT OF KARNATAKA", the number on the left, the secretariat's address and "dated:" on the right, an underlined "NOTIFICATION", a "Subject:" line, numbered clauses, "By Order and in the name of the Governor of Karnataka," and "Deputy Secretary to Government, Revenue Department". No officer's name, emblem or masthead.
+- Docs commit: `docs/test-data.md`, rule 1 of `AGENTS.md`, the example name in the plan, the guide and this entry.
+
+**Tests added or changed** (`tests/test_synthetic.py`, 672 tests now)
+- BESCOM: the labels for the new layout, found by counting along the top row. Bill lines are read off the page and must add up, with the rounding line. The total is a whole rupee within 50 paise, and both signs of rounding turn up in seeds 1 to 10. Order of the parts, no separate "Name" and "Address" labels, the meter named above its readings, the GSTIN with state code 29 as a lookalike, the total in words, and a bank transfer account that ends with the Account ID.
+- Deeds: every sheet of both Tamil Nadu deeds has the stamp, with the right sheet number and total. The seal and signature are drawn paths in the bottom margin, and the only text down there is the stamp and the footer.
+- Notice: layout order, no officer's name (the post is the last thing printed), no emblem or masthead, nothing about the real fee change, and "NOTIFICATION" is underlined.
+- The shape for `CONSUMER_NO` now also allows the bank transfer account. `test_bill_sums_are_right` allows the 0.50 rounding.
+- Checked over seeds 1 to 120, which is wider than the usual 1 to 10: all BESCOM, deed and notice tests pass.
+
+**Decisions**
+- **The board's IFSC is a lookalike.** It names the board's bank branch, so on a real bill it is the same for every customer of that office and cannot point to a person. The deed's IFSC is the seller's own bank, so that one stays private. The bank is called "Example Bank". In our fakes it is drawn afresh for each bill, but it is printed as the board's, so a detector that hides it loses nothing.
+- The GSTIN and the office code (`ZS` and two digits) are the board's too, so they are lookalikes. The GSTIN uses our GSTIN rule with state code 29.
+- The whole bank transfer account (`ZB`, four digits, then the Account ID) names the customer, so it is `CONSUMER_NO` along with the plain Account ID.
+- BESCOM names and addresses are now in capitals, as on the real bills and as the Tamil Nadu bill does. The brief did not ask for this.
+- The bill's "Help" box (the 1912 helpline) and the signing officer's post are left out, as neither is in the brief. The Tamil Nadu bill also leaves its helpline out.
+- Money lines say `Rs` and not the rupee sign, as the real bills do.
+- The notice's `issuing_authority` is `GOVERNMENT OF KARNATAKA`, as printed at the top. The real notification has no title line, so the title stays as a "Subject:" line. The old fee-table subject was replaced with waiting rooms and drinking water, so nobody can take it for the real fee change. The file and template are still named `notice_circular`, because the plan and the tests use that name.
+- The notice quotes the secretariat's address, as the brief says. It is an office's address, not a person's. The notice does not cite a section of the Registration Act, because we are not sure which section covers these instructions.
+- The `K. S. Balakrishnan` example name in the plan is now `P. S. Venkatachalam`, so the "Open" note under Task 2b is done.
+
+**Fixes proved**
+
+| Commit | Fix | Tests that fail without it | Result |
+|---|---|---|---|
+| `eceb880` | BESCOM bill drawn the way the board prints it | layout and order, labels, adds up as printed, whole rupee and rounding signs, GSTIN, bank transfer box, meter above readings, total in words, no separate name labels | Proved, each test on its own |
+| `5ee97bc` | Stamp on every sheet of the Tamil Nadu deeds | the stamp on each sheet, and the seal and signature clear of the text | Proved, each test on its own |
+| `84dcd7d` | Notice laid out like a Karnataka notification | layout order, no name or emblem, not the real subject, underline | Proved, each test on its own |
+| `29a352c` | Refactor, no behaviour change | None: the samples are byte for byte the same | Not applicable |
+
+**Open**
+- The BESCOM bill is drawn for a home. The real one we saw is for a high-voltage tariff, with demand charges, time-of-day readings and sub-meters. We did not draw those.
+- The bank, branch and office code on the BESCOM bill are invented. We did not check them against anything real.
+- A stamp that follows rule 86 has no official template. Ours is our best guess at the wording and look.
+- Real BESCOM bills have a signing officer's post under the total. Ours has none.
