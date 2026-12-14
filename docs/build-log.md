@@ -46,9 +46,42 @@ One short entry per task: what was added, tests added, decisions made, fixes pro
 
 **Checked by breaking it**: seven faults were put in one at a time: number overflow in the damage, swapped readings, neighbours left out of the answers, no checksum rule, a column too narrow, words that differ from the price, and a "scan" that keeps its text. Each made at least one test fail. The plan's own damage test did not notice the overflow. `test_ink_stays_darker_than_paper` did.
 
-**Fixes proved**: none. Faults found while building were fixed before the first commit, so there is no earlier commit to undo.
+**Fixes proved**: none in the first version. Faults found while building were fixed before the first commit, so there is no earlier commit to undo. Later ones are under "After the review" below.
 
 **Open**
 - Two five-digit meter readings side by side, such as `83827 84225`, look like a phone number. The detectors will need to cope with that.
 - The TANGEDCO layout, its slab prices (a price for each range of units, rising with use), and the registration stamps on both deeds are guesses. See "Known limits" in `docs/test-data.md`.
 - `synthetic/deeds.py` is still long, at 540 lines, after its fixed wording moved out. The next step would be one file per state.
+
+### After the review
+
+A reviewer found the documents and answers correct, but showed that many wrong answers would have gone unnoticed.
+
+**Tests added**: 79 more, 396 in this file now, about 6 seconds.
+- Each seller and buyer is matched, in order, with the sentence that describes them.
+- More answers must sit beside their label: witnesses, price, village, taluk, district, area and the end of the billing period.
+- Deeds must list the price, stamp duty, fee, survey and plot number, area and village as private.
+- The saved samples are compared by their text and cells, not only by their answers.
+
+**Checked by breaking it**: 24 wrong answers were put in one at a time, such as sellers in the wrong order or a bank account left out. Each made at least one test fail. Before these tests, 21 of the 22 we tried went unnoticed.
+
+We also left out every private value in turn, on all seven PDF templates and ten seeds. That showed a fault in our own search for unlisted values. It blanked out ages, and an age such as 62 also vanished from the middle of an Aadhaar number, which then no longer looked like one. It also didn't know the shape of consumer and meter numbers. Both are fixed, and every value left out is now noticed.
+
+**Names replaced**: 15 that matched a public figure, or mostly one known person. `docs/test-data.md` says how the names were checked, and the limits. No test can prove this.
+
+**Fixes proved**: each commit was undone on its own with `scripts/prove_fix.py`, and its test failed again.
+
+| Commit | Fix | Test that fails without it | Result |
+|---|---|---|---|
+| `f085bbd` | Stamp duty and fee are listed as private | `test_deeds_list_what_was_sold_and_for_how_much` | Proved |
+| `879da42` | The spreadsheet's sheet name says it is made up | `test_every_document_says_it_is_made_up` | Proved |
+| `544b376` | Scans are compressed once, not twice | `test_scans_are_compressed_only_once` | Proved |
+| `ab10546` | The two scans are damaged differently | `test_each_scan_gets_its_own_damage` | Proved |
+| `4b6b171` | Each private value is listed once | `test_no_private_value_is_listed_twice` | Proved |
+
+Run from the latest commit, the first three now say "can't tell". Later commits changed the same files, so the undo no longer fits. To repeat one, run the script from a separate copy of the repo at that commit, with `--change HEAD`.
+
+**Worth knowing**
+- Compressing twice did little harm: between 1% and 2% of the dots changed.
+- Page 1 of both scans still leans the same way. The plan sets the tilt at 1.2 degrees, so only the direction can vary, and here it came out the same. The stamp and specks differ.
+- Moving the deed wording to its own file changed no sample by a single byte.
