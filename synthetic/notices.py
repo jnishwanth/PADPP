@@ -39,11 +39,9 @@ SUBJECT = ParagraphStyle("subject", BODY, fontName=BOLD, alignment=0)
 SIGNED = ParagraphStyle("signed", CENTRE, leftIndent=230, leading=17)
 
 AUTHORITY = "GOVERNMENT OF KARNATAKA"
-# The secretariat, where the department sits.
-ADDRESS = (
-    "Karnataka Government Secretariat,<br/>Multi-storied Building,<br/>"
-    "Dr. B.R. Ambedkar Veedhi,<br/>Bangalore, dated: "
-)
+# The secretariat, where the department sits. The street line is left out, because the real
+# one is named after a person and this notice must name no one.
+ADDRESS = "Karnataka Government Secretariat,<br/>Multi-storied Building,<br/>Bangalore, dated: "
 
 # Title, opening paragraph and instructions.
 _SUBJECTS = [

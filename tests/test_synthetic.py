@@ -800,7 +800,7 @@ def test_the_notice_is_laid_out_like_a_karnataka_notification(seed):
     day = f["date"].strftime("%d-%m-%Y")
     parts = [
         f"GOVERNMENT OF KARNATAKA No: {f['reference_number']} Karnataka Government Secretariat,",
-        f"Multi-storied Building, Dr. B.R. Ambedkar Veedhi, Bangalore, dated: {day} ",
+        f"Multi-storied Building, Bangalore, dated: {day} ",
         "NOTIFICATION Subject: ",
         " 1) ",
         " 2) ",
@@ -828,6 +828,15 @@ def test_the_notice_names_nobody_and_has_no_emblem_or_gazette_masthead(seed):
     for page in pdf:
         kinds = {o.type for o in page.get_objects()}
         assert pdfium_raw.FPDF_PAGEOBJ_IMAGE not in kinds
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_no_line_of_the_notice_has_a_title_before_a_name(seed):
+    """A street named after a person counts. Later tests need one document with nothing personal."""
+    titles = r"\b(?:Dr|Sri|Shri|Smt|Thiru|Tmt|Mr|Mrs|Ms)\b"
+    text = printed_text("notice_circular", seed)
+    assert not re.search(titles, text, re.IGNORECASE)
+    assert not ANY_NAME.search(text)
 
 
 @pytest.mark.parametrize("seed", SEEDS)
