@@ -91,7 +91,9 @@ FAKE_SHAPES = {
     "IFSC": r"ZZZZ0\d{6}",
     "PHONE": r"90000 ?000\d\d",
     "EMAIL": r"[a-z.]+@example\.com",
-    "CONSUMER_NO": r"0000\d{6}|00-\d{3}-\d{3}-\d{4}|ZZ\d{5}",
+    # The last shape is the bank account that a BESCOM bill asks you to pay into: a prefix, then
+    # the customer's own Account ID.
+    "CONSUMER_NO": r"0000\d{6}|00-\d{3}-\d{3}-\d{4}|ZZ\d{5}|ZB\d{4}0000\d{6}",
     "METER_NO": r"ZZ\d{7}",
     "SURVEY_NO": r"9\d{3}/\d{1,2}[A-C]?",
 }
@@ -290,7 +292,7 @@ def test_the_notice_has_nothing_personal():
 
 def _surcharges(text: str) -> Decimal | None:
     """Adds up the surcharge and fuel lines as printed, or None if the bill has neither."""
-    line = r"(?:P&G surcharge|\(FPPCA\)): \d+ kWh at ₹[\d.]+ ([\d,.]+)"
+    line = r"(?:P&G Surcharge|\(FPPCA\)): \d+ kWh at Rs [\d.]+ ([\d,.]+)"
     amounts = [Decimal(a.replace(",", "")) for a in re.findall(line, text)]
     return sum(amounts) if amounts else None
 
@@ -316,23 +318,25 @@ def test_every_answer_is_printed(template, seed):
 # notice two values swapped, such as the previous and present readings.
 LABELS = {
     "bill_bescom": {
-        "consumer_number": "Account ID",
-        "consumer_name": "Name",
-        "service_address": "Address",
-        "billing_period_start": "Billing period",
-        "billing_period_end": r"Billing period \S+ to",
-        "bill_date": "Bill date",
-        "due_date": "Due date",
-        "previous_reading": r"Previous reading [\d-]+",
-        "current_reading": r"Present reading [\d-]+",
-        "units_consumed": "Net consumption",
+        # The seven boxes of the top row come in a fixed order, so each value is found by
+        # counting from the last label.
+        "consumer_number": r"Disconnection Date \S+",
+        "billing_period_start": r"Disconnection Date \S+ \S+ \S+",
+        "billing_period_end": r"Disconnection Date \S+ \S+ \S+ \S+ -",
+        "bill_date": r"Disconnection Date (?:\S+ ){3}\S+ - \S+",
+        "due_date": r"Disconnection Date (?:\S+ ){3}\S+ - \S+ \S+",
+        "consumer_name": "Name & Address:",
+        "service_address": r"Name & Address: [A-Z .'-]+?",
+        "previous_reading": r"Previous Reading [\d-]+",
+        "current_reading": r"Present Reading [\d-]+",
+        "units_consumed": "Net Consumption",
         "tariff_category": "Tariff",
-        "fixed_charges": r"Fixed charges: [\d.]+ kW at ₹[\d.]+ per kW",
-        "energy_charges": r"Energy charges: \d+ kWh at ₹[\d.]+",
-        "taxes": "Tax",
+        "fixed_charges": r"Fixed Charges: [\d.]+ kW at Rs [\d.]+ per kW",
+        "energy_charges": r"Energy Charges: \d+ kWh at Rs [\d.]+",
+        "taxes": r"Interest on Tax [\d.]+ Tax",
         "arrears": "Arrears",
         "subsidy": r"GoK subsidy \(Gruha Jyothi\)",
-        "total_amount": "Net payable amount",
+        "total_amount": "Net Payable Amount",
     },
     "bill_tangedco": {
         "consumer_number": "Service Connection Number",
@@ -457,12 +461,15 @@ def test_bill_sums_are_right():
     f = make("bill_bescom", 3).truth.fields
     assert f["units_consumed"] == f["current_reading"] - f["previous_reading"]
     parts = ("fixed_charges", "energy_charges", "taxes", "other_charges", "subsidy", "arrears")
-    assert f["total_amount"] == sum(f[p] or 0 for p in parts) and f["subsidy"] <= 0
+    # Both boards round the bill to a whole rupee, so the parts are within 50 paise of it.
+    assert abs(f["total_amount"] - sum(f[p] or 0 for p in parts)) <= Decimal("0.50")
+    assert f["subsidy"] <= 0
 
 
 def printed_round_off(template: str, seed: int) -> Decimal:
-    """The "Round off" line of a bill that has one, else nothing."""
-    found = re.search(r"Round off \(g\) (-?[\d,.]+)", printed_text(template, seed))
+    """The rounding line of a bill, which each board words its own way."""
+    line = r"(?:Round off \(g\)|Bill Rounding Adjustment) (-?[\d,.]+)"
+    found = re.search(line, printed_text(template, seed))
     return Decimal(found[1].replace(",", "")) if found else Decimal(0)
 
 
@@ -472,7 +479,7 @@ def test_every_bill_adds_up_and_its_dates_are_in_order(template, seed):
     f = drawn(template, seed)[1].fields
     assert f["units_consumed"] == f["current_reading"] - f["previous_reading"] > 0
     parts = ("fixed_charges", "energy_charges", "taxes", "other_charges", "subsidy", "arrears")
-    # The Tamil Nadu bill rounds its total to a whole rupee, on a line that says so.
+    # Both boards round the total to a whole rupee, on a line that says so.
     # Counting that line, the parts must still add up exactly.
     total = sum(f[p] or 0 for p in parts) + printed_round_off(template, seed)
     assert f["total_amount"] == total >= 0 >= f["subsidy"]
@@ -492,6 +499,144 @@ def test_the_tamil_nadu_total_is_sometimes_rounded_up_and_sometimes_down():
     """Both signs of the "Round off" line must turn up, or a test of it proves little."""
     signs = {printed_round_off("bill_tangedco", seed).is_signed() for seed in SEEDS}
     assert signs == {True, False}
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_bescom_total_is_a_whole_rupee_within_fifty_paise(seed):
+    f = drawn("bill_bescom", seed)[1].fields
+    parts = ("fixed_charges", "energy_charges", "taxes", "other_charges", "subsidy", "arrears")
+    assert f["total_amount"] == f["total_amount"].to_integral_value()
+    assert abs(f["total_amount"] - sum(f[p] for p in parts)) <= Decimal("0.50")
+
+
+def test_the_bescom_total_is_sometimes_rounded_up_and_sometimes_down():
+    signs = {printed_round_off("bill_bescom", seed).is_signed() for seed in SEEDS}
+    assert signs == {True, False}
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_bescom_bill_adds_up_where_it_is_printed(seed):
+    """Reads the amounts off the page, so a line that is printed wrongly is caught."""
+    text = printed_text("bill_bescom", seed)
+
+    def line(label: str) -> Decimal:
+        found = re.search(rf"{label} (-?[\d,]+\.\d\d)(?= )", text)
+        return Decimal(found[1].replace(",", ""))
+
+    fixed = line(r"Fixed Charges: [^ ]+ kW at Rs [\d.]+ per kW")
+    energy = line(r"Energy Charges: [^ ]+ kWh at Rs [\d.]+")
+    pension = line(r"P&G Surcharge: [^ ]+ kWh at Rs [\d.]+")
+    fuel = line(r"Fuel Cost Adjustment \(FPPCA\): [^ ]+ kWh at Rs [\d.]+")
+    tax = line("Interest on Tax 0.00 Tax")
+    current = line("Current Bill Amount")
+    assert current == fixed + energy + pension + fuel + tax
+    after = line(r"GoK subsidy \(Gruha Jyothi\)") + line("Arrears") + current
+    total = line("Net Payable Amount")
+    assert total == after + line("Bill Rounding Adjustment")
+    assert f"Amount {rupees(total)}" in text  # the same amount, in the bank transfer box
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_bescom_bill_is_drawn_the_way_the_board_prints_it(seed):
+    text = printed_text("bill_bescom", seed)
+    header = (
+        "Bangalore Electricity Supply Company Limited "
+        "(Wholly Owned Government of Karnataka Undertaking) BESCOM GSTN No: "
+    )
+    assert header in text
+    assert re.search(
+        r"Office of the Asst\. Executive Engineer \(Ele\.\), O&M Sub-division - ZS\d\d ", text
+    )
+    # A title is found by the first label under it, because words like "Tax" turn up elsewhere.
+    parts = [
+        "RR No. Account ID Bill No. Billing Period Bill Date Due Date Disconnection Date",
+        "Name & Address:",
+        "Type Domestic Tariff LT-1 Sanctioned Load (kW)",
+        "Meter Readings for Meter ID",
+        "Description Date KWH Meter KVAH Meter MD Meter PF Present Reading",
+        "Details for NEFT/RTGS, This Bill Payment Only Beneficiary Name",
+        "Your Detailed Bill Description Amount (Rs.) Fixed Charges",
+        "Rupees",
+    ]
+    places = [text.index(part) for part in parts]
+    assert places == sorted(places)
+    assert re.search(r"Billing Period.* \d\d-\d\d-\d{4} - \d\d-\d\d-\d{4} ", text)
+    rows = (
+        "Present Reading",
+        "Previous Reading",
+        "Difference",
+        "Meter Constant",
+        "Consumption",
+        "Less/Add Consumption",
+        "Net Consumption",
+    )
+    places = [text.index(f"{row} ") for row in rows]
+    assert places == sorted(places)
+    lines = [
+        "Fixed Charges:",
+        "Energy Charges:",
+        "P&G Surcharge:",
+        "Fuel Cost Adjustment (FPPCA):",
+        "Interest on Revenue 0.00",
+        "Interest on Tax 0.00 Tax",
+        "Current Bill Amount",
+        "GoK subsidy (Gruha Jyothi)",
+        "Arrears",
+        "Bill Rounding Adjustment",
+        "Net Payable Amount",
+    ]
+    places = [text.index(f"{line} ") for line in lines]
+    assert places == sorted(places)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_bescom_bill_has_no_separate_name_and_address_labels(seed):
+    text = printed_text("bill_bescom", seed)
+    assert not re.search(r"(?<!Beneficiary )\bName\b(?! &)", text)
+    assert not re.search(r"(?<!& )\bAddress\b", text)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_bescom_bill_names_the_meter_above_its_readings(seed):
+    pii, text = drawn("bill_bescom", seed)[1].pii, printed_text("bill_bescom", seed)
+    (meter,) = [value for kind, value in pii if kind == "METER_NO"]
+    assert f"Meter Readings for Meter ID {meter} Description" in text
+    assert "Meter No." not in text
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_bescom_gstin_is_the_boards_so_it_is_a_lookalike_with_state_code_29(seed):
+    truth, text = drawn("bill_bescom", seed)[1], printed_text("bill_bescom", seed)
+    printed = re.search(r"BESCOM GSTN No: (\S+) ", text)[1]
+    assert re.fullmatch(FAKE_SHAPES["GSTIN"], printed) and printed.startswith("29")
+    assert printed in truth.lookalikes and printed not in [v for _, v in truth.pii]
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_bescom_total_is_also_written_in_words(seed):
+    total = drawn("bill_bescom", seed)[1].fields["total_amount"]
+    assert f"Rupees {in_words(int(total))} Only" in printed_text("bill_bescom", seed)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_bescom_bank_transfer_account_ends_with_the_account_id(seed):
+    """The whole number names the customer, so it is private, and so is the Account ID in it."""
+    truth, text = drawn("bill_bescom", seed)[1], printed_text("bill_bescom", seed)
+    box = re.search(
+        r"Beneficiary Name BESCOM Account Number (\S+) Bank (.+?) Branch (.+?) IFSC (\S+) "
+        r"Amount ([\d,.]+)",
+        text,
+    )
+    assert box, text
+    account, _, _, ifsc, amount = box.groups()
+    account_id = truth.fields["consumer_number"]
+    assert account.endswith(account_id) and len(account) > len(account_id)
+    assert ("CONSUMER_NO", account) in truth.pii and ("CONSUMER_NO", account_id) in truth.pii
+    # The IFSC names the board's bank branch, so it is the same for every customer of that
+    # office. It cannot point to one person.
+    assert re.fullmatch(FAKE_SHAPES["IFSC"], ifsc) and ifsc in truth.lookalikes
+    assert ("IFSC", ifsc) not in truth.pii
+    assert Decimal(amount.replace(",", "")) == truth.fields["total_amount"]
 
 
 @pytest.mark.parametrize("seed", SEEDS)

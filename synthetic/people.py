@@ -186,9 +186,10 @@ def make_pan(rng: random.Random) -> str:
     return "".join(letters) + digits(rng, 4) + rng.choice(string.ascii_uppercase)
 
 
-def make_gstin(rng: random.Random, pan: str) -> str:
-    """A shop's tax number: 33 for Tamil Nadu, the owner's fake PAN, then three characters."""
-    return f"33{pan}1Z{rng.choice(string.ascii_uppercase)}"
+def make_gstin(rng: random.Random, pan: str, state_code: str = "33") -> str:
+    """A tax number: the state's code (33 is Tamil Nadu, 29 Karnataka), the owner's fake PAN,
+    then three characters."""
+    return f"{state_code}{pan}1Z{rng.choice(string.ascii_uppercase)}"
 
 
 def make_email(name: str) -> str:

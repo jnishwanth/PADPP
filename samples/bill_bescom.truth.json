@@ -4,8 +4,8 @@
     "board_name": "BESCOM",
     "state": "Karnataka",
     "consumer_number": "0000200432",
-    "consumer_name": "Navpreet Kaur Khangura",
-    "service_address": "Flat C4, Tungabhadra Residency, No. 5/5, Sampige Garden Road, Whitefield, Bengaluru - 560066",
+    "consumer_name": "NAVPREET KAUR KHANGURA",
+    "service_address": "FLAT C4, TUNGABHADRA RESIDENCY, NO. 5/5, SAMPIGE GARDEN ROAD, WHITEFIELD, BENGALURU - 560066",
     "billing_period_start": "2026-05-17",
     "billing_period_end": "2026-06-17",
     "bill_date": "2026-06-18",
@@ -20,16 +20,16 @@
     "other_charges": "36.40",
     "subsidy": "-1020.89",
     "arrears": "877.97",
-    "total_amount": "877.97"
+    "total_amount": "878.00"
   },
   "pii": [
     [
       "PERSON",
-      "Navpreet Kaur Khangura"
+      "NAVPREET KAUR KHANGURA"
     ],
     [
       "ADDRESS",
-      "Flat C4, Tungabhadra Residency, No. 5/5, Sampige Garden Road, Whitefield, Bengaluru - 560066"
+      "FLAT C4, TUNGABHADRA RESIDENCY, NO. 5/5, SAMPIGE GARDEN ROAD, WHITEFIELD, BENGALURU - 560066"
     ],
     [
       "PINCODE",
@@ -41,6 +41,10 @@
     ],
     [
       "CONSUMER_NO",
+      "ZB93450000200432"
+    ],
+    [
+      "CONSUMER_NO",
       "ZZ83798"
     ],
     [
@@ -49,6 +53,8 @@
     ]
   ],
   "lookalikes": [
-    "0006659527"
+    "0006659527",
+    "29WWCDT0558Z1ZP",
+    "ZZZZ0384512"
   ]
 }

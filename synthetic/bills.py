@@ -11,7 +11,7 @@ from functools import partial
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import Table, TableStyle
+from reportlab.platypus import Paragraph, Table, TableStyle
 
 SANS, BOLD = "NotoSans-Regular", "NotoSans-Bold"
 MARGIN = 45
@@ -55,8 +55,12 @@ def unpaid(rng: random.Random, charges: Decimal) -> Decimal:
     return to_paise(charges * rng.randint(30, 210) / 100)
 
 
-def box(title: str, rows: list[list], widths: list[float], *style: tuple, room: float = 0) -> Table:
+def box(
+    title: "str | Paragraph", rows: list[list], widths: list[float], *style: tuple, room: float = 0
+) -> Table:
     """A titled box of label and value lines, the way the Tamil Nadu bill draws each part.
+
+    A title that is a Paragraph wraps, and keeps its own style.
 
     `room` adds empty space at the bottom, so that two boxes in a row can end together.
     """
