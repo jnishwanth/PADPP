@@ -156,8 +156,23 @@ These are written before the service exists, and fail until it does.
 - Produces:
   - `@req("BILL-1")` and `@pending("Task 9")`, which is `xfail(strict=True)`
   - Fixture `service`: the whole app in a temp folder, used only through HTTP, settings and config files, with `.upload(sample) -> dict`, `.local_llm`, `.external_llm` (spies with `.prompts`, `.replies`, `.status`), `.forget_rule_results()` and `.clock`
-  - `assert_no_pii(text: str, truth: Truth)`: compares with case, spaces and punctuation removed, and checks each name part of four or more letters
+  - `assert_no_pii(text: str, truth: Truth)`: compares full names, addresses and IDs with case, spaces and punctuation removed, and looks for each name part of four or more letters as a whole word, so "Singh" is not found in "using his"
   - `uv run pytest --requirements` prints each ID as met, pending or by document
+
+**The service as the tests see it.** Task 3 fixes these names. Later tasks build to them.
+
+- Settings come from environment variables, read by `Settings.from_env(env: Mapping[str, str]) -> Settings` in `padpp.settings`:
+  - `PADPP_DATA_FOLDER`, `PADPP_CONFIG_FOLDER`, `PADPP_MODELS_FOLDER`, `PADPP_PORT`
+  - `PADPP_MASTER_KEY`, `PADPP_FINGERPRINT_KEY` (32 random bytes each, base64)
+  - `PADPP_VIEWER_KEY`, `PADPP_PRIVILEGED_KEY`, `PADPP_ADMIN_KEY`
+  - `PADPP_LOCAL_LLM_URL`, `_MODEL`, `_KEY` and `PADPP_EXTERNAL_LLM_URL`, `_MODEL`, `_KEY`. Without a URL, that side uses the mock.
+- `padpp.services.build_services(settings, providers: dict[str, LlmProvider] | None = None, clock: Callable[[], datetime] | None = None, sleep: Callable[[float], None] | None = None) -> Services`. The last three exist so tests can watch LLM calls and move time.
+- `padpp.api.app.create_app(services)`, `padpp.worker.Worker(services).run_once() -> bool`, `padpp.storage.retention.sweep(services, now)`.
+- The policy lists the zones allowed for each level in order of preference: `[external, local]` for `PUBLIC`, `INTERNAL` and `CONFIDENTIAL`, and `[local]` for `RESTRICTED`.
+- In JSON, dates are ISO text, amounts are text with two decimals (`"1905.60"`), so no digit is lost, and counts, readings and ages are numbers. `sellers.0.name` becomes `extracted_fields["sellers"][0]["name"]`.
+- A viewer sees a token, a mask or nothing for a hidden field. Aadhaar is masked as `XXXX-XXXX-1094` for everyone, and PAN as `XXXXX5678X` until restored.
+- Error replies are `{"error": "<code>"}` with no other text. A failed document has `status: "failed"` and an `error` code.
+- Logs are one JSON object per line on standard error.
 
 - [ ] **Step 1: Write the check on the list itself**
 
@@ -174,6 +189,7 @@ def test_the_leak_check_catches_leaks():
     for leak in ("MURUGAN", "selvaraj m", "482177361094", "4821-7736-1094"):
         with pytest.raises(AssertionError): assert_no_pii(f"x {leak} y", truth)
     assert_no_pii("<PERSON_1> paid 1,905.60", truth)
+    assert_no_pii("Using his own funds", truth_with(pii=[("PERSON", "Gurmukh Singh Dhaliwal")]))
 ```
 
 - [ ] **Step 2: Run** `uv run pytest tests/test_requirements_list.py -v`. Expected: FAIL.
