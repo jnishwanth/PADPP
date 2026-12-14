@@ -1,33 +1,49 @@
-"""A made-up circular from a registration department.
+"""A made-up notification from the Government of Karnataka, laid out the way a real one is.
+
+The layout follows the English part of a real notification, listed in docs/test-data.md: the
+state's name, the number on the left and the secretariat's address with the date on the right,
+an underlined "NOTIFICATION", numbered clauses, and the post of the officer who signs. The real
+one names the officer, has the state emblem and sits under the gazette's masthead. We leave all
+three out. The subject is our own and has nothing to do with the real change it was drawn from.
 
 It must contain nothing personal: no names, phone numbers or addresses, only a job title.
 Later tests use it as the one document that may be sent to an outside LLM as it is.
 """
 
 import random
+import string
 from datetime import date, timedelta
 
-from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import Spacer, Table, TableStyle
+from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
 from synthetic.common import Truth, make_pdf, text
 
-SANS, BOLD = "NotoSans-Regular", "NotoSans-Bold"
+SERIF, BOLD = "NotoSerif-Regular", "NotoSerif-Bold"
 MARGIN = 62
 WIDTH = 459  # A4 is 595 points wide, and the text sits 6 points inside each margin
 
 BODY = ParagraphStyle(
-    "body", fontName=SANS, fontSize=10.5, leading=16, alignment=TA_JUSTIFY, spaceAfter=10
+    "body", fontName=SERIF, fontSize=11.5, leading=18, alignment=TA_JUSTIFY, spaceAfter=8
 )
-HEADING = ParagraphStyle("heading", BODY, fontName=BOLD, alignment=TA_CENTER, fontSize=13)
+OPENING = ParagraphStyle("opening", BODY, firstLineIndent=26)
+CLAUSE = ParagraphStyle(
+    "clause", BODY, leftIndent=44, bulletIndent=26, bulletFontName=SERIF, bulletFontSize=11.5
+)
+CENTRE = ParagraphStyle("centre", BODY, alignment=TA_CENTER, spaceAfter=0)
+STATE = ParagraphStyle("state", CENTRE, fontName=BOLD, fontSize=13, spaceAfter=6)
+HEADING = ParagraphStyle("heading", CENTRE, fontName=BOLD, spaceBefore=8, spaceAfter=10)
 SUBJECT = ParagraphStyle("subject", BODY, fontName=BOLD, alignment=0)
-RIGHT = ParagraphStyle("right", BODY, alignment=TA_RIGHT)
+# The block with the order and the officer's post sits in the right half of the page.
+SIGNED = ParagraphStyle("signed", CENTRE, leftIndent=230, leading=17)
 
-_AUTHORITIES = [
-    "Registration Department, Government of Tamil Nadu",
-    "Department of Stamps and Registration, Government of Karnataka",
-]
+AUTHORITY = "GOVERNMENT OF KARNATAKA"
+# The secretariat, where the department sits.
+ADDRESS = (
+    "Karnataka Government Secretariat,<br/>Multi-storied Building,<br/>"
+    "Dr. B.R. Ambedkar Veedhi,<br/>Bangalore, dated: "
+)
 
 # Title, opening paragraph and instructions.
 _SUBJECTS = [
@@ -71,67 +87,81 @@ _SUBJECTS = [
         ],
     ),
     (
-        "Display of the fee table in all offices",
+        "Waiting rooms and drinking water in all offices",
         (
-            "Members of the public have asked that fees be shown clearly at every office. A printed "
-            "table of fees shall therefore be displayed at the entrance and beside every counter, in "
-            "the regional language and in English."
+            "Members of the public have asked for a place to sit and for drinking water while "
+            "they wait. Every office shall therefore make the following arrangements, using the "
+            "space and the funds it already has."
         ),
         [
-            (
-                "The table shall show the rate of stamp duty and the registration fee for each type "
-                "of document."
-            ),
-            "No amount other than those in the table shall be collected.",
-            "A receipt shall be given for every payment, including payments made online.",
+            "A waiting room with seats for at least twenty persons shall be kept clean and open.",
+            "Drinking water shall be placed near the entrance and checked every morning.",
+            "A board shall show the token number now being called.",
         ],
     ),
 ]
 
 
+def _reference(rng: random.Random, year: int) -> str:
+    """RD for the Revenue Department, then a file number and a made-up office code."""
+    return f"RD/{rng.randint(10, 99)}/{''.join(rng.choices(string.ascii_uppercase, k=4))}/{year}"
+
+
 def circular(rng: random.Random) -> tuple[bytes, Truth]:
-    authority = rng.choice(_AUTHORITIES)
     title, opening, instructions = rng.choice(_SUBJECTS)
     issued = date(2026, 2, 2) + timedelta(days=rng.randint(0, 300))
     issued -= timedelta(days=max(0, issued.weekday() - 4))  # offices issue these on weekdays
-    reference = f"{rng.randint(101, 99999)}/{rng.choice('CEK')}{rng.randint(1, 4)}/{issued.year}"
-    earlier = f"{rng.randint(101, 99999)}/{rng.choice('CEK')}{rng.randint(1, 4)}/{issued.year - 2}"
+    reference = _reference(rng, issued.year)
+    earlier = _reference(rng, issued.year - 2)
 
     story = [
-        text(authority, HEADING),
-        text("CIRCULAR", HEADING),
+        text(AUTHORITY, STATE),
         Table(
-            [[f"Circular No. {reference}", f"Date: {issued.strftime('%d-%m-%Y')}"]],
-            colWidths=[WIDTH / 2] * 2,
+            [
+                [
+                    text(f"No: {reference}", ParagraphStyle("left", BODY, alignment=0)),
+                    Paragraph(ADDRESS + issued.strftime("%d-%m-%Y"), CENTRE),
+                ]
+            ],
+            colWidths=[190, WIDTH - 190],
             style=TableStyle(
                 [
-                    ("FONT", (0, 0), (-1, -1), SANS, 10.5),
-                    ("ALIGN", (1, 0), (1, 0), "RIGHT"),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ("LEFTPADDING", (0, 0), (-1, -1), 0),
                     ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                 ]
             ),
         ),
         Spacer(0, 12),
+        Paragraph("<u>NOTIFICATION</u>", HEADING),
+        # A real notification has no title line, so the title stands as its subject.
         text(f"Subject: {title}", SUBJECT),
-        text(f"Reference: Earlier Circular No. {earlier}", BODY),
-        text(opening, BODY),
-        *[text(f"{n}. {words}", BODY) for n, words in enumerate(instructions, 1)],
+        text(f"Reference: Earlier Notification No. {earlier}", BODY),
         text(
-            "These instructions come into force at once. All Sub-Registrars shall follow them and "
-            "shall display a copy of this circular on the office notice board.",
-            BODY,
+            "In exercise of the powers conferred by the Registration Act, 1908 (Central Act 16 "
+            "of 1908), the Government of Karnataka hereby issues the following instructions. "
+            + opening,
+            OPENING,
         ),
-        Spacer(0, 30),
-        text("Inspector General of Registration", RIGHT),
-        Spacer(0, 12),
-        text("Copy to: All District Registrars and Sub-Registrars", BODY),
+        *[
+            Paragraph(f"{words}", CLAUSE, bulletText=f"{n})")
+            for n, words in enumerate(instructions, 1)
+        ],
+        text(
+            "This notification shall come into effect at once. All Sub-Registrars shall follow "
+            "it and shall display a copy of it on the office notice board.",
+            OPENING,
+        ),
+        Spacer(0, 14),
+        Paragraph("By Order and in the name of the<br/>Governor of Karnataka,", SIGNED),
+        Spacer(0, 34),  # where the signature would be
+        Paragraph("Deputy Secretary to Government,<br/>Revenue Department", SIGNED),
     ]
     truth = Truth(
         doc_type="PUBLIC_NOTICE",
         fields={
             "title": title,
-            "issuing_authority": authority,
+            "issuing_authority": AUTHORITY,
             "date": issued,
             "reference_number": reference,
             "summary": None,
@@ -139,4 +169,4 @@ def circular(rng: random.Random) -> tuple[bytes, Truth]:
         pii=[],
         lookalikes=[reference, earlier],
     )
-    return make_pdf(story, "Circular", "NotoSans", MARGIN), truth
+    return make_pdf(story, "Notification", "NotoSerif", MARGIN), truth

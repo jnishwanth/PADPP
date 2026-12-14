@@ -794,6 +794,64 @@ def test_the_office_names_are_listed_only_if_they_narrow_down_the_town(seed):
 
 
 @pytest.mark.parametrize("seed", SEEDS)
+def test_the_notice_is_laid_out_like_a_karnataka_notification(seed):
+    truth, text = drawn("notice_circular", seed)[1], printed_text("notice_circular", seed)
+    f = truth.fields
+    day = f["date"].strftime("%d-%m-%Y")
+    parts = [
+        f"GOVERNMENT OF KARNATAKA No: {f['reference_number']} Karnataka Government Secretariat,",
+        f"Multi-storied Building, Dr. B.R. Ambedkar Veedhi, Bangalore, dated: {day} ",
+        "NOTIFICATION Subject: ",
+        " 1) ",
+        " 2) ",
+        " 3) ",
+        "This notification shall come into effect",
+        "By Order and in the name of the Governor of Karnataka, ",
+        "Deputy Secretary to Government, Revenue Department",
+    ]
+    places = [text.index(part) for part in parts]
+    assert places == sorted(places)
+    assert f["issuing_authority"] == "GOVERNMENT OF KARNATAKA"
+    assert f"Subject: {f['title']} " in text
+    assert re.fullmatch(r"RD/\d\d/[A-Z]{4}/2026", f["reference_number"])
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_notice_names_nobody_and_has_no_emblem_or_gazette_masthead(seed):
+    text = printed_text("notice_circular", seed)
+    # The post is the last thing printed. The real one names the officer here.
+    assert text.endswith("Deputy Secretary to Government, Revenue Department")
+    assert not re.search(
+        r"Gazette|Rajyapatra|Extraordinary|Part -|Licensed to post", text, re.IGNORECASE
+    )
+    pdf = pypdfium2.PdfDocument(drawn("notice_circular", seed)[0])
+    for page in pdf:
+        kinds = {o.type for o in page.get_objects()}
+        assert pdfium_raw.FPDF_PAGEOBJ_IMAGE not in kinds
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_notice_is_about_something_the_real_notification_is_not(seed):
+    """Nobody should take a made-up notice for the real change to the registration fee."""
+    text = printed_text("notice_circular", seed)
+    assert not re.search(r"substitut|Registration Fees|Article I|fee", text, re.IGNORECASE)
+    assert "2025" not in text
+
+
+def test_the_word_notification_is_underlined():
+    page = pypdfium2.PdfDocument(drawn("notice_circular", 1)[0])[0]
+    text = page.get_textpage()
+    start, count = text.search("NOTIFICATION").get_next()
+    first, last = text.get_charbox(start), text.get_charbox(start + count - 1)
+    lines = [o.get_bounds() for o in page.get_objects() if o.type == pdfium_raw.FPDF_PAGEOBJ_PATH]
+    # Each box is (left, bottom, right, top). The line lies just under the letters.
+    assert any(
+        left <= first[0] + 1 and right >= last[2] - 1 and 0 <= first[1] - top <= 6
+        for left, _, right, top in lines
+    )
+
+
+@pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.parametrize("template", DEEDS)
 def test_every_deed_is_plausible(template, seed):
     f = drawn(template, seed)[1].fields
