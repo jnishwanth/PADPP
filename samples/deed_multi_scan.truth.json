@@ -15,16 +15,16 @@
     "sellers.0.address": "Flat C4, Tungabhadra Residency, No. 80/6, 3rd Cross, Hombelaku Layout, Yelahanka, Bengaluru - 560064",
     "sellers.0.aadhaar": "4514 9261 1856",
     "sellers.0.pan": "KBEDQ8434H",
-    "sellers.1.name": "Jasleen Kaur Virk",
+    "sellers.1.name": "Navpreet Kaur Khangura",
     "sellers.1.relation": "D/o",
-    "sellers.1.relative_name": "Sukhwinder Singh Virk",
+    "sellers.1.relative_name": "Balkar Singh Khangura",
     "sellers.1.age": 37,
     "sellers.1.address": "Flat B3, Tungabhadra Residency, No. 164/8, 5th Cross, Belli Modagalu Layout, Vijayanagar, Bengaluru - 560040",
     "sellers.1.aadhaar": "2928 3504 0959",
     "sellers.1.pan": "NOEDS2563E",
-    "buyers.0.name": "Pandurang Jadhav",
+    "buyers.0.name": "Machhindra Kamthe",
     "buyers.0.relation": "S/o",
-    "buyers.0.relative_name": "Dnyaneshwar Jadhav",
+    "buyers.0.relative_name": "Baburao Kamthe",
     "buyers.0.age": 36,
     "buyers.0.address": "Flat C2, Tungabhadra Residency, No. 39/3, 5th Cross, Belli Modagalu Layout, Kyathsandra, Tumakuru - 572104",
     "buyers.0.aadhaar": "5572 8120 6974",
@@ -36,7 +36,7 @@
     "buyers.1.address": "Flat A1, Tungabhadra Residency, No. 126/8, 2nd Main, Nisarga Nagar, Vijayanagar, Bengaluru - 560040",
     "buyers.1.aadhaar": "8782 9855 1021",
     "buyers.1.pan": "OZLDD4957N",
-    "buyers.2.name": "Imtiyaz Basha",
+    "buyers.2.name": "Nayaz Basha",
     "buyers.2.relation": "S/o",
     "buyers.2.relative_name": "Khader Basha",
     "buyers.2.age": 47,
@@ -84,11 +84,11 @@
     ],
     [
       "PERSON",
-      "Jasleen Kaur Virk"
+      "Navpreet Kaur Khangura"
     ],
     [
       "PERSON",
-      "Sukhwinder Singh Virk"
+      "Balkar Singh Khangura"
     ],
     [
       "ADDRESS",
@@ -108,11 +108,11 @@
     ],
     [
       "PERSON",
-      "Pandurang Jadhav"
+      "Machhindra Kamthe"
     ],
     [
       "PERSON",
-      "Dnyaneshwar Jadhav"
+      "Baburao Kamthe"
     ],
     [
       "ADDRESS",
@@ -156,7 +156,7 @@
     ],
     [
       "PERSON",
-      "Imtiyaz Basha"
+      "Nayaz Basha"
     ],
     [
       "PERSON",
@@ -180,7 +180,7 @@
     ],
     [
       "PERSON",
-      "Zubaida Parveen"
+      "Naseema Khanum"
     ],
     [
       "AMOUNT",

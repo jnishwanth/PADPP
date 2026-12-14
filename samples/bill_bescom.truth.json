@@ -4,7 +4,7 @@
     "board_name": "BESCOM",
     "state": "Karnataka",
     "consumer_number": "0000200432",
-    "consumer_name": "Jasleen Kaur Virk",
+    "consumer_name": "Navpreet Kaur Khangura",
     "service_address": "Flat C4, Tungabhadra Residency, No. 5/5, Sampige Garden Road, Whitefield, Bengaluru - 560066",
     "billing_period_start": "2026-05-17",
     "billing_period_end": "2026-06-17",
@@ -25,7 +25,7 @@
   "pii": [
     [
       "PERSON",
-      "Jasleen Kaur Virk"
+      "Navpreet Kaur Khangura"
     ],
     [
       "ADDRESS",

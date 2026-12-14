@@ -13,6 +13,7 @@ from stdnum import verhoeff
 State = Literal["Tamil Nadu", "Karnataka"]
 
 # (M or F, name, relation, relative's name). Made-up combinations of common names.
+# Before adding one, search the web for it and drop it if it points to a public figure.
 # Leave out names hidden inside everyday words, such as Mary in "summary". Later tests look for
 # leaked names in text with its spaces removed, and those would raise false alarms.
 NAMES = [
@@ -28,45 +29,45 @@ NAMES = [
     # Kannada
     ("M", "Basavaraj Hiremath", "S/o", "Shivappa Hiremath"),
     ("M", "H. N. Manjunatha", "S/o", "Nanjundaiah"),
-    ("M", "Puttaswamy", "S/o", "Siddegowda"),
-    ("M", "Veerabhadra Angadi", "S/o", "Channappa Angadi"),
+    ("M", "Ningegowda", "S/o", "Siddegowda"),
+    ("M", "Veerabhadra Angadi", "S/o", "Fakirappa Angadi"),
     ("F", "K. R. Savithramma", "W/o", "Ramegowda"),
     ("M", "Lakshmikanth Gowda", "S/o", "Thimmegowda"),
     ("F", "Nagarathna Shetty", "D/o", "Sudhakar Shetty"),
     ("F", "Gangamma", "W/o", "Huchappa"),
     # Marathi
     ("F", "Sanjivani Bhosale", "W/o", "Tukaram Bhosale"),
-    ("M", "Pandurang Jadhav", "S/o", "Dnyaneshwar Jadhav"),
+    ("M", "Machhindra Kamthe", "S/o", "Baburao Kamthe"),
     ("F", "Ashwini Gokhale", "D/o", "Madhukar Gokhale"),
     ("M", "V. B. Sawant", "S/o", "Bhaskar Sawant"),
     ("M", "Nilesh Waghmare", "S/o", "Eknath Waghmare"),
     # Telugu
     ("M", "Narasimhulu Chintala", "S/o", "Yellaiah Chintala"),
     ("F", "Padmavathi Yerramilli", "W/o", "Satyanarayana Yerramilli"),
-    ("M", "G. Koteswara Rao", "S/o", "G. Anjaneyulu"),
-    ("F", "Sujatha Medikonda", "D/o", "Raghavulu Medikonda"),
+    ("M", "G. Koteswara Rao", "S/o", "G. Subbarayudu"),
+    ("F", "Swarnalatha Medikonda", "D/o", "Raghavulu Medikonda"),
     ("M", "Veeraiah", "S/o", "Mallaiah"),
     # Hindi
     ("M", "Rajesh Kumar Tripathi", "S/o", "Ramakant Tripathi"),
     ("F", "Sunita Chaturvedi", "W/o", "Harish Chaturvedi"),
     ("M", "Brijmohan Kushwaha", "S/o", "Gopal Kushwaha"),
-    ("F", "Kamlesh Rastogi", "D/o", "Vinod Rastogi"),
+    ("F", "Kamlesh Rastogi", "D/o", "Brij Kishore Rastogi"),
     ("M", "Mahendra Bhadauria", "S/o", "Ranveer Bhadauria"),
     # Muslim
     ("M", "Mohammed Irfan Shaikh", "S/o", "Abdul Gafoor Shaikh"),
-    ("F", "Rukhsana Begum", "W/o", "Syed Nizamuddin"),
-    ("M", "S. A. Jabbar", "S/o", "Abdul Rahim"),
-    ("F", "Zubaida Parveen", "D/o", "Anwar Basha"),
-    ("M", "Imtiyaz Basha", "S/o", "Khader Basha"),
+    ("F", "Rukhsana Begum", "W/o", "Noorulla Sharieff"),
+    ("M", "S. A. Jabbar", "S/o", "S. Abdul Khuddus"),
+    ("F", "Naseema Khanum", "D/o", "Anwar Basha"),
+    ("M", "Nayaz Basha", "S/o", "Khader Basha"),
     # Christian
     ("F", "Jacintha D'Souza", "W/o", "Melwyn D'Souza"),
-    ("M", "Arockiasamy Xavier", "S/o", "Savarimuthu"),
-    ("M", "Cherian Puthenpura", "S/o", "Kuruvilla Puthenpura"),
+    ("M", "Jesuraj Savarimuthu", "S/o", "Savarimuthu"),
+    ("M", "Eapen Vadakkemuri", "S/o", "Kuruvilla Vadakkemuri"),
     ("F", "Stella Fernandes", "D/o", "Benedict Fernandes"),
-    ("M", "A. Gnanaprakasam", "S/o", "Antonysamy"),
+    ("M", "A. Visuvasam", "S/o", "Antonysamy"),
     # Sikh
-    ("M", "Gurmukh Singh Dhaliwal", "S/o", "Kartar Singh Dhaliwal"),
-    ("F", "Jasleen Kaur Virk", "D/o", "Sukhwinder Singh Virk"),
+    ("M", "Gurmukh Singh Dhaliwal", "S/o", "Nahar Singh Dhaliwal"),
+    ("F", "Navpreet Kaur Khangura", "D/o", "Balkar Singh Khangura"),
     ("M", "Daljinder Singh Mangat", "S/o", "Ajmer Singh Mangat"),
 ]
 
