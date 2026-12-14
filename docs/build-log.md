@@ -35,7 +35,7 @@ One short entry per task: what was added, tests added, decisions made, fixes pro
 **Tests added**: `tests/test_synthetic.py`, 317 tests, about 6 seconds. Most repeat one check over templates and seeds 1 to 10. They cover: fake IDs follow the rules, nothing personal is printed but left out of the answers, every answer is printed beside the right label, bills add up, dates and ages make sense, nothing overlaps or runs off a page, scans hold no text, and the saved samples are up to date.
 
 **Decisions**
-- One file the plan doesn't list: `synthetic/common.py`. It holds the answer sheet, amounts, fonts and footer that bills, deeds and notices share.
+- Two files the plan doesn't list. `synthetic/common.py` holds the answer sheet, amounts, fonts and footer that bills, deeds and notices share. `synthetic/deed_wording.py` holds the long fixed paragraphs of the deeds.
 - Every PDF page has a small footer saying it is made up, so a sample can't be passed off as a real bill or deed. In the spreadsheet, the sheet's name says so.
 - Noto fonts, because Liberation Fonts, our first choice, turned out to have no ₹ sign. Serif for deeds and sans for bills, so OCR is tested on both.
 - Pillow and numpy damage the scans. OpenCV was not needed.
@@ -51,4 +51,4 @@ One short entry per task: what was added, tests added, decisions made, fixes pro
 **Open**
 - Two five-digit meter readings side by side, such as `83827 84225`, look like a phone number. The detectors will need to cope with that.
 - The TANGEDCO layout, its slab prices (a price for each range of units, rising with use), and the registration stamps on both deeds are guesses. See "Known limits" in `docs/test-data.md`.
-- `synthetic/deeds.py` is long, about 670 lines. Much of it is the wording of the deeds. It could be split by state.
+- `synthetic/deeds.py` is still long, at 540 lines, after its fixed wording moved out. The next step would be one file per state.
