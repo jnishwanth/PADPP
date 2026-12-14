@@ -36,7 +36,7 @@ One short entry per task: what was added, tests added, decisions made, fixes pro
 
 **Decisions**
 - One file the plan doesn't list: `synthetic/common.py`. It holds the answer sheet, amounts, fonts and footer that bills, deeds and notices share.
-- Every page has a small footer saying it is made up, so a sample can't be passed off as a real bill or deed.
+- Every PDF page has a small footer saying it is made up, so a sample can't be passed off as a real bill or deed. In the spreadsheet, the sheet's name says so.
 - Noto fonts, because Liberation Fonts, our first choice, turned out to have no ₹ sign. Serif for deeds and sans for bills, so OCR is tested on both.
 - Pillow and numpy damage the scans. OpenCV was not needed.
 - Scans use different people from the digital version of the same layout.

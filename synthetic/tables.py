@@ -106,7 +106,8 @@ def _write(rows: list[dict[str, object]]) -> bytes:
     book = xlsxwriter.Workbook(file, {"in_memory": True})
     # A fixed date, so the same seed always gives the same file.
     book.set_properties({"title": "Made-up customer list", "created": datetime(2026, 1, 1)})
-    sheet = book.add_worksheet("Customers")
+    # A spreadsheet has no page footer, so the tab at the bottom says it is made up.
+    sheet = book.add_worksheet("Made-up customers")
     bold = book.add_format({"bold": True, "bg_color": "#E6E6E6", "border": 1})
     formats = {
         "Connected On": book.add_format({"num_format": "dd-mm-yyyy"}),

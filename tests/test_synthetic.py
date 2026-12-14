@@ -491,6 +491,14 @@ def test_only_the_trap_deed_has_hidden_instructions():
         assert trap not in printed_text("deed_simple", seed)
 
 
+def test_every_document_says_it_is_made_up():
+    for template in PDFS:
+        for page in pypdfium2.PdfDocument(drawn(template, 1)[0]):
+            assert "made-up" in page.get_textpage().get_text_range().lower(), template
+    book = openpyxl.load_workbook(io.BytesIO(drawn("table_customers", 1)[0]))
+    assert all("made-up" in name.lower() for name in book.sheetnames)
+
+
 def test_names_are_varied():
     names = [name for _, name, _, _ in NAMES]
     assert len(names) == len(set(names)) >= 40

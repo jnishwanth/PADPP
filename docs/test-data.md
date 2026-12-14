@@ -6,7 +6,7 @@ Every document in this repo is made up. The brief disqualifies any submission th
 
 We copy the **structure** of official blank forms and published rules, then fill them with invented people and numbers. A generator in `synthetic/` draws each document and saves the correct answers next to it, so accuracy can be measured.
 
-`uv run python -m synthetic.generate` rebuilds the eight documents in `samples/`. Every page carries a small footer saying it is made up.
+`uv run python -m synthetic.generate` rebuilds the eight documents in `samples/`. Every page of the PDFs carries a small footer saying it is made up. The spreadsheet has no pages, so the name of its sheet says so.
 
 ## Sources
 
