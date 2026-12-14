@@ -607,11 +607,21 @@ def test_samples_are_written_with_their_answers(tmp_path):
     assert answers["pii"] == [list(pair) for pair in truth.pii]
 
 
+def _contents(path: Path) -> list:
+    """What a reader sees: the text of each page, or every cell with the name of its sheet."""
+    if path.suffix == ".xlsx":
+        return [[s.title, *s.iter_rows(values_only=True)] for s in openpyxl.load_workbook(path)]
+    return [page.get_textpage().get_text_range() for page in pypdfium2.PdfDocument(path)]
+
+
 def test_committed_samples_are_up_to_date(tmp_path):
-    """Compares answers, not bytes: compression can differ between machines."""
+    """Compares contents, not bytes: compression can differ between machines."""
     samples = Path(__file__).parents[1] / "samples"
     write_samples(tmp_path)
-    for new in tmp_path.glob("*.truth.json"):
-        assert (samples / new.name).read_text("utf-8") == new.read_text("utf-8")
-        document = next(p for p in tmp_path.iterdir() if p.stem == new.name.split(".")[0])
-        assert (samples / document.name).exists()
+    for new in tmp_path.iterdir():
+        saved = samples / new.name
+        if new.suffix == ".json":
+            assert saved.read_text("utf-8") == new.read_text("utf-8"), new.name
+        else:
+            # A scan holds no text, so this only counts its pages.
+            assert _contents(saved) == _contents(new), new.name
