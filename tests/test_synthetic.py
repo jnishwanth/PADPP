@@ -19,11 +19,12 @@ import pypdfium2
 import pypdfium2.raw as pdfium_raw
 import pytest
 import stdnum.verhoeff
+from PIL import Image
 
 from synthetic.common import in_words, rupees
 from synthetic.generate import TEMPLATES, draw, make, write_samples
 from synthetic.people import NAMES
-from synthetic.scans import damage
+from synthetic.scans import LEVELS, damage, scan
 
 SEEDS = range(1, 11)
 PDFS = [t for t in TEMPLATES if t != "table_customers"]
@@ -546,6 +547,16 @@ def test_scans_are_pictures_with_no_text(template):
 def test_digital_documents_have_real_text(template):
     pdf = pypdfium2.PdfDocument(made(template, 1).data)
     assert all(page.get_textpage().count_chars() > 200 for page in pdf)
+
+
+def test_scans_are_compressed_only_once():
+    """The PDF holds the damaged page itself, not a second lossy copy of it."""
+    pdf = drawn("bill_tangedco_scan", 1)[0]
+    page = pypdfium2.PdfDocument(pdf)[0].render(scale=LEVELS["scan"].dpi / 72, grayscale=True)
+    damaged = damage(page.to_numpy().reshape(page.height, page.width), "scan", 0)
+    (picture,) = pypdfium2.PdfDocument(scan(pdf, "scan", 0))[0].get_objects()
+    stored = np.asarray(Image.open(io.BytesIO(picture.get_data(decode_simple=True))))
+    assert (stored == damaged).all()
 
 
 def test_damage_keeps_the_page_readable():  # guards against number overflow turning it black

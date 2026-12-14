@@ -34,7 +34,11 @@ def damage(image: np.ndarray, level: Level, seed: int) -> np.ndarray:
     """Damage one grey page. The same seed always does the same damage."""
     if level == "clean":
         return image
-    how = LEVELS[level]
+    return np.asarray(Image.open(_scanned(image, LEVELS[level], seed)))
+
+
+def _scanned(image: np.ndarray, how: _Damage, seed: int) -> io.BytesIO:
+    """The damaged page as the JPEG a scanner would save."""
     rng = np.random.default_rng(seed)
     height, width = image.shape
 
@@ -51,7 +55,11 @@ def damage(image: np.ndarray, level: Level, seed: int) -> np.ndarray:
     dots = dots * np.linspace(left, right, width, dtype=np.float32)
     dots = dots + rng.normal(0, how.grain, dots.shape)
     dots[rng.random(dots.shape) < how.specks] = 0
-    return np.asarray(Image.open(_as_jpeg(dots.clip(0, 255).astype(np.uint8), how.quality)))
+
+    file = io.BytesIO()
+    Image.fromarray(dots.clip(0, 255).astype(np.uint8)).save(file, "JPEG", quality=how.quality)
+    file.seek(0)
+    return file
 
 
 def _stamp_ring(rng: np.random.Generator, width: int, height: int) -> np.ndarray:
@@ -66,13 +74,6 @@ def _stamp_ring(rng: np.random.Generator, width: int, height: int) -> np.ndarray
     return np.asarray(layer, dtype=np.float32)
 
 
-def _as_jpeg(image: np.ndarray, quality: int) -> io.BytesIO:
-    file = io.BytesIO()
-    Image.fromarray(image).save(file, "JPEG", quality=quality)
-    file.seek(0)
-    return file
-
-
 def scan(pdf: bytes, level: Literal["scan", "bad"], seed: int) -> bytes:
     """Print and scan a PDF: the result has one picture per page and no text in it."""
     how = LEVELS[level]
@@ -80,11 +81,12 @@ def scan(pdf: bytes, level: Literal["scan", "bad"], seed: int) -> bytes:
     canvas = Canvas(file, invariant=1)  # the same input always gives the same bytes
     for number, page in enumerate(pypdfium2.PdfDocument(pdf)):
         size = page.get_size()
-        picture = page.render(scale=how.dpi / 72, grayscale=True).to_numpy()
-        # Each page gets its own damage, as it would on a scanner's glass.
-        picture = damage(picture.reshape(picture.shape[:2]), level, seed * 1000 + number)
+        image = page.render(scale=how.dpi / 72, grayscale=True).to_numpy()
+        # Each page gets its own damage, as it would on a scanner's glass. The JPEG goes in as it
+        # is. Saving it as a JPEG again would lose more than the stated quality.
+        picture = _scanned(image.reshape(image.shape[:2]), how, seed * 1000 + number)
         canvas.setPageSize(size)
-        canvas.drawImage(ImageReader(_as_jpeg(picture, how.quality)), 0, 0, *size)
+        canvas.drawImage(ImageReader(picture), 0, 0, *size)
         canvas.showPage()
     canvas.save()
     return file.getvalue()
