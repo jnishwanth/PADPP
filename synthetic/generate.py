@@ -9,13 +9,13 @@ import zlib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from synthetic import bills, deeds, notices, scans, tables
+from synthetic import bill_bescom, bill_tangedco, deeds, notices, scans, tables
 from synthetic.common import Truth
 
 _DRAW = {
-    "bill_bescom": bills.bescom,
-    "bill_tangedco": bills.tangedco,
-    "bill_tangedco_scan": bills.tangedco,
+    "bill_bescom": bill_bescom.bescom,
+    "bill_tangedco": bill_tangedco.tangedco,
+    "bill_tangedco_scan": bill_tangedco.tangedco,
     "deed_simple": deeds.simple,
     "deed_multi_scan": deeds.multi,
     "deed_injection": deeds.with_injection,

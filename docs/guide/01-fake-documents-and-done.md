@@ -120,7 +120,7 @@ This is built as a test in `tests/test_prove_fix.py`: `test_two_changes_that_eac
 
 - `synthetic/generate.py`: the list of documents, and `make(template, seed)`. Start here.
 - `synthetic/people.py`: the names, and the rule behind each fake ID.
-- `synthetic/bills.py`: how a bill is added up and drawn. `deeds.py`, `tables.py` and `notices.py` do the same for the others. The long fixed paragraphs of the deeds are in `deed_wording.py`.
+- `synthetic/bills.py`, `bill_bescom.py` and `bill_tangedco.py`: how a bill is added up and drawn. `deeds.py`, `tables.py` and `notices.py` do the same for the others. The long fixed paragraphs of the deeds are in `deed_wording.py`.
 - `synthetic/scans.py`: how a page is damaged.
 - `tests/test_synthetic.py`: what we promise about the documents.
 - `scripts/prove_fix.py`: the checker. The function `prove_fix` does the six steps above.
