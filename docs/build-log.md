@@ -91,7 +91,7 @@ Run from the latest commit, the first three now say "can't tell". Later commits 
 The first Tamil Nadu bill was mostly guesswork. A guide on ebbillcalc.com redraws a TNPDCL bill with invented values and links most explanations to the regulator's documents. We now follow its layout. (TNPDCL is the new name of TANGEDCO.)
 
 **Added**
-- `bill_tangedco` and `bill_tangedco_scan` are redrawn in `synthetic/bills.py`: a header, then boxes for the invoice, the consumer, the connection, the bill, energy consumption, charges, security deposit and notes. We left out the source's banner and watermark, the helpline row (a real phone number), "Mobile No", "Meter No" and the slab table.
+- `bill_tangedco` and `bill_tangedco_scan` are redrawn: a header, then boxes for the invoice, the consumer, the connection, the bill, energy consumption, charges, security deposit and notes. (The code first went into `synthetic/bills.py`, and Task 2c moved it to `synthetic/bill_tangedco.py`.) We left out the source's banner and watermark, the helpline row (a real phone number), "Mobile No", "Meter No" and the slab table.
 - Slab prices from TNERC Tariff Order 6 of 2025, doubled to cover two months. A simplified subsidy: 200 free units plus 0.25 on the next 200, up to 500 units, and only 100 free above that. Worked check: 380 units gives energy 1,881.00, subsidy 1,035.00, net 846.00.
 - The total is rounded to a whole rupee on a "Round off (g)" line, which can be negative. So `total_amount` can differ from the sum of the other lines by up to 0.50.
 - `TN_OFFICES` in `synthetic/people.py`: Section, Circle and Distribution names for each of our five towns.
@@ -101,7 +101,7 @@ The first Tamil Nadu bill was mostly guesswork. A guide on ebbillcalc.com redraw
 - The labels for the Tamil Nadu bill follow its new layout. The subsidy test knows it is printed positive and stored negative.
 - Bills now add up as parts plus the round-off line the page prints, so a wrong round-off is caught. Both signs of round-off must turn up in seeds 1 to 10.
 - Charges are checked against a second copy of the tariff written in the test, for seeds 1 to 40, with a bill over 500 units that gets 100 free units.
-- **Deleted by mistake, then restored.** Commit `51e24af` deleted `test_seeds_cover_the_cases_that_matter`. It was not narrowed, as an earlier version of this entry could be read to say. It was brought back in the fix for the review (see Task 2b/2c fixes). Over seeds 1 to 10, each bill's subsidy is sometimes zero and sometimes not, and so is BESCOM's arrears. The Tamil Nadu layout has no arrears line, so only its subsidy is checked. The printed totals vary in width and there are more than 5 different names. The generator already met all this, so only the test came back.
+- **Deleted by mistake, then restored.** Commit `51e24af` deleted `test_seeds_cover_the_cases_that_matter`. It was not narrowed, as this entry used to imply. It was brought back in the review fixes below. Over seeds 1 to 10, each bill's subsidy is sometimes zero and sometimes not, and so is BESCOM's arrears. The Tamil Nadu layout has no arrears line, so only its subsidy is checked. The printed totals vary in width and there are more than 5 different names. The generator already met all this, so only the test came back.
 - Also: the worked example, the dates (period starts June to September, invoice 1 to 3 days after it ends, due date at least 5 days later), readings final-first with commas, box order, the things left out, no helpline number, the security deposit adding up, and the office names.
 - `other_charges` is now checked against the surcharge lines only for BESCOM, where it is a sum. The Tamil Nadu bill prints it directly, and the label test checks it. "No helpline number" passes on the old drawing too, because the old drawing had none. It is a guard.
 
@@ -109,7 +109,7 @@ The first Tamil Nadu bill was mostly guesswork. A guide on ebbillcalc.com redraw
 - Is a Section, Circle or Distribution name personal? The rule was "would this narrow down where the customer lives?". A section office serves one town, so `OMALUR` is listed as a `PLACE`, like the village in a deed. A circle and a distribution cover a whole district, as a district does in a deed, which we don't list. This is a judgement. If the detectors turn out to need the district, add it.
 - The source draws the service connection number in 2-3-3-3 groups. We keep 2-3-3-4 because the other sources and the 12-digit rule agree.
 - `fixed_charges` is `0.00` (printed so), `taxes` is `None` (printed as a dash), `arrears` is `None` (no such line). `other_charges` is `0.00`.
-- Some bills are small enough that the free units cover everything, so the total is 0.00. About one draw in seven is like that. It is a real case, and worth having.
+- Some bills are small enough that the free units cover everything, so the total is 0.00. About 1 in 7 bills of both boards is like that (over seeds 1 to 1000: 145 Tamil Nadu and 162 BESCOM). It is a real case, and worth having.
 - `"Rs. 846/-"` and the tax code `996912` are listed as lookalikes. The first looks like how deeds write an amount, and the second has six digits like a PIN code. Neither is personal.
 - Bill layouts are drawn in boxes of equal height per row, as the source does.
 
@@ -123,8 +123,6 @@ The first Tamil Nadu bill was mostly guesswork. A guide on ebbillcalc.com redraw
 **Open**
 - The Section, Circle and Distribution names are not checked against the board's list of offices.
 - The scan's stamp circle can land on the notes at the bottom of the Tamil Nadu scan. That is part of the damage, not a fault in the bill.
-- `docs/superpowers/plans/2026-12-14-document-parser.md` still names `K. S. Balakrishnan` as an example of an initials-style name. The plan was not edited.
-- `synthetic/bills.py` is now about 500 lines. Each board could have its own file.
 
 ## Task 2c: Match the other fakes to real layouts
 
@@ -146,14 +144,14 @@ New references were available: a college's real BESCOM bills (2022 and 2024), th
 
 **Decisions**
 - **The board's IFSC is a lookalike.** It names the board's bank branch, so on a real bill it is the same for every customer of that office and cannot point to a person. The deed's IFSC is the seller's own bank, so that one stays private. The bank is called "Example Bank". In our fakes it is drawn afresh for each bill, but it is printed as the board's, so a detector that hides it loses nothing.
-- The GSTIN and the office code (`ZS` and two digits) are the board's too, so they are lookalikes. The GSTIN uses our GSTIN rule with state code 29.
+- The GSTIN is the board's too, so it is a lookalike. It uses our GSTIN rule with state code 29. The office code (`ZS` and two digits) is also the board's, but it is too short to be mistaken for an ID, so it is not in the answers' `lookalikes`.
 - The whole bank transfer account (`ZB`, four digits, then the Account ID) names the customer, so it is `CONSUMER_NO` along with the plain Account ID.
 - BESCOM names and addresses are now in capitals, as on the real bills and as the Tamil Nadu bill does. The brief did not ask for this.
 - The bill's "Help" box (the 1912 helpline) and the signing officer's post are left out, as neither is in the brief. The Tamil Nadu bill also leaves its helpline out.
 - Money lines say `Rs` and not the rupee sign, as the real bills do.
 - The notice's `issuing_authority` is `GOVERNMENT OF KARNATAKA`, as printed at the top. The real notification has no title line, so the title stays as a "Subject:" line. The old fee-table subject was replaced with waiting rooms and drinking water, so nobody can take it for the real fee change. The file and template are still named `notice_circular`, because the plan and the tests use that name.
-- The notice quotes the secretariat's address, as the brief says. It is an office's address, not a person's. The notice does not cite a section of the Registration Act, because we are not sure which section covers these instructions.
-- The `K. S. Balakrishnan` example name in the plan is now `P. S. Venkatachalam`, so the "Open" note under Task 2b is done.
+- The notice quotes the secretariat's address, as the brief says. The first version also printed the street line, "Dr. B.R. Ambedkar Veedhi", which is a street named after a person. The notice must name no one, so the line was dropped (see the review fixes below). The notice does not cite a section of the Registration Act, because we are not sure which section covers these instructions.
+- The `K. S. Balakrishnan` example name in the plan is now `P. S. Venkatachalam`, and the bills were split by board, so the two "Open" notes about them under Task 2b were removed.
 
 **Fixes proved**
 
@@ -169,3 +167,34 @@ New references were available: a college's real BESCOM bills (2022 and 2024), th
 - The bank, branch and office code on the BESCOM bill are invented. We did not check them against anything real.
 - A stamp that follows rule 86 has no official template. Ours is our best guess at the wording and look.
 - Real BESCOM bills have a signing officer's post under the total. Ours has none.
+
+## Review fixes for Tasks 2b and 2c
+
+The review of Tasks 2b and 2c found these. One commit each.
+
+- **A deleted test is back.** `test_seeds_cover_the_cases_that_matter` was deleted in `51e24af`, and nothing said so. The Task 2b entry now says it was deleted, not narrowed. The generator already met the test, so only the test came back. For both bills, over seeds 1 to 10: the subsidy is sometimes zero and sometimes not, the printed totals vary in width, and there are more than 5 names. BESCOM's arrears behave the same way. The Tamil Nadu layout has no arrears line, so that one is not checked there.
+- **The notice named no person, but its address did.** The secretariat's street line was named after a person. Test `test_no_line_of_the_notice_has_a_title_before_a_name` fails on it and passes without it. The line was dropped and `samples/` rebuilt. Only `notice_circular.pdf` changed.
+- **Two weak tests are stronger.** The stamp test passed when the signature or a ring was missing. It now finds the frame, two rings with one centre and the signature by their shape, checks the text is clear of them and names no one from the pool. The office-name test never checked that the circle and distribution are left out. It now does, unless the name is the section's own.
+- **Small clean-ups.** One `day_text` in `synthetic/bills.py` serves both bills. In `side_by_side` the loop variable no longer hides `box`. `box` is typed `str | Paragraph`, and its docstring covers both boards. The plot-number comment in `deeds.py` is re-wrapped. No unused import was found in `synthetic/bill_bescom.py`. No sample changed by a single byte.
+- **Docs.** The office code `ZS..` is not a lookalike in the answers, and the docs now say so. The totals check allows a difference of up to 1.00, in the design and in OUT-3, because real bills round to a whole rupee. `AGENTS.md` now says never to delete or loosen a test without saying so here.
+
+**How the weak tests were checked.** Each was broken on purpose in a scratch copy of the repo, and run next to the old version of the test.
+
+| Break | New test | Old test |
+|---|---|---|
+| No signature in the stamp | Fails | Passed |
+| Outer ring missing | Fails | Passed |
+| Inner ring missing | Fails | Passed |
+| Both rings missing | Fails | Fails |
+| Frame missing | Fails | Passed |
+| A person's name in the stamp text | Fails | Passed |
+| Stamp text drawn over the signature | Fails | Passed |
+| Circle listed as a `PLACE` | Fails | Passed |
+| Distribution listed as a `PLACE` | Fails | Passed |
+| Section not listed | Fails | Fails |
+
+**Fixes proved**
+
+| Commit | Fix | Test that fails without it | Result |
+|---|---|---|---|
+| `07b0518` | Notice names no person | `test_no_line_of_the_notice_has_a_title_before_a_name` | Proved |

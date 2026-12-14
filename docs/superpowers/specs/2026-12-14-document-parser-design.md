@@ -80,7 +80,7 @@ Most stable first. These tiers also decide where a rule lives: stable rules are 
 | Order | Rules | How often they change |
 |---|---|---|
 | 1 | **ID shapes:** Aadhaar, PAN, GSTIN, IFSC, phone, email, PIN code | Almost never |
-| 2 | **Numbers and sums:** `₹12,34,567.00`, "Twelve Lakh Thirty-Four Thousand", dates, units = current − previous, total = sum of all charges including surcharges, subsidy and arrears | Almost never |
+| 2 | **Numbers and sums:** `₹12,34,567.00`, "Twelve Lakh Thirty-Four Thousand", dates, units = current − previous, total = sum of all charges including surcharges, subsidy and arrears, within 1.00 because real bills round the total to a whole rupee | Almost never |
 | 3 | **Common labels:** "Consumer No", "Due Date", "Survey No", "S/o", "residing at" | Rarely |
 | 4 | **Deed structure:** parties, schedule of property, boundaries, witnesses | Sometimes |
 | 5 | **Board layouts:** one YAML file per electricity board | Often |

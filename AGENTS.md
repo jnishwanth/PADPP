@@ -37,6 +37,8 @@ When unsure whether something is safe to send, block it.
 2. Write the least code that makes it pass.
 3. Run the whole suite.
 
+Never delete or loosen a test without saying so in the build log, with the reason.
+
 **Requirement tests** in `tests/acceptance/` are our definition of done. They use the service only from outside, through the API and settings.
 
 - A test for something not built yet is marked `@pending("Task N")`. It is expected to fail, and the suite breaks if it starts passing with the mark still on.

@@ -43,7 +43,7 @@ Why is that allowed? The rule is: a real document may be looked at only if it be
 
 The files are kept in a folder **outside** the repo, called `PADPP-references/`. That way no real text can slip into a test or a sample, and a search of the repo can show it is clean. `docs/test-data.md` lists what we took from each.
 
-Some of the board's own details are printed on a real bill, such as its tax number (GSTIN), its bank branch code (IFSC) and its office. We print made-up ones. They are the same for every customer, so they could not point to a person. We list them as **lookalikes**, not as private values. The bank account number on a real BESCOM bill ends with the customer's own Account ID, so it does name a customer. Ours does the same, and is listed as private.
+Some of the board's own details are printed on a real bill, such as its tax number (GSTIN), its bank branch code (IFSC) and its office. We print made-up ones. On a real bill they are the same for every customer, so they could not point to a person. In our fakes they are drawn fresh for each bill, but they are printed as the board's, so a detector that hides them loses nothing. We list them as **lookalikes**, not as private values. The bank account number on a real BESCOM bill ends with the customer's own Account ID, so it does name a customer. Ours does the same, and is listed as private.
 
 ### Seeds: the same document every time
 
