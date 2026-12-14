@@ -113,7 +113,7 @@ If GLiNER can't be loaded, no LLM calls are allowed. The service still returns r
 `config/redaction.yaml` sets, for each kind of data and sensitivity level, how it appears to an LLM and in our output: token, mask (`XXXX-XXXX-1234`) or removed.
 
 - **Full Aadhaar numbers are never kept in the vault (my call).** Only the last four digits are, so even rehydrating shows `XXXX-XXXX-1234`. The encrypted original still has the full number until it expires.
-- **The sale amount is treated as sensitive (my call).** The brief lists it as highly confidential in one table but doesn't lock it in another. We take the stricter reading.
+- **The sale amount is treated as sensitive (my call).** The brief lists it as highly confidential in one table but doesn't lock it in another. We take the stricter reading. Stamp duty and registration fee are hidden too, because they are a fixed share of the price and would give it away.
 
 ### Storing it
 Each document gets its own encryption key, which locks the original file and its vault entries. A master key from an environment variable locks those document keys. Deleting a document's key makes its data unreadable.

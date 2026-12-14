@@ -846,7 +846,8 @@ def test_hidden_instructions_are_flagged(system):
     assert "possible_injection" in codes(r.warnings) and system.spy.prompts == []
 
 def test_every_sensitive_deed_field_has_a_kind():
-    locked = ("sellers", "buyers", "property", "witnesses", "boundaries", "sale_consideration")
+    locked = ("sellers", "buyers", "property", "witnesses", "boundaries", "sale_consideration", "consideration_in_words",
+              "stamp_duty", "registration_fee")       # duty is a share of the price, so it gives the price away
     assert all(f.kind for f in DEED.fields if f.name.startswith(locked) and not f.name.endswith(("age", "relation")))
 ```
 
@@ -933,7 +934,7 @@ def test_summary_falls_back_to_the_first_paragraph(mock_system):
 
 - [ ] **Step 2: Run** `uv run pytest tests/doctypes/test_public_notice.py -v`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Summaries are at most 60 words.
-- [ ] **Step 4: Run** `uv run pytest -v`, with no `@pending` marks left in `tests/integration`. Expected: PASS.
+- [ ] **Step 4: Run** `uv run pytest -v`, with no `@pending` marks for Task 18 or earlier left in `tests/acceptance`. Expected: PASS.
 - [ ] **Step 5: Commit:** `feat: extract and summarise public notices`
 
 **Milestone done:** every document type works.
