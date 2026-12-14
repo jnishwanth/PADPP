@@ -5,6 +5,7 @@
 
 import json
 import random
+import zlib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -41,7 +42,8 @@ def make(template: str, seed: int) -> Sample:
     """One finished document. The same template and seed always give the same one."""
     data, truth = draw(template, seed)
     if template.endswith("_scan"):
-        data = scans.scan(data, "scan", seed)
+        # The name is part of the seed, or page 1 of every scan would be damaged the same way.
+        data = scans.scan(data, "scan", zlib.crc32(f"{template} {seed}".encode()))
     ending = "xlsx" if template.startswith("table") else "pdf"
     return Sample(f"{template}.{ending}", data, truth)
 

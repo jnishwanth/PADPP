@@ -8,7 +8,10 @@ answers match what is printed, and every page is whole and readable.
 import functools
 import io
 import json
+import os
 import re
+import subprocess
+import sys
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -547,6 +550,30 @@ def test_scans_are_pictures_with_no_text(template):
 def test_digital_documents_have_real_text(template):
     pdf = pypdfium2.PdfDocument(made(template, 1).data)
     assert all(page.get_textpage().count_chars() > 200 for page in pdf)
+
+
+def test_each_scan_gets_its_own_damage(monkeypatch):
+    """The same page, put through both scanned templates, must not come out the same."""
+    monkeypatch.setattr("synthetic.generate.draw", lambda *_: drawn("notice_circular", 1))
+    bill, deed = (make(template, 1).data for template in SCANS)
+    assert bill != deed
+
+
+def test_scans_are_the_same_on_every_run():
+    """Python's own hash() gives a string a new number on each run, so it can't be the seed."""
+    code = "import sys; from synthetic.generate import make; "
+    code += f"sys.stdout.buffer.write(make({SCANS[0]!r}, 1).data)"
+    runs = [
+        subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=Path(__file__).parents[1],
+            env={**os.environ, "PYTHONHASHSEED": number},
+            capture_output=True,
+            check=True,
+        ).stdout
+        for number in ("1", "2")
+    ]
+    assert runs[0] == runs[1] == made(SCANS[0], 1).data
 
 
 def test_scans_are_compressed_only_once():
