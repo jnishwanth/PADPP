@@ -198,3 +198,146 @@ The review of Tasks 2b and 2c found these. One commit each.
 | Commit | Fix | Test that fails without it | Result |
 |---|---|---|---|
 | `07b0518` | Notice names no person | `test_no_line_of_the_notice_has_a_title_before_a_name` | Proved |
+
+## Task 3: Requirement tests
+
+**Added**
+- `tests/acceptance/`: a test, or several, for every line of `docs/requirements.md` that names a task. 224 tests in seven files, one per part of the brief. Every one is marked `@pending` with the task that builds what it needs, and every one fails today because the service doesn't exist yet.
+- `tests/acceptance/conftest.py`: the `service` fixture. The whole service in a temp folder, used through FastAPI's test client, with random keys, a copy of `config/`, two spy LLMs, and a clock and sleep the test controls. Its docstring lists the names the tests rely on that the plan doesn't give (see "Decisions").
+- `tests/plugin.py`: `@req(...)`, `@pending("Task N")` (a strict expected failure) and `uv run pytest --requirements`, which prints each requirement as met, pending, failing, not checked or proved by a document.
+- `tests/helpers.py`: the leak check `assert_no_pii`, `wrong_fields` and `share_right` for comparing a result with the truth, and awkward documents: a redrawn document with some words changed, a picture of a page (turned or tilted), a DOCX, a joined PDF, a spreadsheet as CSV or JSON, and a plain one-page PDF.
+- `tests/__init__.py` and `tests/acceptance/__init__.py`, so that `tests.helpers` and `tests.plugin` can't be confused with another package called `tests`.
+- Dev dependencies: `httpx2` (FastAPI's test client now needs it, and warns about plain `httpx`, which our settings turn into an error), `python-docx` (to make the DOCX upload) and `pyyaml` (to edit `redaction.yaml` and add a board file in tests).
+
+**Tests added**
+- `tests/test_requirements_list.py`, 15 tests: every requirement has a test, every requirement test names its requirement, no mark names a later task than the list, the leak check catches the brief's examples, and the report's rules, including a real run on a toy project where one tagged file is left out.
+- `tests/test_helpers.py`, 97 tests: every kind of private value caught in many disguises, harmless text left alone, every sample cleaned perfectly raises no alarm while leaving any one value in is caught (all templates, seeds 1 to 5), and the comparison helpers notice swapped, missing and extra people.
+
+**Decisions**
+- **Three rows of the list moved to a later task**, in their own commit (`bfc3edd`). PII-3 tests "a deed prompt", but deeds are first read in Task 16, not 14. OUT-1 and OUT-2 were at Task 9, so they would have shown as met with only bills checked. Fields hidden by default must hold for every type, so they now run on every sample and wait for Task 18.
+- **Where a row was unclear, the stricter reading was taken.** The full list is in the Task 3 report. The ones most likely to matter later:
+  - Uploads are sent with no file ending, so the service must tell a PDF from a PNG by its content, as the design says.
+  - "At least 90% right" counts the fields that are printed or returned, for each scan on its own. An empty field that is rightly empty earns nothing.
+  - The leak check also counts a building or street name on its own, and the first eight digits of an Aadhaar number, as a leak.
+  - The real command's log must be one JSON object per line from the moment it answers `/health`.
+  - A field read from a scan must say `ocr_rule`, and a summary written by the LLM must say `llm`.
+- **Names the tests rely on that the plan doesn't give.** They are listed at the top of `tests/acceptance/conftest.py`, and only the helpers there use them:
+  - the spies go to `build_services` as `{"local": ..., "external": ...}`, and a provider that can't be reached raises `ConnectionError` or `TimeoutError`;
+  - `redaction.yaml` is `<KIND>: <LEVEL>: {llm, output}`;
+  - `Services.tools.ocr_engine`, and `PiiFinder.find` as the one place where findings come together;
+  - the trace steps `read`, `classify`, `rules`, `check`, `clean` and `llm`, and policies named like `confidential_cleaned_text`;
+  - log events `llm_call` and `rehydrate`, and the list of permitted log fields in `test_operations.py`;
+  - `PADPP_KEEP_ORIGINALS_HOURS` and `PADPP_KEEP_VAULT_DAYS`;
+  - a SQLite file in the data folder with a `vault` table keyed by `document_id`;
+  - a spreadsheet result of `row_count`, `columns` (`name`, `value_type`, `kind`) and `rows` as lists;
+  - metrics `padpp_documents_total{status=...}`, `padpp_llm_calls_total` and `padpp_redactions_total`;
+  - for a new type, the folder registers itself in `HANDLERS`, and the second line is an import at the end of `doctypes/__init__.py`.
+- **PII-1 looks inside the service.** It builds the detectors with `build_finder` and runs them one at a time. In Task 10, which the list names, nothing about detection can be seen from outside yet.
+- **RUN-1 and PII-1 skip** when the models aren't in `models/` (or `PADPP_MODELS_FOLDER`), and say so. A skipped test counts as "not checked", never as met.
+- `tests/` is now a package, so the helpers are imported as `tests.helpers`. Another installed package called `tests` can't take its place.
+- Pytest 9 shows the error behind each expected failure only with `--xfail-tb`, so the guide says `-rx --xfail-tb`.
+
+**How the tests were checked.** A test written before the code has never passed, so a mistake in it could hide for weeks. So we wrote a crude fake service outside the repo, with the same names and hooks. It answers from the answer sheets, encrypts with a toy cipher, and runs `uv run padpp` for real. We ran the requirement tests against it with `--runxfail`, which runs pending tests as ordinary ones. Then we broke it one way at a time, 74 ways in all, and noted which tests failed.
+
+- **Honest fake service:** all 224 requirement tests pass.
+- **Broken fake service:** each fault is caught by a test meant for it.
+
+| Fault in the fake service | Requirement | Tests that failed |
+|---|---|---|
+| upload answers 200, not 202 | ING-2 | `test_upload_returns_an_id_at_once_and_the_work_happens_later` |
+| work done during the upload, so never 'queued' | ING-2 | `test_upload_returns_an_id_at_once_and_the_work_happens_later` |
+| DOCX refused | ING-1 | `test_every_kind_of_file_is_accepted_and_finishes` |
+| pictures give no fields or type | ING-1, EDGE-1 | `test_a_turned_or_tilted_scan_is_still_read`, `test_every_kind_of_file_is_accepted_and_finishes` |
+| last page of a deed not read (witnesses lost) | ING-3, DEED-7 | `test_a_five_page_scan_gives_fields_from_its_first_and_last_pages`, `test_a_pdf_whose_last_page_is_scanned_is_read_to_the_end`, `test_every_witness_is_found_and_hidden` |
+| unrelated letters called bills | CLS-1, CLS-2 | `test_an_unknown_document_is_restricted`, `test_unrelated_text_is_unknown` |
+| a PAN does not raise the level | CLS-2, GW-2 | `test_a_bill_holding_a_pan_rises_to_restricted`, `test_only_the_permitted_llm_is_asked_with_the_permitted_text` |
+| trace shows the LLM before classifying | CLS-3 | `test_the_type_is_decided_before_any_llm_is_asked` |
+| UNKNOWN documents sent to the LLM | CLS-3 | `test_an_unknown_document_never_reaches_an_llm` |
+| spreadsheets sent to the LLM | STR-1, LEAK-1 | `test_no_personal_value_reaches_any_llm`, `test_no_spreadsheet_reaches_an_llm_even_when_the_rules_find_nothing` |
+| personal columns found by heading only | STR-2 | `test_columns_get_types_and_personal_ones_are_hidden`, `test_personal_columns_with_unhelpful_headings_are_hidden` |
+| Aadhaar kept as a number is not hidden | STR-2 | `test_aadhaar_numbers_stored_as_numbers_are_hidden` |
+| due date read as the bill date | BILL-1 | `test_digital_bills_match_the_correct_answers` |
+| a new board file is ignored | BILL-2 | `test_a_new_board_needs_only_one_yaml_file` |
+| three fields misread on scans | BILL-3, EDGE-1 | `test_a_turned_or_tilted_scan_is_still_read`, `test_scanned_bills_get_at_least_nine_fields_in_ten_right` |
+| sub-registrar office missing | DEED-1 | `test_registration_details_match` |
+| first and last buyer swapped | DEED-2, EDGE-3 | `test_every_seller_and_buyer_is_found_with_their_details`, `test_on_the_scan_nobody_gets_someone_elses_details`, `test_two_sellers_and_three_buyers_stay_apart_with_their_own_details` |
+| PAN shown to viewers | DEED-2 | `test_every_seller_and_buyer_is_found_with_their_details` |
+| survey number shown to viewers | DEED-3 | `test_the_property_matches` |
+| neighbour's name shown in a boundary | DEED-4 | `test_all_four_boundaries_are_found_with_neighbours_hidden` |
+| words and figures not compared | DEED-5, OUT-3 | `test_a_price_whose_words_differ_gets_a_warning` |
+| stamp duty and fee shown to viewers | DEED-6 | `test_stamp_duty_and_fee_match` |
+| second witness missing | DEED-7 | `test_every_witness_is_found_and_hidden` |
+| reference number wrong | PUB-1 | `test_notice_details_match_and_a_short_summary_is_written` |
+| LLM summary not cut to 60 words | PUB-1 | `test_a_long_summary_from_the_llm_is_cut_to_sixty_words` |
+| notice sent raw even when it names someone | PUB-2, GW-2 | `test_a_notice_naming_an_officer_goes_out_with_the_name_hidden`, `test_only_the_permitted_llm_is_asked_with_the_permitted_text` |
+| context layer works only if the names layer found something | PII-1 | `test_every_example_is_found_by_a_layer_on_its_own` |
+| values the rules found are not hidden | PII-1 | `test_a_value_the_rules_found_is_hidden_with_no_detector_at_all` |
+| redaction.yaml ignored | PII-2 | `test_one_bill_shows_a_token_a_mask_and_a_removal_and_the_file_decides` |
+| a name written two ways gets two tokens | PII-3 | `test_a_name_written_two_ways_has_one_token_and_two_people_have_two` |
+| vault values stored in plain text | PII-4 | `test_no_private_value_can_be_read_in_the_data_folder` |
+| one key for every document's vault | PII-4 | `test_one_documents_key_cannot_open_anothers_vault_entries` |
+| vault entries never expire | PII-4 | `test_vault_entries_vanish_once_their_time_is_up` |
+| stored result holds real values | PII-4, PII-5 | `test_no_private_value_can_be_read_in_the_data_folder`, `test_prompts_and_results_hold_tokens_and_a_permitted_user_gets_originals` |
+| prompt holds the Account ID | LEAK-1, GW-2 | `test_no_personal_value_reaches_any_llm`, `test_only_the_permitted_llm_is_asked_with_the_permitted_text` |
+| RESTRICTED sent to the external LLM | GW-2 | `test_only_the_permitted_llm_is_asked_with_the_permitted_text` |
+| no check before sending | GW-3 | `test_a_value_the_detectors_missed_is_blocked_before_it_is_sent` |
+| bad replies not retried | GW-4 | `test_a_good_reply_after_a_broken_one_is_used`, `test_broken_replies_are_tried_three_times_then_the_rule_results_stand` |
+| replies not checked against the schema | GW-4 | `test_broken_replies_are_tried_three_times_then_the_rule_results_stand` |
+| answers not in the text accepted | GW-4 | `test_an_answer_that_was_not_in_the_text_is_rejected` |
+| trap deed sent to the LLM | GW-5 | `test_the_trap_deed_is_flagged_and_never_sent` |
+| LLM call logged without the prompt hash | GW-6 | `test_every_llm_call_is_logged_without_personal_data` |
+| blocked call not logged | GW-6 | `test_a_blocked_call_is_logged_too` |
+| LLM settings ignored, mock always used | GW-7 | `test_the_same_bill_works_with_the_mock_and_with_an_openai_style_server` |
+| viewer sees the real name | OUT-1 | `test_the_reply_fits_the_published_shape_and_holds_no_personal_value` |
+| source 'rules', not an allowed value | OUT-2 | `test_every_field_has_a_confidence_and_a_source` |
+| low confidence never flagged | OUT-2, EDGE-2 | `test_a_good_reply_after_a_broken_one_is_used` |
+| units not checked | OUT-3 | `test_two_problems_get_two_warnings`, `test_units_that_are_not_current_less_previous_get_a_warning` |
+| total must match to the paisa | OUT-3 | `test_a_right_bill_gets_no_warning`, `test_a_total_more_than_a_rupee_from_the_sum_gets_a_warning` |
+| trace has no LLM step | OUT-4 | `test_the_trace_lists_each_step_and_whether_and_how_an_llm_was_used` |
+| viewer gets real values | OUT-5 | `test_only_a_privileged_user_gets_real_values_and_each_use_is_logged` |
+| use of real values not logged | OUT-5 | `test_only_a_privileged_user_gets_real_values_and_each_use_is_logged` |
+| smudged field guessed, confidently | EDGE-2 | `test_a_smudged_field_comes_back_empty_or_flagged_never_confidently_wrong` |
+| second seller dropped | EDGE-3 | `test_on_the_scan_nobody_gets_someone_elses_details`, `test_two_sellers_and_three_buyers_stay_apart_with_their_own_details` |
+| the command starts no worker | RUN-1 | `test_the_same_command_starts_the_worker_and_makes_its_own_keys` |
+| a plain-text log line naming the file | OBS-1 | `test_the_running_service_logs_only_json_without_personal_data` |
+| starts with a key missing | SEC-1 | `test_the_service_will_not_start_with_a_key_missing` |
+| original stored unencrypted | SEC-2 | `test_the_stored_file_holds_none_of_the_original` |
+| large upload spilled to a temp file | SEC-2 | `test_nothing_is_written_outside_the_data_folder` |
+| originals never deleted | SEC-3 | `test_originals_are_deleted_once_their_time_is_up` |
+| erasure matches the PAN only as typed | DPDP-1 | `test_one_request_by_pan_erases_every_linked_document` |
+| the same file twice is two documents | REL-1 | `test_the_same_file_twice_is_one_document` |
+| a rerun after a crash adds to the result | REL-1 | `test_processing_again_after_a_crash_gives_the_same_result` |
+| equal waits between tries | REL-2 | `test_a_failing_llm_is_tried_three_times_with_longer_waits` |
+| OCR tried once | REL-2 | `test_a_failing_ocr_engine_is_tried_again_with_longer_waits`, `test_an_ocr_engine_that_keeps_failing_is_given_up_after_three_tries` |
+| document fails when the LLM is down | REL-3 | `test_rule_results_come_back_with_a_warning_when_the_llm_is_down` |
+| error message, with names, logged | OBS-1 | `test_every_log_line_is_json_with_only_permitted_fields` |
+| LLM calls miscounted | OBS-2 | `test_documents_llm_calls_redactions_and_failures_are_counted` |
+| only the four built-in types are classified | EXT-1 | `test_a_new_type_is_protected_before_any_llm_sees_it`, `test_a_new_type_works_with_one_folder_and_two_lines` |
+| LLM asked about complete bills | COST-1 | `test_a_complete_bill_makes_no_llm_call` |
+| a network library imported outside the gateway (`import urllib.request`) | GW-1 | `test_only_the_gateway_can_import_a_network_library` |
+| the same, hidden as `importlib.import_module("socket")` | GW-1 | `test_only_the_gateway_can_import_a_network_library` |
+| a key in an untracked file | SEC-1 | `test_no_secret_is_in_the_repo` |
+| `.env` added to git | SEC-1 | `test_no_secret_is_in_the_repo` |
+
+What the fake service can't check: how well the real parts work. It reads answers off the answer sheet, so it can't tell whether OCR reads a turned or smudged page (EDGE-1, EDGE-2, BILL-3), whether the real detectors find names (PII-1, LEAK-1), or whether a real model gives good answers (GW-7 uses a small server in the test). For those, it checked the test's own logic and its comparison with the truth, not the service. The skips in RUN-1 and PII-1 when the models are missing were never triggered, because the fake service has no model setup.
+
+**Fixes found by checking against the fake service.** Each is its own commit, and none loosened an assertion.
+
+| Commit | What was wrong in the test | How it showed up |
+|---|---|---|
+| `7b93300` | `forget_rule_results` and `break_rules` patched `type(handler)` once per handler. If two types share a class, the patches stack, and `break_rules` counts each call twice. | Found while planning the fake service |
+| `c55265c` | SEC-3 and DPDP-1 picked "the stored original" as any file as big as the upload. That includes the database, which rightly survives. DPDP-1 also noted its traces after a third, unrelated deed was stored, and so wanted that deed gone too. | Both failed against the honest fake service |
+| `2626d95` | Four tests changed a printed figure (units, a total, the price in words, the EDGE-4 price) but left the old figure in the answers. | The honest fake service, which reads the answers, failed them |
+| `da22790` | No test checked that an answer from the LLM is flagged for review. A service that never flagged anything passed. | The fault "low confidence never flagged" went unnoticed |
+| `c728ce3` | STR-1 sent only complete spreadsheets. With nothing missing nothing is asked, so a service that would send a spreadsheet to an LLM passed STR-1. | The fault "spreadsheets sent to the LLM" was caught only by LEAK-1 |
+
+These fixes change tests, not service code, so `scripts/prove_fix.py` doesn't apply: nothing can be undone to make a requirement test fail again while the service is missing. Each was checked against the fake service instead, as above.
+
+**Fixes proved**: none. There is no service code yet.
+
+**Open**
+- The tests rely on names the plan doesn't give (listed above). The tasks that build those parts should use them, or change them in `conftest.py` and say so here.
+- A requirement test can only show what the service does from outside. PII-1 is the exception, and Task 11 or 14 could add a test of detection seen from outside.
+- The one-layer-off test of PII-1 has not been seen to fail by itself. The fault we tried was caught by the each-layer-alone test, which is stricter.
+- The full requirement suite will be slow once the real models are in: the no-leak test alone processes 24 documents with every rule result forgotten.
+- `validation_errors` is in every reply's shape, but no requirement says what goes in it. Today the tests only check that it is a list of codes and field names.

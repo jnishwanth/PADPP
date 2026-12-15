@@ -72,6 +72,79 @@ Two rules keep this honest:
 - Tests are written first. A test is a small program that checks one thing about the code. We use a tool called pytest to run them. We run a new test and watch it fail for the reason we expect. Only then do we write the code. A test that has never failed proves nothing, because it might pass no matter what the code does.
 - A requirement test for something not built yet is marked `@pending`. It is expected to fail. If it starts passing while the mark is still on, the suite breaks. That forces whoever built the feature to remove the mark, so the list of what is finished is always true.
 
+## The requirement tests
+
+Every line of `docs/requirements.md` that names a task now has at least one test in `tests/acceptance/`. They were written before the service exists, so today every one of them fails, on purpose.
+
+### Reading one test
+
+```python
+@req("BILL-1")
+@pending("Task 9")
+def test_digital_bills_match_the_correct_answers(read_once, template, seed):
+    reading = read_once(make(template, seed))
+    assert wrong_fields(reading.restored, reading.truth) == {}
+```
+
+- `@req("BILL-1")` says which requirement the test proves. One test can prove more than one.
+- `@pending("Task 9")` says Task 9 builds what it needs. Until then the test is expected to fail. Pytest calls this an **expected failure** (`xfail`). It is **strict**: if the test passes while the mark is still on, pytest counts that as a failure. So the task that makes it pass has to remove the mark, and the report can't fall behind.
+- A test run over several samples can have a different task for each. A scanned bill waits for Task 15 even when a digital bill is read in Task 9.
+
+The files follow the brief: `test_uploading.py` (sections 4.1 and 4.2), `test_reading.py` (4.3), `test_privacy.py` (4.4), `test_gateway.py` (4.5, with the no-leak test), `test_results.py` (4.6), `test_edge_cases.py` (section 8) and `test_operations.py` (section 5).
+
+### How the tests use the service
+
+They use it from outside, as a user would: through the web API, settings and config files. `tests/acceptance/conftest.py` sets up the whole service in a temporary folder for each test. It gets its own data folder, a copy of `config/` and random keys.
+
+The LLMs are replaced by two **spies**, one local and one external. A spy is a stand-in LLM that writes down every prompt it is sent and answers "not found". A test can queue other answers, or make the spy fail. Because the spies see everything, a test can prove that nothing private was sent.
+
+Time is under the test's control too. A test can move the clock forward 25 hours and check that an original file is gone, without waiting a day.
+
+A few tests must reach inside the service: to make the rules forget what they found (so the LLM is asked as much as possible), to make the detectors miss a value, or to make the OCR fail. The names they rely on are listed at the top of `conftest.py`. The plan doesn't list those names, so later tasks build to them.
+
+### The leak check
+
+`assert_no_pii(text, truth)` in `tests/helpers.py` fails if any private value from the answer sheet can be seen in some text. Capitals, spaces and punctuation don't hide a value, so `4821-7736-1094` is caught as an Aadhaar number written `4821 7736 1094`. Names are also searched part by part: "SELVARAJ" alone is a leak of "Murugan Selvaraj". But a part must stand as a word by itself, so "Singh" is not found inside "using his". An amount counts only where it stands alone, so the price 872 is not found inside 1,872.00. The full rules are in the function's docstring.
+
+A leak check that misses a leak would make every test that uses it worthless. So `tests/test_helpers.py` tests it on every kind of value, in many disguises. It also takes every sample, hides every private value as a perfect cleaner would, and checks two things: the cleaned text raises no false alarm, and leaving any single value in is caught.
+
+### Reading the report
+
+```
+uv run pytest --requirements
+```
+
+This runs every test, then prints one line per requirement:
+
+| Status | Meaning |
+|---|---|
+| `met` | Every test tagged with it ran and passed, and none is pending. |
+| `pending Task 14` | Some of its tests wait for a task. The latest one is shown. |
+| `FAILING` | A test tagged with it failed. This includes a pending test that passed with its mark still on. |
+| `NOT CHECKED` | A test was skipped, or wasn't run this time. A requirement can never be "met" by skipping. |
+| `NO TEST` | Nothing is tagged with it. A check on the list stops this from happening. |
+| `by document README.md (not written yet)` | A document proves it, not a test. The report says whether the document exists yet. |
+
+The report lists the tests afresh each time. So if you run only one file, requirements tested elsewhere show as `NOT CHECKED`, not as met.
+
+Today every requirement shows as pending or by document, and none as met.
+
+To see why each pending test fails, run:
+
+```
+uv run pytest tests/acceptance -rx --xfail-tb
+```
+
+`-rx` lists the expected failures and `--xfail-tb` prints each one's error. Today each error is that a part of the service doesn't exist yet, such as `No module named 'padpp.api'`. When a task is done, its tests should fail for some other reason, or pass.
+
+### Checks on the list itself
+
+`tests/test_requirements_list.py` checks that every requirement has a test, that every requirement test names its requirement, and that no test is marked for a later task than the list allows. The list names the last task each requirement needs, so a test may wait for an earlier task, never a later one.
+
+### How the tests themselves were checked
+
+A test written before the code has never passed, so it might be wrong in ways nobody has seen. To check them, we wrote a crude fake service outside the repo, which answers from the answer sheets. The requirement tests passed against it. Then we broke the fake service one way at a time, for example by putting a real name in a reply or letting a viewer see real values. Each time we checked that the test meant to catch it failed. The results are in the build log, under Task 3.
+
 ## How a fix is proved
 
 Suppose a test fails, we change something, and the test goes green. It feels like we fixed it. But a green test does not tell us which change did the work. Another change, made earlier or later, may be what really fixes it. The change we are proud of may do nothing.
@@ -135,6 +208,10 @@ This is built as a test in `tests/test_prove_fix.py`: `test_two_changes_that_eac
 - `tests/test_synthetic.py`: what we promise about the documents.
 - `scripts/prove_fix.py`: the checker. The function `prove_fix` does the six steps above.
 - `tests/test_prove_fix.py`: builds a tiny git repo for each test, so you can see every case.
+- `docs/requirements.md`, then `tests/acceptance/test_gateway.py`: the requirement list, and the tests that prove nothing private reaches an LLM. `test_no_personal_value_reaches_any_llm` is the heart of the assignment.
+- `tests/acceptance/conftest.py`: the service in a temporary folder, the spy LLMs, and the names the tests rely on.
+- `tests/helpers.py`: the leak check `assert_no_pii`, and `wrong_fields`, which compares a result with the answer sheet.
+- `tests/plugin.py`: `@req`, `@pending` and the `--requirements` report.
 
 ## How to try it
 
@@ -143,6 +220,13 @@ Open the files in `samples/`, with the `.truth.json` beside each. To rebuild the
 ```
 uv run python -m synthetic.generate
 uv run pytest tests/test_synthetic.py
+```
+
+To see what is done, and why each pending test fails:
+
+```
+uv run pytest --requirements
+uv run pytest tests/acceptance -rx --xfail-tb
 ```
 
 To check a fix:
@@ -165,3 +249,6 @@ A test id looks like `tests/test_x.py::test_name`. The command prints one plain 
 - **Why does "can't tell" exist?** A broken test setup looks like a failing test. If we counted it as proof, we could "prove" a fix that does nothing.
 - **Does it change my files?** No. It works in a temporary copy and removes it, even when something goes wrong. The tests check that an unsaved file in the working folder is left alone.
 - **Does it need my git settings?** No. The checker's own tests build their repos with a local name and email, and signing turned off, so they do not read or change the machine's git config.
+- **How do you know your tests test anything, before there is code?** Three ways. The leak check and the other helpers have their own tests. The checks on the requirement list were broken on purpose and caught it. And the requirement tests were run against a crude fake service: they passed when it was honest, and the right test failed each time it was broken in one way.
+- **Can a requirement show as met by skipping its test?** No. A requirement is met only when every test tagged with it ran and passed. A skipped test, a test not run, or a test still marked pending keeps it from being met.
+- **Why do some requirement tests reach inside the service?** To make the worst case happen on purpose. For example, the no-leak test makes the rules forget everything, so the LLM is asked about every field. And one test makes every detector miss a value, to show that the last check before sending still blocks it. The names they use are listed at the top of `tests/acceptance/conftest.py`.
