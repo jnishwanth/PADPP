@@ -232,11 +232,14 @@ def _heading_or_value(page, start, end, hit, accept, is_heading):
     under_value = _cell_under(page, value_start, value_end)
     if under_label is not None and is_heading(under_label[0]):
         return hit, False  # labels in one column, values in the next
-    if under_value is None or is_heading(under_value[0]):
-        return hit, False
     if under_label is not None and accept(under_label[0]):
+        # The cell under the label can be the value: the one beside it may be a heading, and
+        # that is no less likely because nothing stands under it. Prefer the one under the
+        # label, and say it is a guess.
         raw, cell_start, cell_end = under_label
         return (raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end)), True
+    if under_value is None or is_heading(under_value[0]):
+        return hit, False
     return hit, True
 
 

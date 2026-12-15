@@ -719,3 +719,23 @@ def test_a_spaced_minus_is_read_as_a_separator_and_the_total_check_flags_the_bil
 def test_a_minus_glued_to_its_digits_keeps_its_sign():
     got = extract([(50, "Net Payable Amount"), (350, "-250.00")])
     assert got["total_amount"].value == Decimal("-250.00")
+
+
+# ---- Round 3 ----
+# ---- C1. A heading beside the label, with nothing under it ----
+
+
+def test_a_heading_with_nothing_under_it_is_not_trusted_because_it_is_alone():
+    got = extract([(50, "Consumer Name"), (250, "Category")], [(50, "RAVI KUMAR")])
+    settled(got["consumer_name"], "RAVI KUMAR")
+    assert got["consumer_name"].value != "Category" or got["consumer_name"].needs_review
+
+
+def test_the_cell_under_the_label_is_preferred_to_one_with_nothing_under_it():
+    got = extract([(50, "Consumer Name"), (250, "Category")], [(50, "RAVI KUMAR")])
+    assert got["consumer_name"].value == "RAVI KUMAR" and got["consumer_name"].needs_review
+
+
+def test_a_number_under_the_label_is_no_name_so_the_cell_beside_it_stays_unflagged():
+    got = extract([(50, "Consumer Name"), (250, "RAVI KUMAR")], [(50, "9000000001")])
+    assert got["consumer_name"].value == "RAVI KUMAR" and not got["consumer_name"].needs_review
