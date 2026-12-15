@@ -36,3 +36,9 @@ def needs_ocr(data: bytes) -> bool:
     return any(
         sum(c.isalnum() for c in page.get_textpage().get_text_range()) < 20 for page in pages
     )
+
+
+def have_detector_models() -> bool:
+    """Whether the models folder holds a detector model. The folder may hold only the OCR files
+    (a machine too small to load the detectors), and then tests that need a detector skip."""
+    return any(path.is_dir() for path in MODELS.glob("*"))

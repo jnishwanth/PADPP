@@ -42,6 +42,7 @@ from tests.helpers import (
     redraw,
     wrong_fields,
 )
+from tests.ocr_models import have_detector_models
 from tests.plugin import REPO, pending, req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
@@ -115,7 +116,7 @@ class Started:
     """`uv run padpp`, really started, in an empty folder."""
 
     def __init__(self, folder: Path):
-        if find_spec("padpp.setup_models") and not any(MODELS.glob("*")):
+        if find_spec("padpp.setup_models") and not have_detector_models():
             pytest.skip(f"the models are not in {MODELS}. Run `uv run padpp` once to fetch them.")
         self.folder = folder
         self.url = f"http://127.0.0.1:{free_port()}"
