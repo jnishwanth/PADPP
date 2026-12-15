@@ -85,3 +85,9 @@ class Vault:
             token: unseal(key, sealed, self._context(document_id, token, kind)).decode("utf-8")
             for token, kind, sealed in rows
         }
+
+    def delete(self, document_id: str) -> None:
+        """Drop the document's entries. The key is destroyed separately, by whoever ends the
+        document, so the database file is wiped once."""
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute("DELETE FROM vault WHERE document_id = ?", (document_id,))

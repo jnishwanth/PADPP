@@ -52,6 +52,11 @@ CREATE TABLE IF NOT EXISTS fingerprints (
     fingerprint TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS fingerprints_lookup ON fingerprints (kind, fingerprint);
+-- Running totals for /metrics. Names are fixed words, and a count is a number: nothing personal.
+CREATE TABLE IF NOT EXISTS counters (
+    name TEXT PRIMARY KEY,
+    value INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS llm_calls (
     call_id INTEGER PRIMARY KEY AUTOINCREMENT,
     document_id TEXT,

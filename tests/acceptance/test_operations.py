@@ -382,7 +382,6 @@ def test_nothing_is_written_outside_the_data_folder(service):
 
 
 @req("SEC-3")
-@pending("Task 19")
 @pytest.mark.parametrize("hours", [None, 2])
 def test_originals_are_deleted_once_their_time_is_up(service, hours):
     """Kept for 24 hours unless the setting says otherwise."""
@@ -411,7 +410,7 @@ def test_originals_are_deleted_once_their_time_is_up(service, hours):
 
 
 @req("DPDP-1")
-@pending("Task 19")
+@pending("Task 16")  # needs the deed rules to find the PAN; erasure itself is built (Task 19)
 def test_one_request_by_pan_erases_every_linked_document(service):
     first = make("deed_simple", 1)
     pan = first.truth.fields["sellers.0.pan"]
@@ -592,7 +591,7 @@ def metrics(service: Service) -> dict[str, float]:
 
 
 @req("OBS-2")
-@pending("Task 19")
+@pending("Task 14")  # needs the LLM to be asked; the counts are built (Task 19)
 def test_documents_llm_calls_redactions_and_failures_are_counted(service):
     bill = make("bill_bescom", 1)
     service.upload(bill)
