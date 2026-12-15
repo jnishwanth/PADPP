@@ -1,5 +1,6 @@
 """The plain data shared by the whole service. Later tasks add to this file."""
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 
@@ -134,10 +135,24 @@ class Page:
 
 @dataclass
 class Table:
-    """A spreadsheet. Task 17 fills it."""
+    """A spreadsheet. Every cell is text with no tab or line break in it, so that the table's
+    text has a cell at a known place. `truncated` is True when rows beyond the limit were left out."""
 
     columns: list[str]
     rows: list[list[str]]
+    truncated: bool = False
+
+    def text(self) -> str:
+        return "\n".join("\t".join(row) for row in [self.columns, *self.rows])
+
+    def cell_spans(self, offset: int = 0) -> Iterator[tuple[int, int, int, int]]:
+        """(row, column, start, end) of every cell in `text()`, as placed from `offset`. Row 0
+        is the headings."""
+        at = offset
+        for number, row in enumerate([self.columns, *self.rows]):
+            for column, cell in enumerate(row):
+                yield number, column, at, at + len(cell)
+                at += len(cell) + 1  # the tab, or the line break after the last cell
 
 
 @dataclass
@@ -150,7 +165,11 @@ class RawDocument:
         """All the text, pages and table in order, so the privacy steps never miss a part."""
         parts = [page.text for page in self.pages if page.text]
         if self.table:
-            parts.append(
-                "\n".join("\t".join(row) for row in [self.table.columns, *self.table.rows])
-            )
+            parts.append(self.table.text())
         return "\n\n".join(parts)
+
+    @property
+    def table_offset(self) -> int:
+        """Where the table's text starts in `text`."""
+        before = [page.text for page in self.pages if page.text]
+        return len("\n\n".join(before)) + (2 if before else 0)

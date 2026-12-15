@@ -13,6 +13,7 @@ from padpp.readers.limits import Limits
 from padpp.readers.pdf_pdfplumber import Reader as PdfplumberReader
 from padpp.readers.sandbox import read_pdf_words
 from padpp.readers.sniff import sniff
+from padpp.readers.tables import read_table
 
 # A page with fewer letters and digits than this has no text layer worth reading: it is a
 # picture of a page, and Task 15 will OCR it.
@@ -60,7 +61,11 @@ def read_document(data: bytes, tools: Tools) -> RawDocument:
         return read_docx(data, tools.limits.max_unpacked_bytes)
     if kind == "zip":
         raise ReadError("damaged_file")
-    # Spreadsheets arrive in Task 17 and pictures in Task 15.
+    if kind in ("csv", "xlsx", "json"):
+        return RawDocument(
+            [], read_table(data, kind, max_unpacked_bytes=tools.limits.max_unpacked_bytes)
+        )
+    # Pictures arrive in Task 15.
     raise ReadError("unsupported_type")
 
 

@@ -146,14 +146,6 @@ def test_sniff_does_not_guess(data):
     assert sniff(data) is None
 
 
-@pytest.mark.parametrize("kind", ["xlsx", "csv", "json"])
-def test_spreadsheets_are_not_read_yet(kind, tools):
-    data = table_as(make("table_customers", 1), kind).data
-    with pytest.raises(ReadError) as e:
-        read_document(data, tools)
-    assert str(e.value) == "unsupported_type"
-
-
 def test_pictures_are_not_read_yet(tools):
     for data in (b"\x89PNG\r\n\x1a\n" + b"0" * 20, b"\xff\xd8\xff\xe0" + b"0" * 20):
         with pytest.raises(ReadError) as e:
