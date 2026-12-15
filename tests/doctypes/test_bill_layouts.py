@@ -282,3 +282,108 @@ def test_a_currency_mark_before_or_after_an_amount_is_fine(text):
 def test_total_amount_before_tax_is_not_the_total():
     got = read([(50, "Total Amount Before Tax"), (300, "1,000.00")])
     assert got["total_amount"] is None
+
+
+# ---- 7. Variations the review found safe: they must stay safe ----
+
+
+def right_or_none(got, field, *right):
+    assert got[field] is None or got[field] in right, f"{field} read as {got[field]!r}"
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["consumer no", "CONSUMER NO", "Consumer No.", "ConsumerNo.", "Consumer  No", "Consumer No:"],
+)
+def test_the_label_may_vary_in_case_dots_and_spaces(label):
+    assert read([(50, label), (250, "6049318275")])["consumer_number"] == "6049318275"
+
+
+def test_a_label_glued_to_its_value():
+    assert read([(50, "ConsumerNo.6049318275")])["consumer_number"] == "6049318275"
+    assert read([(50, "Consumer No:6049318275")])["consumer_number"] == "6049318275"
+
+
+@pytest.mark.parametrize(
+    "printed",
+    ["15-11-2026", "15/11/2026", "15.11.2026", "15 Nov 2026", "15-Nov-2026", "15 November 2026"],
+)
+def test_dates_in_the_ways_they_are_printed(printed):
+    assert read([(50, "Due Date"), (250, printed)])["due_date"] == date(2026, 11, 15)
+
+
+@pytest.mark.parametrize(
+    "printed",
+    ["1,234.50", "Rs. 1,234.50", "Rs 1,234.50", "₹1,234.50", "₹ 1,234.50", "1234.50", "1,234.50/-"],
+)
+def test_amounts_in_the_ways_they_are_printed(printed):
+    assert read([(50, "Net Payable Amount"), (350, printed)])["total_amount"] == Decimal("1234.50")
+
+
+def test_an_indian_grouped_amount():
+    assert read([(50, "Net Payable Amount"), (350, "Rs. 12,34,567.00")])["total_amount"] == Decimal(
+        "1234567.00"
+    )
+
+
+@pytest.mark.parametrize("lines", [1, 2, 4])
+def test_an_address_of_one_two_or_four_lines(lines):
+    parts = ["FLAT 4, GREEN APARTMENTS,", "12 MG ROAD,", "WHITEFIELD,", "BENGALURU - 560001"]
+    parts = parts[: lines - 1] + parts[-1:] if lines < 4 else parts
+    rows = [[(50, "Service Address"), (250, parts[0])], *([(250, p)] for p in parts[1:])]
+    assert read(*rows)["service_address"] == " ".join(parts)
+
+
+def test_a_stacked_address_of_one_and_of_four_lines():
+    for parts in (
+        ["BENGALURU - 560001"],
+        ["FLAT 4,", "12 MG ROAD,", "WHITEFIELD,", "BENGALURU - 560001"],
+    ):
+        got = read([BESCOM], [HEAD], [(50, "ASHA RAO")], *([(50, p)] for p in parts))
+        assert got["service_address"] == " ".join(parts) and got["consumer_name"] == "ASHA RAO"
+
+
+def test_the_value_below_its_label():
+    got = read(
+        [(50, "Consumer No"), (250, "Due Date")],
+        [(50, "6049318275"), (250, "15-11-2026")],
+    )
+    assert got["consumer_number"] == "6049318275" and got["due_date"] == date(2026, 11, 15)
+
+
+def test_a_value_under_a_different_column_is_not_taken():
+    got = read([(50, "Consumer No"), (400, "Due Date")], [(250, "6049318275"), (400, "15-11-2026")])
+    assert got["consumer_number"] is None
+    assert got["due_date"] == date(2026, 11, 15)
+
+
+def test_credit_and_debit_marks_never_give_a_wrong_sign():
+    # 300.00 Cr is money owed to the customer. It is read as that, or not read.
+    right_or_none(read([(50, "Arrears"), (250, "300.00 Dr")]), "arrears", Decimal("300.00"))
+    right_or_none(read([(50, "Arrears"), (250, "300.00 Cr")]), "arrears", Decimal("-300.00"))
+    right_or_none(read([(50, "Arrears"), (250, "300.00 CR")]), "arrears", Decimal("-300.00"))
+    assert read([(50, "Arrears"), (250, "300.00 Cr")])["arrears"] != Decimal("300.00")
+
+
+def test_text_that_is_not_a_value_gives_none_never_a_guess():
+    got = read(
+        [(50, "Consumer No"), (250, "N/A")],
+        [(50, "Due Date"), (250, "on receipt")],
+        [(50, "Net Payable Amount"), (350, "see below")],
+        [(50, "Units Consumed"), (250, "--")],
+    )
+    assert (
+        got["consumer_number"],
+        got["due_date"],
+        got["total_amount"],
+        got["units_consumed"],
+    ) == (
+        None,
+        None,
+        None,
+        None,
+    )
+
+
+def test_an_empty_page_gives_nothing():
+    assert set(read([(50, "Thank you")]).values()) == {None}
