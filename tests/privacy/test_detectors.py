@@ -77,6 +77,28 @@ def test_context_finds_the_value_after_its_word(text, kind, value):
     assert (kind, value) in values(ContextDetector(), text)
 
 
+@pytest.mark.parametrize(
+    "text,kind,value",
+    [
+        ("Bank account: 0000 2804 1134 with SBI", Kind.NUMBER, "0000 2804 1134"),
+        ("A/c 0000 2804 1134 with SBI.", Kind.NUMBER, "0000 2804 1134"),
+        ("Savings account 0000280411 at", Kind.NUMBER, "0000280411"),
+        ("Card No 4111 1111 1111 1111 expires", Kind.NUMBER, "4111 1111 1111 1111"),
+        ("Date of birth: 12-05-1980", Kind.NUMBER, "12-05-1980"),
+        ("DOB 12/05/1980.", Kind.NUMBER, "12/05/1980"),
+        ("UPI id murugan.s@examplebank was used.", Kind.CODE, "murugan.s@examplebank"),
+        ("Pay to VPA: kala@examplebank, then", Kind.CODE, "kala@examplebank"),
+    ],
+)
+def test_context_finds_accounts_cards_birth_dates_and_upi_ids_by_their_label(text, kind, value):
+    assert (kind, value) in values(ContextDetector(), text)
+
+
+def test_a_label_with_no_value_after_it_finds_nothing():
+    for text in ("Date of birth: not given", "UPI id is optional", "account of the board"):
+        assert values(ContextDetector(), text) == []
+
+
 def test_context_finds_exactly_the_value_in_the_brief():
     hidden = [t for _, t in values(ContextDetector(), "Consumer No: 6049318275")]
     assert hidden == ["6049318275"]

@@ -51,6 +51,7 @@ class ContextDetector:
             words = get_language("en")
         found = [
             *_numbers(text, words),
+            *_handles(text, words),
             *_names(text, words),
             *_addresses(text, words),
             *_boxed_addresses(text, words),
@@ -74,6 +75,21 @@ def _numbers(text: str, language: Language) -> list[Finding]:
             value = _VALUE.match(text, start)
             if value and sum(c.isdigit() for c in value.group()) >= MIN_DIGITS:
                 found.append(_finding(Kind[kind_name], value.start(), value.end()))
+    return found
+
+
+_HANDLE = re.compile(r"[^\s,;:]+@[^\s,;:]+")
+
+
+def _handles(text: str, language: Language) -> list[Finding]:
+    found = []
+    for kind_name, labels in language.handle_labels.items():
+        labelled = _phrases(labels)
+        for label in labelled.finditer(text) if labelled else ():
+            start = label.end() + len(re.match(_SEPARATOR, text[label.end() :]).group())
+            handle = _HANDLE.match(text, start)
+            if handle:
+                found.append(_finding(Kind[kind_name], handle.start(), handle.end()))
     return found
 
 
