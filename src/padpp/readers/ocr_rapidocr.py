@@ -4,14 +4,14 @@ others, which lost, are in benchmarks/candidates/.
 
 RapidOCR can download its models when it is first used. The service must not, so the two files
 are loaded from the models folder by their full path, and only after their fingerprints match
-the ones pinned in setup_models.py. `padpp.setup_models.ensure_models` puts them there.
+the ones pinned in ocr_models.py. `padpp.setup_models.ensure_models` puts them there.
 """
 
 import numpy as np
 
 from padpp.readers.base import PageWords, RawWord, ReadError
+from padpp.readers.ocr_models import OCR_MODELS, sha256_of
 from padpp.readers.quiet import silence_ocr_loggers
-from padpp.setup_models import OCR_MODELS, sha256_of
 
 silence_ocr_loggers()
 

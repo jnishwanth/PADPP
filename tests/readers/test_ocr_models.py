@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from padpp import setup_models
+from padpp.readers import ocr_models
 from padpp.readers.base import ReadError
 from padpp.readers.ocr_rapidocr import Engine
 from tests.readers.conftest import MODELS
@@ -16,7 +17,7 @@ BLANK = np.full((200, 600), 255, np.uint8)
 
 
 def copy_models(tmp_path):
-    for name in setup_models.OCR_MODELS:
+    for name in ocr_models.OCR_MODELS:
         shutil.copy(MODELS / name, tmp_path / name)
     return tmp_path
 
@@ -38,7 +39,7 @@ def test_without_the_model_files_the_engine_says_so_and_fetches_nothing(tmp_path
 def test_a_model_file_that_is_not_the_pinned_one_is_refused(tmp_path):
     folder = copy_models(tmp_path)
     assert Engine(folder).read_words(BLANK, "en").words == []  # the copies are good
-    name = next(iter(setup_models.OCR_MODELS))
+    name = next(iter(ocr_models.OCR_MODELS))
     (folder / name).write_bytes((folder / name).read_bytes()[:-1] + b"?")
     assert code_of(folder) == "ocr_unavailable"
 
@@ -66,3 +67,25 @@ def test_setup_does_not_fetch_a_file_that_is_already_there_and_right(tmp_path, m
 
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
     setup_models.fetch_ocr_models(folder)
+
+
+def test_the_reader_does_not_load_the_downloader():
+    """The one module outside the gateway that may use the network is setup_models.py. The
+    reader of pictures only needs the list of pinned files, so it must not pull that module in."""
+    import subprocess
+    import sys
+
+    run = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import sys; sys.path[:0] = sys.argv[1:]; import padpp.readers.document; "
+            "print('padpp.setup_models' in sys.modules)",
+            *sys.path,
+        ],
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    assert run.stdout.decode().strip() == "False"
