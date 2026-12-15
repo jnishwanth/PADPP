@@ -316,7 +316,30 @@ def test_chitragupta_gets_pieces_with_no_line_breaks():
     assert "\n" not in sent and "\r" not in sent and len(sent) == len(text)
 
 
-def test_chitragupta_people_addresses_and_pin_codes_are_findings_and_the_rest_is_not():
+# Every tag the model can give, and the kind it is hidden as.
+CHITRAGUPTA_TAGS = {
+    "PERSON": Kind.PERSON,
+    "ADDRESS": Kind.ADDRESS,
+    "PINCODE": Kind.PINCODE,
+    "PHONE": Kind.PHONE,
+    "EMAIL": Kind.EMAIL,
+    "AADHAAR": Kind.AADHAAR,
+    "PAN": Kind.PAN,
+    "GSTIN": Kind.GSTIN,
+    "IFSC": Kind.IFSC,
+    "BANK_ACCOUNT": Kind.NUMBER,
+    "CARD_NUMBER": Kind.NUMBER,
+    "DOB": Kind.NUMBER,
+    "VOTER_ID": Kind.CODE,
+    "PASSPORT": Kind.CODE,
+    "DRIVING_LICENCE": Kind.CODE,
+    "VEHICLE_REG": Kind.CODE,
+    "UPI_ID": Kind.CODE,
+    "IP_ADDRESS": Kind.CODE,
+}
+
+
+def test_chitragupta_keeps_every_tag_it_can_give_because_we_hide_whatever_any_layer_finds():
     text = "a" * 800 + " Murugan Selvaraj, No. 5, Salem - 636455 call 9876543210 " + "b" * 800
     pipe = FakePipe(
         [],
@@ -332,9 +355,24 @@ def test_chitragupta_people_addresses_and_pin_codes_are_findings_and_the_rest_is
         (Kind.PERSON, "Murugan Selvaraj"),
         (Kind.ADDRESS, "No. 5, Salem - 636455"),
         (Kind.PINCODE, "636455"),
+        (Kind.PHONE, "9876543210"),
     ]
     assert all(f.layer is Source.local_model for f in found)
     assert found[0].score == pytest.approx(0.97)
+
+
+@pytest.mark.parametrize("tag,kind", sorted(CHITRAGUPTA_TAGS.items()))
+def test_each_chitragupta_tag_is_hidden_as_its_kind(tag, kind):
+    text = "xx 4111 1111 1111 1111 yy"
+    [found] = ChitraguptaNames(FakePipe([group(3, 22, tag)])).find(text, "en")
+    assert (found.kind, text[found.start : found.end]) == (kind, "4111 1111 1111 1111")
+
+
+def test_a_tag_nobody_listed_is_still_hidden_as_a_code():
+    """A model that gains a tag must not make its findings vanish."""
+    text = "xx NEWTHING12 yy"
+    [found] = ChitraguptaNames(FakePipe([group(3, 13, "SOMETHING_NEW")])).find(text, "en")
+    assert found.kind is Kind.CODE
 
 
 def test_chitragupta_has_the_name_layer_rank():

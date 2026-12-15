@@ -327,3 +327,27 @@ def test_every_address_in_a_document_is_fully_hidden(finder, template, seed):
     address boxes stay as separate lines on the page, with another box's words between them."""
     text, truth = document_text(template, seed)
     assert share_hidden(text, finder, truth, Kind.ADDRESS) == 1.0
+
+
+# ---- Values the rules never named: what each layer finds must be hidden ----
+# Fake values only: 4111 1111 1111 1111 is a card number that every payment test uses, and an
+# account number starting 0000 is at no real bank (docs/test-data.md).
+
+
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("Card 4111 1111 1111 1111 was charged on the bill.", "4111 1111 1111 1111"),
+        ("Bank account: 0000 2804 1134 with SBI, Salem.", "0000 2804 1134"),
+        ("A/c 0000 2804 1134 with SBI.", "0000 2804 1134"),
+        ("UPI id murugan.s@examplebank was used.", "murugan.s@examplebank"),
+    ],
+)
+def test_a_card_a_bank_account_and_a_upi_id_are_hidden_whole(finder, text, value):
+    assert value in hidden(text, finder)
+
+
+def test_a_date_of_birth_is_hidden_even_when_its_digits_are_allowed(finder):
+    """The rules allow the digits of dates they recognised. A birth date is personal."""
+    text = "Date of birth: 12-05-1980"
+    assert "12-05-1980" in hidden(text, finder, allowed=frozenset({"12051980"}))
