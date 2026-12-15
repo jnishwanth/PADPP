@@ -1160,3 +1160,5 @@ Three Important findings from the review, one commit and one test each, each see
 - Guide page 5 now says why `/metrics` needs no key, that erasure by consumer number may over-erase another board's document with the same number, that ID fingerprints stay after expiry, and how phones match.
 
 Not done (Minor in the review): wrapping each document in `sweep` so one failure does not stop the rest until the next run; the sweep still tries an unlink for every keyed document older than 24 hours.
+
+Suite after fix round 1 (no models): 2407 passed, 5 failed, 50 skipped, 158 xfailed. The same 5 no-model failures in `tests/acceptance/test_results.py` as before (`pii_detection_unavailable` warning); nothing new.
