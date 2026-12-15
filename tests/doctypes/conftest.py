@@ -25,8 +25,17 @@ def read():
     from tests.acceptance.conftest import MODELS
 
     # Scans need the OCR model files: PADPP_MODELS_FOLDER, as for the acceptance tests.
+    from tests.ocr_models import needs_ocr, skip_without_ocr_models
+
     tools = load_tools(CONFIG / "tools.yaml", models_folder=MODELS)
-    return lambda sample: read_document(sample.data, tools)
+
+    def reading(sample):
+        # A scan with no OCR models is skipped, with the reason, as in tests/acceptance.
+        if needs_ocr(sample.data):
+            skip_without_ocr_models()
+        return read_document(sample.data, tools)
+
+    return reading
 
 
 @pytest.fixture

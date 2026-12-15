@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+from contextlib import closing
 from dataclasses import replace
 
 import pytest
@@ -146,7 +147,9 @@ def test_a_spreadsheet_is_structured_data_with_its_columns_and_rows(services):
         "rules",
         "check",
         "clean",
+        "llm",
     ]
+    assert result.trace[-1]["used"] is False
 
 
 def test_personal_columns_are_empty_and_the_rest_of_each_row_is_kept(services):
@@ -215,9 +218,11 @@ def test_more_than_ten_thousand_rows_are_cut_with_a_warning(services):
 
 def test_spreadsheets_never_use_an_llm(services):
     result = run(services, make("table_customers", 1).data)
-    assert "llm" not in [step["step"] for step in result.trace]
+    [llm] = [step for step in result.trace if step["step"] == "llm"]
+    assert llm["used"] is False and "asked" not in llm  # the gateway was not even asked
     assert result.clean_text is not None  # nothing is sent, but the cleaned text is made
-    assert services.providers == {}
+    with closing(services.db.connect()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM llm_calls").fetchone() == (0,)
 
 
 def test_a_spreadsheet_that_the_finder_cannot_search_still_hides_personal_columns(
