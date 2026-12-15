@@ -52,15 +52,19 @@ CREATE TABLE IF NOT EXISTS fingerprints (
     fingerprint TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS fingerprints_lookup ON fingerprints (kind, fingerprint);
+-- One row per LLM call, sent or blocked (gateway/audit.py). Exactly the fields the brief asks
+-- for: never the prompt, the reply or a value. prompt_hash is NULL when nothing was sent.
 CREATE TABLE IF NOT EXISTS llm_calls (
-    call_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    document_id TEXT,
-    at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    document_id TEXT NOT NULL,
     model TEXT,
-    policy TEXT,
-    outcome TEXT,
-    input_tokens INTEGER,
-    output_tokens INTEGER
+    zone TEXT,
+    policy TEXT NOT NULL,
+    prompt_hash TEXT,
+    input_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    ms INTEGER NOT NULL,
+    outcome TEXT NOT NULL,
+    at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS access_log (
     entry_id INTEGER PRIMARY KEY AUTOINCREMENT,
