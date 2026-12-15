@@ -47,7 +47,8 @@ _AADHAAR_LABEL_BONUS, _AADHAAR_MISREAD_PENALTY, _AADHAAR_BARE_PENALTY = 0.1, 0.1
 _REAL_PAN_FOURTH = frozenset("PCHFATBLJG")
 
 # Not preceded or followed by a letter, digit or underscore: "L0074471178961193" holds no ID.
-_START, _END = r"(?<!\w)", r"(?!\w)"
+# Nor part of a decimal number: "Rs 9876543210.50" is an amount, not a phone.
+_START, _END = r"(?<!\w)(?<!\d\.)", r"(?!\w)(?!\.\d)"
 _DIGIT_OR_MISREAD = r"[\dOIlBS]"
 _AADHAAR = re.compile(
     rf"{_START}[2-9BS]{_DIGIT_OR_MISREAD}{{3}}(?P<sep>[ -]?){_DIGIT_OR_MISREAD}{{4}}"

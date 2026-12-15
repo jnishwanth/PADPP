@@ -205,6 +205,25 @@ def test_letters_count_as_digits_only_after_the_label():
     assert kinds("Aadhaar " + "x" * 20 + " 4821 77B6 1O94") == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Amt 482177361094.50",
+        "Rs 9876543210.00",
+        "Rs 9876543210.5",
+        "Total 1.9876543210",
+        "Aadhaar 4821 7736 1094.50",
+    ],
+)
+def test_a_number_with_decimals_is_an_amount_not_an_id(text):
+    assert kinds(text) == []
+
+
+def test_a_full_stop_that_ends_a_sentence_is_not_a_decimal_point():
+    assert kinds("Call 9876543210. Then wait") == [(Kind.PHONE, "9876543210")]
+    assert kinds("Aadhaar 4821 7736 1094.") == [(Kind.AADHAAR, "4821 7736 1094")]
+
+
 def test_a_label_word_inside_another_word_is_not_a_label():
     # "uid" sits inside "guide", and "pin" inside "spin".
     assert kinds("guide 4821 77B6 1O94") == []
