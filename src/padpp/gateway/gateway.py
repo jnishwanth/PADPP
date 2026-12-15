@@ -1,0 +1,201 @@
+"""The one place an LLM is asked. It blocks when unsure ("fail closed").
+
+`ask` takes these steps, in this order, and any one of them can stop the call:
+
+1. The text must be clean text that the cleaning code in privacy/ made. Anything else, a plain
+   string above all, is refused with TypeError: that is a bug in the caller, not a document.
+2. The policy (config/policy.yaml) says which zone may see a document at this level, and
+   whether the text may be raw. No allowed zone with a provider: blocked_policy.
+3. Text that reads as an order to an AI: blocked_injection.
+4. The finished prompt is built and scanned. Anything personal in it: blocked_scan.
+5. The provider is asked, with a time limit. A reply out of shape is asked for again, and a
+   provider that cannot be reached is tried again after a growing wait: three tries in all, then
+   invalid_reply or unavailable. Never another zone instead.
+6. Each answer must be in the text that was sent, or it is dropped. A summary cannot be checked
+   that way, so it is dropped if it holds anything shaped like an ID.
+
+Every try, and every block, is recorded by the audit. When the outcome is not ok, the caller
+keeps the rules' results: the service still answers, with less filled in.
+"""
+
+import hashlib
+import json
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import Literal
+
+from padpp.doctypes.base import FieldSpec
+from padpp.gateway.audit import Audit, Call
+from padpp.gateway.grounding import is_grounded
+from padpp.gateway.injection import looks_like_instructions
+from padpp.gateway.policy import ZONES, Decision, Policy
+from padpp.gateway.prompts import build_prompt, schema_for
+from padpp.gateway.providers.base import LlmProvider
+from padpp.gateway.scan import id_shape_hits, scan_prompt
+from padpp.models import Sensitivity
+from padpp.privacy.clean_text import CleanText, is_genuine
+
+TRIES = 3
+FIRST_WAIT = 1.0  # seconds before the second try; twice that before the third
+TIME_LIMIT = 60.0  # seconds one answer may take. A local model on a laptop is slow.
+# What a connector raises when its model cannot be reached. Anything else (a wrong key, say)
+# would only fail again, so it is not retried.
+TRY_AGAIN = (ConnectionError, TimeoutError)
+
+
+class Outcome(StrEnum):
+    ok = "ok"
+    not_found = "not_found"
+    blocked_policy = "blocked_policy"
+    blocked_scan = "blocked_scan"
+    blocked_injection = "blocked_injection"
+    invalid_reply = "invalid_reply"
+    unavailable = "unavailable"
+
+
+@dataclass(frozen=True)
+class GapRequest:
+    document_id: str
+    sensitivity: Sensitivity
+    fields: tuple[FieldSpec, ...]
+    text: CleanText
+    task: Literal["fill", "summary"] = "fill"
+
+
+@dataclass(frozen=True)
+class GapAnswer:
+    """The answers kept, by field (a field with none is left out), and what happened. `policy`
+    names the rule used, as in `confidential_cleaned_text`, for the document's trace."""
+
+    values: dict[str, str]
+    outcome: Outcome
+    provider: str | None
+    zone: str | None
+    policy: str
+
+
+class LlmGateway:
+    def __init__(
+        self,
+        policy: Policy,
+        providers: Iterable[LlmProvider],
+        audit: Audit,
+        *,
+        sleep: Callable[[float], None] = time.sleep,
+        languages: Path | None = None,
+    ):
+        """`providers` are found by their own `zone`, one per zone. `sleep` waits between tries
+        (a test passes one that only writes the wait down). `languages` is the folder of
+        language files that hold the phrases of hidden instructions."""
+        self._policy = policy
+        self._providers: dict[str, LlmProvider] = {}
+        for provider in providers:
+            if provider.zone not in ZONES:
+                raise ValueError("a provider's zone must be local or external")
+            if provider.zone in self._providers:
+                raise ValueError("only one provider may be set up for each zone")
+            self._providers[provider.zone] = provider
+        self._audit = audit
+        self._sleep = sleep
+        self._languages = languages
+
+    def ask(self, request: GapRequest) -> GapAnswer:
+        text = request.text
+        if not (isinstance(text, CleanText) and is_genuine(text)):
+            raise TypeError("the gateway takes only clean text made by privacy/")
+        if request.task not in ("fill", "summary") or not request.fields:
+            raise ValueError("a request needs a task of fill or summary, and fields")
+        started = time.monotonic()
+        decision = self._policy.decide(request.sensitivity, text.confirmed_public, self._providers)
+        if decision.zone is None:
+            return self._blocked(request, decision, None, Outcome.blocked_policy, started)
+        provider = self._providers[decision.zone]
+        if looks_like_instructions(text.text, self._languages):
+            return self._blocked(request, decision, provider, Outcome.blocked_injection, started)
+        prompt = build_prompt(request.task, request.fields, text.text)
+        schema = schema_for(request.fields)
+        # The schema goes to the provider too, so it is scanned with the prompt.
+        if scan_prompt(f"{prompt}\n{json.dumps(schema, ensure_ascii=False)}", text):
+            return self._blocked(request, decision, provider, Outcome.blocked_scan, started)
+        return self._send(request, decision, provider, prompt, schema)
+
+    def _send(self, request, decision: Decision, provider, prompt: str, schema: dict) -> GapAnswer:
+        digest = hashlib.sha256(prompt.encode("utf-8", "surrogatepass")).hexdigest()
+        wait, failed = FIRST_WAIT, Outcome.unavailable
+        for attempt in range(1, TRIES + 1):
+            began = time.monotonic()
+            try:
+                reply = provider.complete(prompt, schema, TIME_LIMIT)
+            except Exception as error:  # noqa: BLE001 - its message may quote the prompt: not kept
+                self._record(request, decision, provider, digest, Outcome.unavailable, began)
+                failed = Outcome.unavailable
+                if not isinstance(error, TRY_AGAIN):
+                    break
+                if attempt < TRIES:
+                    self._sleep(wait)
+                    wait *= 2
+                continue
+            usage = (_count(reply.input_tokens), _count(reply.output_tokens))
+            values = _read(reply.text, request.fields)
+            if values is None:
+                self._record(
+                    request, decision, provider, digest, Outcome.invalid_reply, began, usage
+                )
+                failed = Outcome.invalid_reply
+                continue
+            kept = {name: value for name, value in values.items() if _checked(value, request)}
+            outcome = Outcome.ok if kept else Outcome.not_found
+            self._record(request, decision, provider, digest, outcome, began, usage)
+            return GapAnswer(kept, outcome, provider.name, provider.zone, decision.name)
+        return GapAnswer({}, failed, provider.name, provider.zone, decision.name)
+
+    def _blocked(
+        self, request, decision: Decision, provider, outcome: Outcome, started
+    ) -> GapAnswer:
+        """Nothing was sent, so there is no prompt hash and no token count."""
+        self._record(request, decision, provider, None, outcome, started)
+        name, zone = (provider.name, provider.zone) if provider else (None, None)
+        return GapAnswer({}, outcome, name, zone, decision.name)
+
+    def _record(self, request, decision, provider, digest, outcome, began, usage=(0, 0)) -> None:
+        self._audit.record(
+            Call(
+                document_id=request.document_id,
+                model=provider.name if provider else None,
+                zone=provider.zone if provider else None,
+                policy=decision.name,
+                prompt_hash=digest,
+                input_tokens=usage[0],
+                output_tokens=usage[1],
+                ms=int((time.monotonic() - began) * 1000),
+                outcome=outcome,
+            )
+        )
+
+
+def _read(reply: object, fields: tuple[FieldSpec, ...]) -> dict[str, str] | None:
+    """The answers in a reply of the right shape: a JSON object with exactly the fields asked
+    for, each text or null. Null and empty answers are left out. None if the shape is wrong."""
+    try:
+        data = json.loads(reply)  # type: ignore[arg-type]
+    except (TypeError, ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or set(data) != {field.name for field in fields}:
+        return None
+    if any(value is not None and not isinstance(value, str) for value in data.values()):
+        return None
+    return {name: value for name, value in data.items() if value is not None and value.strip()}
+
+
+def _checked(value: str, request: GapRequest) -> bool:
+    if request.task == "summary":
+        return not id_shape_hits(value)
+    return is_grounded(value, request.text)
+
+
+def _count(tokens: object) -> int:
+    """A token count for the audit. A connector that reports something odd counts as 0."""
+    return tokens if isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0 else 0
