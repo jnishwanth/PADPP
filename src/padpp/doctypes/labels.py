@@ -29,6 +29,8 @@ class LabelHit:
     label_start: int = 0
     label_end: int = 0
     deducted: bool = False  # the line began "Less": the amount is taken off
+    # The rule could not tell a value from a heading, so the value is a guess: flag it.
+    doubtful: bool = False
 
 
 def span_confidence(page: Page, start: int, end: int) -> float:
@@ -68,6 +70,7 @@ def find_labelled(
     accept: Callable[[str], bool] | None = None,
     last_in_run: bool = False,
     language: Language | None = None,
+    is_heading: Callable[[str], bool] | None = None,
 ) -> LabelHit | None:
     """The value of the first label in the list that has one. `accept` says whether a cell can
     be the value; without it a value must hold a digit.
@@ -77,17 +80,28 @@ def find_labelled(
     accepted cells, which is the amount. A cell that is not accepted ends the run, so a box
     beside the row ("Balance as of ...  3,200.00") is not reached.
 
+    `is_heading` turns on a check for a field whose value can look like anything (a name). The
+    cell to the right of a label may be the next heading of a row of headings, with the values
+    on the row below. If the cell under the label is a known heading, the labels and values
+    are in two columns and the cell is the value. If it is not, or there is nothing under the
+    label, but the cell to the right has a cell under it, the cell on the right may be a
+    heading, so the cell under the label is preferred and the hit is marked `doubtful`.
+
     `language` holds the word for "Less". Without it the page's own language is looked up in
     the packaged config/languages/.
     """
     accept = accept or (lambda raw: bool(_HAS_DIGIT.search(raw)))
     for label in labels:
         for start, end, taken_off in label_spans(page, label, language):
-            hit = _value_right(page, start, end, label, accept, last_in_run) or _value_below(
-                page, start, end, accept
-            )
+            right = _value_right(page, start, end, label, accept, last_in_run)
+            hit = right or _value_below(page, start, end, accept)
             if hit:
-                return LabelHit(*hit, label_start=start, label_end=end, deducted=taken_off)
+                doubtful = False
+                if right and is_heading is not None:
+                    hit, doubtful = _heading_or_value(page, start, end, hit, accept, is_heading)
+                return LabelHit(
+                    *hit, label_start=start, label_end=end, deducted=taken_off, doubtful=doubtful
+                )
     return None
 
 
@@ -133,6 +147,43 @@ def _value_right(
         return None
     raw, cell_start, cell_end = best
     return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end)
+
+
+def _cell_under(page: Page, start: int, end: int) -> tuple[str, int, int] | None:
+    """The cell on the next line that stands most under the text at [start, end)."""
+    text = page.text
+    line_start = text.rfind("\n", 0, start) + 1
+    next_start = text.find("\n", end)
+    if next_start < 0:
+        return None
+    next_start += 1
+    next_end = text.find("\n", next_start)
+    next_end = len(text) if next_end < 0 else next_end
+    column = (start - line_start, end - line_start)
+    best = None
+    for cell_start, cell_end in _cells(text, next_start, next_end):
+        overlap = min(column[1], cell_end - next_start) - max(column[0], cell_start - next_start)
+        if overlap > 0 and (best is None or overlap > best[0]):
+            best = (overlap, text[cell_start:cell_end], cell_start, cell_end)
+    return best[1:] if best else None
+
+
+def _heading_or_value(page, start, end, hit, accept, is_heading):
+    """The hit, or the cell under the label if that is the likelier value, and whether the
+    choice is a guess. See find_labelled."""
+    raw, value_start, value_end, _confidence = hit
+    if page.text.count("\n", 0, value_start) != page.text.count("\n", 0, end):
+        return hit, False  # the value is already below the label
+    under_label = _cell_under(page, start, end)
+    under_value = _cell_under(page, value_start, value_end)
+    if under_label is not None and is_heading(under_label[0]):
+        return hit, False  # labels in one column, values in the next
+    if under_value is None or is_heading(under_value[0]):
+        return hit, False
+    if under_label is not None and accept(under_label[0]):
+        raw, cell_start, cell_end = under_label
+        return (raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end)), True
+    return hit, True
 
 
 def _value_below(page: Page, start, end, accept) -> tuple[str, int, int, float] | None:

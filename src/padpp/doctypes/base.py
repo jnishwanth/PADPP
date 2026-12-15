@@ -51,6 +51,8 @@ class FieldSpec:
     # A text field can demand a shape (a regular expression its whole text must match), so
     # that a neighbouring label is not mistaken for its value.
     shape: str | None = None
+    # True when the shape cannot tell the value from a heading (a name can be any words).
+    loose: bool = False
 
     def read(self, raw: str, language: str = "en") -> object | None:
         if self.shape is not None and not re.fullmatch(self.shape, " ".join(raw.split())):

@@ -30,7 +30,7 @@ FIELDS = (
     FieldSpec("board_name", "text", required=False),
     FieldSpec("state", "text", required=False),
     FieldSpec("consumer_number", "text", kind=Kind.CONSUMER_NO, shape=r"(?=(?:\D*\d){4})[\w\-/ ]+"),
-    FieldSpec("consumer_name", "text", kind=Kind.PERSON, shape=r"\D*[^\W\d_]\D*"),
+    FieldSpec("consumer_name", "text", kind=Kind.PERSON, shape=r"\D*[^\W\d_]\D*", loose=True),
     FieldSpec("service_address", "text", kind=Kind.ADDRESS, shape=_ANY_LETTER),
     FieldSpec("billing_period_start", "date"),
     FieldSpec("billing_period_end", "date"),
@@ -224,6 +224,10 @@ class EbBill:
 
         return starts
 
+    def _heading_test(self, page: Page):
+        headings = self._headings(self._language(page.language))
+        return lambda raw: _plain_text(raw) in headings
+
     def _accepts(self, read, page: Page):
         """The test find_labelled uses to decide whether a cell can be the value."""
         code = _code(page.language)
@@ -237,7 +241,7 @@ class EbBill:
             language = self._language(page.language)
             hit = self._hit(page, spec, self._labels(spec.name, board, language))
             if hit:
-                return _Found(*hit[:2], page.is_scan)
+                return _Found(*hit[:2], page.is_scan, doubtful=hit[2].doubtful)
         return None
 
     def _hit(self, page: Page, spec: FieldSpec, labels: list[str]):
@@ -248,6 +252,7 @@ class EbBill:
             self._accepts(spec.read, page),
             last_in_run=spec.value_type == "amount",
             language=self._language(page.language),
+            is_heading=self._heading_test(page) if spec.loose else None,
         )
         if hit is None:
             return None

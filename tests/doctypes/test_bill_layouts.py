@@ -584,3 +584,51 @@ def test_a_wrong_line_limit_in_a_board_file_is_refused(limit, copy_boards):
     )
     with pytest.raises(ValueError):
         EbBill(boards)
+
+
+# ---- R3. A heading beside a label, or its value ----
+
+
+@pytest.mark.parametrize(
+    ("heading", "under"),
+    [("Phone No", "9000000001"), ("Billing Cycle", "Bi-Monthly"), ("Mobile", "9000000001")],
+)
+def test_an_unknown_heading_beside_the_name_label_is_not_the_name(heading, under):
+    got = extract(
+        [(50, "Consumer Name"), (250, heading)],
+        [(50, "ASHA RAO"), (250, under)],
+    )
+    settled(got["consumer_name"], "ASHA RAO")
+    assert got["consumer_name"].value != heading or got["consumer_name"].needs_review
+
+
+def test_the_name_under_its_heading_is_found_when_the_heading_beside_it_is_known():
+    got = extract(
+        [(50, "Consumer Name"), (250, "Bill Date")],
+        [(50, "ASHA RAO"), (250, "18-06-2026")],
+    )
+    assert got["consumer_name"].value == "ASHA RAO" and not got["consumer_name"].needs_review
+
+
+def test_labels_and_values_in_two_columns_are_not_flagged_when_the_next_label_is_known():
+    got = extract(
+        [(50, "Consumer Name"), (250, "ASHA RAO")],
+        [(50, "Due Date"), (250, "03-07-2026")],
+    )
+    assert got["consumer_name"].value == "ASHA RAO" and not got["consumer_name"].needs_review
+
+
+def test_the_same_two_columns_with_a_label_we_do_not_know_are_flagged_not_guessed():
+    # "Phone No" under the label looks like a value, and "9000000001" under the name looks like
+    # one too. Headings over values would look just the same, so a rule cannot tell. It says so.
+    got = extract(
+        [(50, "Consumer Name"), (250, "ASHA RAO")],
+        [(50, "Phone No"), (250, "9000000001")],
+    )
+    settled(got["consumer_name"], "ASHA RAO")
+    assert got["consumer_name"].needs_review
+
+
+def test_a_name_with_nothing_below_it_is_not_flagged():
+    got = extract([(50, "Consumer Name"), (250, "ASHA RAO")])
+    assert got["consumer_name"].value == "ASHA RAO" and not got["consumer_name"].needs_review
