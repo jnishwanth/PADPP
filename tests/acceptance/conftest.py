@@ -26,6 +26,21 @@ also rely on the following, which the plan doesn't spell out:
   waits. A job that ends with a known error code is `failed` and is not put in the queue
   again. Only a job that crashed, and so never finished, is run again. The tests therefore ask
   for "at least three tries", never for an exact count.
+- `padpp.privacy.finder.PiiFinder.detectors` is the list of detectors, and `PiiFinder([d])` is a
+  finder that uses only the detector `d` (PII-1 asks each layer alone and with one left out).
+- The command `uv run padpp` writes the keys it makes to `.env` in the folder it was started in.
+- A rehydrate that is refused (no key, a viewer's key) is not logged as `event: rehydrate`. Only
+  a granted one is.
+- After invalid replies from one zone, the gateway does not fall back to the other zone.
+- The `model` in the trace's `llm` step and in the `llm_call` log line is the provider's `name`.
+- `DocType` lives in `padpp/models.py`, and the EXT-1 test inserts its new line after the first
+  indented `UNKNOWN` there. Its second line is an import at the end of `doctypes/__init__.py`.
+- `GET /metrics` needs no key.
+- Standard output is empty or JSON, as standard error is. Nothing is printed while starting up
+  either, apart from what `uv` itself says.
+- Tables that keep an erased document's ID are only the audit tables `access_log` and
+  `llm_calls`. Every other table is emptied of it, and a table about a document has a
+  `document_id` column (`documents` has `id`).
 - If `Services` has a `close()`, it is called when a test is done with the service.
 - The data is in a SQLite file in the data folder, with a `vault` table that has a
   `document_id` column.
