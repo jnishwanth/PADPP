@@ -112,12 +112,26 @@ def env(tmp_path):
 
 
 @pytest.fixture
-def services(env, clock):
+def fake_finder():
+    """A finder with the two layers that need no model (ID shapes, context words), so a test
+    of the service does not load 7 GB of detectors."""
+    from padpp.privacy.detectors.context import ContextDetector
+    from padpp.privacy.detectors.id_shapes import IdShapes
+    from padpp.privacy.finder import PiiFinder
+
+    detectors = [IdShapes(), ContextDetector()]
+    return PiiFinder(detectors, required=[d.name for d in detectors])
+
+
+@pytest.fixture
+def services(env, clock, fake_finder):
     from padpp.services import build_services
     from padpp.settings import Settings
 
     waits = []
-    built = build_services(Settings.from_env(env), clock=clock, sleep=waits.append)
+    built = build_services(
+        Settings.from_env(env), clock=clock, sleep=waits.append, finder=fake_finder
+    )
     built.waits = waits
     return built
 
