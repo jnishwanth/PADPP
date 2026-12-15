@@ -148,3 +148,44 @@ def test_a_type_the_service_does_not_know_stays_unknown(services, monkeypatch):
     monkeypatch.setattr(services, "handlers", {})
     result = Pipeline(services).process(submit(services, make("bill_bescom", 1)))
     assert result.document_type == DocType.UNKNOWN
+
+
+class SeesNothing:
+    """An OCR engine that finds no words, as on a blank or unreadable picture."""
+
+    name = "sees-nothing"
+    languages = frozenset({"en"})
+
+    def read_words(self, image, language):
+        from padpp.readers.base import PageWords
+
+        return PageWords(float(image.shape[1]), float(image.shape[0]), [])
+
+
+def blank_png() -> bytes:
+    import io
+
+    from PIL import Image
+
+    file = io.BytesIO()
+    Image.new("L", (600, 800), 255).save(file, "PNG")
+    return file.getvalue()
+
+
+def test_a_page_that_gave_no_text_is_flagged_not_silently_empty(services):
+    from dataclasses import replace
+
+    from synthetic.common import Truth
+    from synthetic.generate import Sample
+
+    services.tools = replace(services.tools, ocr_engine=SeesNothing())
+    sample = Sample("scan.png", blank_png(), Truth("UNKNOWN", {}, [], []))
+    result = Pipeline(services).process(submit(services, sample))
+    assert [(w.code, w.fields) for w in result.warnings] == [("page_not_read", ())]
+    assert result.trace[0]["unread_pages"] == 1
+
+
+def test_a_page_with_text_has_no_unread_page_warning(services):
+    result = Pipeline(services).process(submit(services, make("bill_bescom", 1)))
+    assert "page_not_read" not in [w.code for w in result.warnings]
+    assert result.trace[0]["unread_pages"] == 0

@@ -45,6 +45,12 @@ class Pipeline:
                 raise ReadError("original_gone") from None
             doc = read_document(data, services.tools, services.sleep)
             record["pages"] = len(doc.pages)
+            # A scanned page that gave no text is an unread page. It must not look like a page
+            # that had nothing to say, so it is counted here and flagged in the result.
+            record["unread_pages"] = unread = sum(
+                p.is_scan and not p.text.strip() for p in doc.pages
+            )
+            not_read = [Issue("page_not_read", ())] if unread else []
 
         with self._step(trace, "classify") as record:
             found = classify(doc, services.handlers)
@@ -52,7 +58,9 @@ class Pipeline:
             record["confidence"] = found.confidence
         if found.doc_type == DocType.UNKNOWN:
             # No rules, no cleaning: nothing is read, and nothing will be sent to an LLM.
-            return Result(document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, trace=trace)
+            return Result(
+                document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, not_read, trace=trace
+            )
         handler = services.handlers[found.doc_type]
 
         with self._step(trace, "rules") as record:
@@ -72,7 +80,7 @@ class Pipeline:
             record["tokens"] = sum(1 for field in shown.values() if field.token)
 
         problems = [Issue("required_field_missing", tuple(missing))] if missing else []
-        return Result(document_id, found.doc_type, level, shown, issues, problems, trace)
+        return Result(document_id, found.doc_type, level, shown, not_read + issues, problems, trace)
 
     def _clean(self, document_id: str, fields: dict[str, Field], level: Sensitivity):
         """Each field with a kind becomes what the rules for its kind and level say: a token, a
