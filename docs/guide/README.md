@@ -14,6 +14,7 @@ Read the pages in order. Later tasks add a line to the list below.
 4. [Finding personal data](04-finding-personal-data.md)
 5. [Erasing, expiring and counting](05-erasure-expiry-and-metrics.md)
 6. [Reading scans and photos](06-reading-scans.md)
+7. [Spreadsheets](07-spreadsheets.md)
 
 ## Other places to look
 

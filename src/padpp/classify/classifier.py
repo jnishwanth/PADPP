@@ -31,6 +31,9 @@ class Classification:
 
 def classify(doc: RawDocument, handlers: Mapping[DocType, object] | None = None) -> Classification:
     handlers = HANDLERS if handlers is None else handlers
+    if doc.table is not None and DocType.STRUCTURED_DATA in handlers:
+        # A spreadsheet is known by what it is, not by its words.
+        return Classification(DocType.STRUCTURED_DATA, 1.0)
     text = " ".join(doc.text.casefold().split())
     scores = {doc_type: _score(text, handler.keywords) for doc_type, handler in handlers.items()}
     ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)

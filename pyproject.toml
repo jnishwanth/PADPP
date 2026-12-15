@@ -11,6 +11,7 @@ dependencies = [
     "onnxruntime>=1.32.0",
     "gliner==0.2.30",
     "huggingface-hub",
+    "openpyxl>=3.1.5",
     "pdfplumber>=0.11.11",
     "pillow>=11.0",
     "presidio-analyzer==2.2.366",
@@ -32,7 +33,7 @@ requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["httpx2", "openpyxl", "pytest", "ruff"]
+dev = ["httpx2", "pytest", "ruff"]
 # For the fake document generator and its tests. The service must not rely on this group.
 synthetic = ["numpy", "pillow", "pypdfium2", "python-stdnum", "reportlab", "xlsxwriter"]
 # The PDF reader and OCR candidates that lost, so the service needs none of them. (RapidOCR won

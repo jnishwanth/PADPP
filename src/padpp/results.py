@@ -23,6 +23,10 @@ def json_value(value: object) -> object:
         return f"{value:.2f}"
     if isinstance(value, date):
         return value.isoformat()
+    if isinstance(value, list | tuple):
+        return [json_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): json_value(item) for key, item in value.items()}
     raise TypeError("a value the result cannot write")
 
 

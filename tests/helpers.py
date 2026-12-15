@@ -36,7 +36,6 @@ NOT_READ_YET = {
     "deed_simple": 16,
     "deed_multi_scan": 16,
     "deed_injection": 16,
-    "table_customers": 17,
     "notice_circular": 18,
 }
 

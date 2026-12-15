@@ -778,6 +778,7 @@ dependencies = [
     { name = "numpy" },
     { name = "onnxruntime" },
     { name = "opencv-python-headless" },
+    { name = "openpyxl" },
     { name = "pdfplumber" },
     { name = "pillow" },
     { name = "presidio-analyzer" },
@@ -800,7 +801,6 @@ benchmarks = [
 ]
 dev = [
     { name = "httpx2" },
-    { name = "openpyxl" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -822,6 +822,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0" },
     { name = "onnxruntime", specifier = ">=1.32.0" },
     { name = "opencv-python-headless", specifier = ">=4.10" },
+    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pdfplumber", specifier = ">=0.11.11" },
     { name = "pillow", specifier = ">=11.0" },
     { name = "presidio-analyzer", specifier = "==2.2.366" },
@@ -844,7 +845,6 @@ benchmarks = [
 ]
 dev = [
     { name = "httpx2" },
-    { name = "openpyxl" },
     { name = "pytest" },
     { name = "ruff" },
 ]

@@ -22,6 +22,7 @@ from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
 from padpp.privacy.fingerprints import id_fingerprints
 from padpp.privacy.searched import search
 from padpp.privacy.sensitivity import decide_sensitivity
+from padpp.privacy.tables import hide_found_columns, hide_in_table
 from padpp.privacy.tokens import TokenBook
 from padpp.readers.base import ReadError
 from padpp.readers.document import read_document
@@ -92,13 +93,22 @@ class Pipeline:
             allowed = allowed_of(fields)
             searched = search(services.finder, text, language, known_of(fields), allowed)
             found = searched.findings
+            if doc.table is not None:
+                # Columns of names under a plain heading are found by what the finder found in them.
+                fields = hide_found_columns(fields, doc.table, doc.table_offset, found)
             kinds = {f.kind for f in found} | kinds_of(fields)
+            # A hidden column raises the level, whatever its cells held.
+            kinds |= getattr(handler, "hidden_kinds", lambda _fields: set())(fields)
             level = max(
                 handler.base_sensitivity,
                 decide_sensitivity(found_type, kinds, handler.base_sensitivity),
             )
             book = TokenBook(document_id)
             shown = self._shown(book, fields, level)
+            if doc.table is not None:
+                shown = hide_in_table(
+                    doc.table, text, doc.table_offset, shown, searched, book, services.rules, level
+                )
             record["tokens"] = sum(1 for field in shown.values() if field.token)
             clean_text, problems = None, []
             try:
@@ -108,6 +118,8 @@ class Pipeline:
                 # from it: no CleanText, so nothing can be sent to an LLM.
                 record["pii_detection"] = "unavailable"
                 problems.append(Issue("pii_detection_unavailable", ()))
+            if doc.table is not None and doc.table.truncated:
+                problems.append(Issue("rows_limited", ("rows",)))
             record["hidden"] = dict(Counter(str(f.kind) for f in found))
             services.vault.save(book, level)
             services.documents.set_id_fingerprints(

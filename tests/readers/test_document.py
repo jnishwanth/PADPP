@@ -133,9 +133,19 @@ def test_sniff_goes_by_the_content_not_the_name():
     assert sniff(b"PK\x03\x04" + b"0" * 30) == "zip"
 
 
+def test_a_one_column_csv_is_a_table(tools):
+    data = b"Notes\ncall Murugan Selvaraj on 90000 00012\nMeter replaced in June\n"
+    assert sniff(data) == "csv"
+    table = read_document(data, tools).table
+    assert table.columns == ["Notes"] and len(table.rows) == 2
+
+
 @pytest.mark.parametrize(
     "data",
     [
+        b"One line is not a table\n",
+        b"A long line, with commas, is prose.\nAnother one, here too.\n",
+        b"x" * 300 + b"\nsecond\n",
         b"MZ\x90\x00 an executable",
         b"Just a sentence, with a comma, and nothing else.",
         b"{not json",
@@ -144,14 +154,6 @@ def test_sniff_goes_by_the_content_not_the_name():
 )
 def test_sniff_does_not_guess(data):
     assert sniff(data) is None
-
-
-@pytest.mark.parametrize("kind", ["xlsx", "csv", "json"])
-def test_spreadsheets_are_not_read_yet(kind, tools):
-    data = table_as(make("table_customers", 1), kind).data
-    with pytest.raises(ReadError) as e:
-        read_document(data, tools)
-    assert str(e.value) == "unsupported_type"
 
 
 def test_pictures_are_unsupported_when_no_ocr_engine_is_set(tools):

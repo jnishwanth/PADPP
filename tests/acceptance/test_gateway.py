@@ -71,6 +71,9 @@ def test_no_personal_value_reaches_any_llm(service, template):
                 sent_any = True
     if template in NEVER_SENT:
         assert not sent_any
+        # Silence means something only if the LLM step ran and chose not to ask.
+        [step] = [step for step in body["processing_trace"] if step["step"] == "llm"]
+        assert step["used"] is False
     else:
         assert sent_any, "the LLM was never asked, so this proves nothing"
 

@@ -56,6 +56,8 @@ class Language:
     address_starts: frozenset[str] = frozenset()
     # Labels of an address in a box of its own ("Address"), whose later lines sit under its first.
     address_labels: frozenset[str] = frozenset()
+    # Words in a spreadsheet heading that mark a personal column, by kind, in priority order.
+    column_headings: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 def available_languages(folder: Path | None = None) -> list[str]:
@@ -123,6 +125,9 @@ def _build(data: dict) -> Language:
         address_stops=_words(data.get("address_stops")),
         address_starts=_words(data.get("address_starts")),
         address_labels=_words(data.get("address_labels")),
+        column_headings={
+            str(kind): _words(words) for kind, words in (data.get("column_headings") or {}).items()
+        },
     )
 
 

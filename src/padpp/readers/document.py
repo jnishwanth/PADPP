@@ -18,6 +18,7 @@ from padpp.readers.page_images import render_pages
 from padpp.readers.pdf_pdfplumber import Reader as PdfplumberReader
 from padpp.readers.sandbox import read_pdf_words
 from padpp.readers.sniff import sniff
+from padpp.readers.tables import read_table
 
 # A page with fewer letters and digits than this has no text layer worth reading: it is a
 # picture of a page, and goes to OCR.
@@ -80,9 +81,12 @@ def read_document(
         return read_docx(data, tools.limits.max_unpacked_bytes)
     if kind == "zip":
         raise ReadError("damaged_file")
+    if kind in ("csv", "xlsx", "json"):
+        return RawDocument(
+            [], read_table(data, kind, max_unpacked_bytes=tools.limits.max_unpacked_bytes)
+        )
     if kind in ("png", "jpg") and tools.ocr_engine is not None:
         return RawDocument(_ocr(render_pages(data, kind, tools.limits), [1], tools, sleep))
-    # Spreadsheets arrive in Task 17.
     raise ReadError("unsupported_type")
 
 
