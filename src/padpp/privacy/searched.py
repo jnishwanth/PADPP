@@ -73,9 +73,9 @@ def search(
     """Run the finder on the text, neutralised, and keep what it found with the text's digest.
     `offices_public`: the document's type prints the address of the office that issued it."""
     text = neutralise(text)
-    found = finder.find(
-        text, language, known=list(known), allowed=allowed, offices_public=offices_public
-    )
+    # Passed only when set, so a finder that predates it (a test's stand-in) still works.
+    extra = {"offices_public": True} if offices_public else {}
+    found = finder.find(text, language, known=list(known), allowed=allowed, **extra)
     return Searched(digest(text), tuple(found), finder.ready, _mint=_MINT)
 
 

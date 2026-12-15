@@ -1477,3 +1477,11 @@ cleaned, not raw (PUB-2, GW-2's PUBLIC case), and its summary read "Central Act 
 word (`citations` in config/languages/en.yaml) is let go. Tests: five in
 tests/privacy/test_finder.py (three failed first; two guard the limits). After it, all group C
 tests and every leak test pass.
+Fix 3b proved: `--change 0f5c81d` with the citation tests and
+`test_a_notice_with_nothing_personal_goes_out_as_written`.
+
+**Fix 3c: `search` passes `offices_public` only when it is set.** Fix 3a made `search` always
+pass the new argument, which broke the stand-in finders in tests/privacy/test_tables.py and
+tests/privacy/test_cleaner.py (6 table tests failed). My related-test run for 3a had not
+included all of tests/privacy; caught while starting group D. Now the argument is passed only
+for a notice, so a finder with the old signature still works. No test changed.
