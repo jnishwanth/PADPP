@@ -5,9 +5,156 @@ import sys
 
 import pytest
 
+from padpp.languages import available_languages, get_language
 from padpp.models import Kind, Source
+from padpp.privacy.detectors.base import Rank
+from padpp.privacy.detectors.context import ContextDetector
 from padpp.privacy.detectors.gliner_names import GlinerNames, windows
+from padpp.privacy.detectors.id_shapes import IdShapes
+from padpp.privacy.detectors.known import KnownValues
 from padpp.privacy.detectors.spacy_names import SpacyNames
+
+
+def values(detector, text: str, language: str = "en") -> list[tuple[Kind, str]]:
+    return [(f.kind, text[f.start : f.end]) for f in detector.find(text, language)]
+
+
+# ---- ID shapes: the checks of Task 5, as a layer ----
+
+
+def test_id_shapes_find_a_pan_with_no_label_and_say_how_sure_they_are():
+    text = "The receipt quotes ABCDE1234F and was paid in cash."
+    [found] = IdShapes().find(text, "en")
+    assert (found.kind, text[found.start : found.end]) == (Kind.PAN, "ABCDE1234F")
+    assert found.layer is Source.deterministic and found.score > 0.5
+    assert IdShapes().rank is Rank.ID
+
+
+def test_id_shapes_read_an_unknown_language_as_english():
+    assert values(IdShapes(), "mail a@example.com", "xx") == [(Kind.EMAIL, "a@example.com")]
+
+
+# ---- Context: a word that gives the value away ----
+
+
+@pytest.mark.parametrize(
+    "text,kind,value",
+    [
+        ("Consumer No: 6049318275", Kind.CONSUMER_NO, "6049318275"),
+        ("Service Connection Number 00-764-565-0565 Name", Kind.CONSUMER_NO, "00-764-565-0565"),
+        ("Meter No. ZZ2243598 read", Kind.METER_NO, "ZZ2243598"),
+        ("Account Number: 0000 2804 1134 at", Kind.NUMBER, "0000 2804 1134"),
+        ("S/o. Chinnasamy, aged 58", Kind.PERSON, "Chinnasamy"),
+        ("Priya d/o Vetrivel Rajan aged 30", Kind.PERSON, "Vetrivel Rajan"),
+        ("North by : Land belonging to Palaniammal", Kind.PERSON, "Palaniammal"),
+        ("belonging to Thiru. S. Manimaran on the south", Kind.PERSON, "S. Manimaran"),
+        (
+            "having purchased it from Tmt. Thenmozhi Ilango by a sale",
+            Kind.PERSON,
+            "Thenmozhi Ilango",
+        ),
+        ("NORTH BY - Palaniammal\nSOUTH BY - road", Kind.PERSON, "Palaniammal"),
+        ("Thiru. P. S. Venkatachalam, S/o. P. Sundaram", Kind.PERSON, "P. S. Venkatachalam"),
+        ("Sri. Basavaraj Hiremath, Under Secretary", Kind.PERSON, "Basavaraj Hiremath"),
+        (
+            "residing at No. 14, Kamarajar Street, Velachery, Chennai - 600042, hereinafter",
+            Kind.ADDRESS,
+            "No. 14, Kamarajar Street, Velachery, Chennai - 600042",
+        ),
+        (
+            "residing at Flat A1, Vaigai Enclave, Salem -\n636455, holding PAN",
+            Kind.ADDRESS,
+            "Flat A1, Vaigai Enclave, Salem -\n636455",
+        ),
+        (
+            "Smt. Kala, resident of Door 9, Gandhi Road, Erode, aged 40",
+            Kind.ADDRESS,
+            "Door 9, Gandhi Road, Erode",
+        ),
+    ],
+)
+def test_context_finds_the_value_after_its_word(text, kind, value):
+    assert (kind, value) in values(ContextDetector(), text)
+
+
+def test_context_finds_exactly_the_value_in_the_brief():
+    hidden = [t for _, t in values(ContextDetector(), "Consumer No: 6049318275")]
+    assert hidden == ["6049318275"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "North by : Land belonging to the temple",  # no name, only a lower-case word
+        "North by : Vacant land left for a park",  # not a name: "land" is lower case
+        "Consumer No: unknown",  # no digits, so no number
+        "purchased from the Vendor",
+        "S/o",  # nothing after it
+    ],
+)
+def test_context_leaves_alone_what_has_no_value(text):
+    found = values(ContextDetector(), text)
+    assert not [f for f in found if f[0] in (Kind.PERSON, Kind.CONSUMER_NO, Kind.METER_NO)]
+
+
+def test_a_name_stops_at_a_comma_a_digit_or_a_lower_case_word():
+    text = "S/o. Muthu Kumar Rao, 45 years; D/o Meena Devi aged 9"
+    assert [t for _, t in values(ContextDetector(), text)] == ["Muthu Kumar Rao", "Meena Devi"]
+
+
+def test_an_address_without_a_pin_code_ends_at_a_stop_word_or_the_end_of_the_paragraph():
+    text = "residing at 5 Gandhi Road, Erode, hereinafter called\n\nresiding at 7 Nehru Road, Salem"
+    assert [t for _, t in values(ContextDetector(), text)] == [
+        "5 Gandhi Road, Erode",
+        "7 Nehru Road, Salem",
+    ]
+
+
+def test_context_words_come_from_the_language_file_not_from_the_code():
+    english = get_language("en")
+    assert "s/o" in english.name_triggers and "residing at" in english.address_triggers
+    assert "north by" in english.name_alone_triggers and "thiru" in english.titles
+    assert "consumer no" in english.number_labels["CONSUMER_NO"]
+    assert available_languages()[0] == "en"
+
+
+# ---- Known values: what the rules already read ----
+
+
+def test_a_known_value_is_found_everywhere_including_its_parts():
+    text = "Paid by MURUGAN SELVARAJ. Murugan signed."
+    found = values(KnownValues([(Kind.PERSON, "Murugan Selvaraj")]), text)
+    assert [t for _, t in found] == [
+        "MURUGAN SELVARAJ",
+        "MURUGAN",
+        "SELVARAJ",
+        "Murugan",
+    ]  # by start, longest first
+    assert {kind for kind, _ in found} == {Kind.PERSON}
+
+
+def test_a_known_value_is_found_however_it_is_spaced_and_broken_across_lines():
+    text = "Aadhaar 3841-2753-5946 and 384127535946 and 3841\n2753 5946."
+    found = values(KnownValues([(Kind.AADHAAR, "3841 2753 5946")]), text)
+    assert [t for _, t in found] == ["3841-2753-5946", "384127535946", "3841\n2753 5946"]
+
+
+def test_the_parts_of_a_name_that_are_too_short_are_not_looked_for():
+    text = "V and B and Sawant"
+    assert [t for _, t in values(KnownValues([(Kind.PERSON, "V. B. Sawant")]), text)] == ["Sawant"]
+
+
+def test_a_known_value_inside_a_longer_word_is_not_found():
+    assert values(KnownValues([(Kind.PERSON, "Ravi Kumar")]), "Ravikumarasamy and Ravikumar2") == []
+
+
+def test_a_known_value_too_short_to_tell_apart_is_not_looked_for():
+    assert values(KnownValues([(Kind.NUMBER, "5"), (Kind.PERSON, "")]), "5 and 55 and 5") == []
+
+
+def test_known_values_have_the_second_rank():
+    assert KnownValues([]).rank is Rank.KNOWN and ContextDetector().rank is Rank.CONTEXT
+
 
 # ---- GLiNER: names and addresses, in pieces ----
 

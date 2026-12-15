@@ -228,3 +228,79 @@ states:
   - Lakshadweep
   - Puducherry
   - Pondicherry
+
+# The context layer of personal-data detection: words that give a personal value away.
+# A number after one of these labels is an ID of the kind named here. The labels are compared
+# without regard to case.
+number_labels:
+  CONSUMER_NO:
+    - consumer no
+    - consumer number
+    - consumer id
+    - customer no
+    - customer id
+    - account id
+    - rr no
+    - rr number
+    - service connection number
+  METER_NO:
+    - meter no
+    - meter number
+    - meter id
+    - meter sl no
+  # A bank account has no kind of its own. It is a number of a kind nobody had listed.
+  NUMBER:
+    - account no
+    - account number
+    - a/c no
+
+# A person's name follows these. "North by" and the like are in name_alone_triggers: a name
+# after them counts only if it is all that is left on the line, because "North by : Land
+# belonging to X" holds a name only after "belonging to".
+name_triggers:
+  - s/o
+  - d/o
+  - w/o
+  - c/o
+  - son of
+  - daughter of
+  - wife of
+  - belonging to
+  - owned by
+  - sold to
+  - purchased from
+  - purchased it from
+  - bought from
+name_alone_triggers:
+  - north by
+  - south by
+  - east by
+  - west by
+
+# Words that come before a name and are not part of it.
+titles:
+  - thiru
+  - thirumathi
+  - tmt
+  - selvi
+  - mr
+  - mrs
+  - ms
+  - miss
+  - dr
+  - sri
+  - shri
+  - smt
+  - kumari
+
+# An address follows these, and runs to its PIN code or, with none, to one of the stop words.
+address_triggers:
+  - residing at
+  - resident of
+  - resides at
+  - r/o
+address_stops:
+  - hereinafter
+  - holding
+  - aged
+  - who

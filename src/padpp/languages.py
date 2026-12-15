@@ -39,6 +39,23 @@ class Language:
     rate_words: frozenset[str] = frozenset()
     # Words that suggest a document type, with a weight each, by type: {eb_bill: {kwh: 2}}.
     keywords: dict[str, dict[str, int]] = field(default_factory=dict)
+    # The context layer of personal-data detection (privacy/detectors/context.py).
+    # Labels before an ID, by kind: {"CONSUMER_NO": {"consumer no"}}.
+    number_labels: dict[str, frozenset[str]] = field(default_factory=dict)
+    # Words before a name ("S/o"), words before a name that must be alone on its line ("North by"),
+    # and titles that are not part of a name ("Thiru").
+    name_triggers: frozenset[str] = frozenset()
+    name_alone_triggers: frozenset[str] = frozenset()
+    titles: frozenset[str] = frozenset()
+    # Words before an address ("residing at"), and words that end one that has no PIN code.
+    address_triggers: frozenset[str] = frozenset()
+    address_stops: frozenset[str] = frozenset()
+
+
+def available_languages(folder: Path | None = None) -> list[str]:
+    """The codes of the language files in the folder, with `en` first."""
+    found = {path.stem for path in (folder or DEFAULT_FOLDER).glob("*.yaml") if _CODE.fullmatch(path.stem)}
+    return sorted(found, key=lambda code: (code != "en", code))
 
 
 def get_language(code: str, folder: Path | None = None) -> Language:
@@ -83,6 +100,14 @@ def _build(data: dict) -> Language:
             str(kind): _numbers(words) for kind, words in (data.get("keywords") or {}).items()
         },
         id_words={str(kind): _words(words) for kind, words in (data.get("id_words") or {}).items()},
+        number_labels={
+            str(kind): _words(words) for kind, words in (data.get("number_labels") or {}).items()
+        },
+        name_triggers=_words(data.get("name_triggers")),
+        name_alone_triggers=_words(data.get("name_alone_triggers")),
+        titles=_words(data.get("titles")),
+        address_triggers=_words(data.get("address_triggers")),
+        address_stops=_words(data.get("address_stops")),
     )
 
 
