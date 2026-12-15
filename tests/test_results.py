@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -95,6 +96,18 @@ def test_rehydrate_puts_the_real_values_back_by_token():
     assert real.fields["consumer_pan"].value == "ABCDE5678F"
     assert real.fields["units_consumed"].value == 245
     assert result.fields["consumer_name"].value == "<PERSON_1>"  # the original is not changed
+
+
+def test_rehydrate_also_puts_real_values_back_inside_written_words():
+    inside = Shown(
+        "Plot <PLOT_NO_2> belonging to <PERSON_1>, near <PERSON_9>", 0.9, "deterministic", False
+    )
+    result = replace(make_result(), fields={"boundaries.north": inside})
+    real = rehydrate(result, {"<PERSON_1>": "Murugan Selvaraj", "<PLOT_NO_2>": "31-H"})
+    # <PERSON_9> is not in the vault any more, so it stays.
+    assert real.fields["boundaries.north"].value == (
+        "Plot 31-H belonging to Murugan Selvaraj, near <PERSON_9>"
+    )
 
 
 def test_a_token_the_vault_no_longer_has_stays_as_it_is():

@@ -4,6 +4,7 @@ A stored result holds tokens and masks, never an original. Each field also keeps
 `token`, so a user who may see real values can get them from the vault. Nobody else is sent it.
 """
 
+import re
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -104,16 +105,26 @@ def _issue(issue: Issue) -> dict:
     return {"code": issue.code, "fields": list(issue.fields)}
 
 
+_TOKEN = re.compile(r"<[A-Z_]+_\d+>")
+
+
 def rehydrate(result: Result, originals: dict[str, str]) -> Result:
     """The result with real values put back by token. A token the vault no longer has (its
-    entry expired) is left as it is. The result passed in is not changed."""
-    fields = {
-        name: replace(shown, value=originals[shown.token])
-        if shown.token is not None and shown.token in originals
-        else shown
-        for name, shown in result.fields.items()
-    }
+    entry expired) is left as it is. The result passed in is not changed.
+
+    A field with a token of its own gets that value. Written words with tokens inside them (a
+    deed's boundary) get each token replaced where it stands."""
+    fields = {name: _restored(shown, originals) for name, shown in result.fields.items()}
     return replace(result, fields=fields)
+
+
+def _restored(shown: Shown, originals: dict[str, str]) -> Shown:
+    if shown.token is not None:
+        return replace(shown, value=originals[shown.token]) if shown.token in originals else shown
+    if isinstance(shown.value, str) and "<" in shown.value:
+        value = _TOKEN.sub(lambda found: originals.get(found[0], found[0]), shown.value)
+        return replace(shown, value=value)
+    return shown
 
 
 def nest(flat: dict) -> dict:

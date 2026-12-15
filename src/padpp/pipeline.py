@@ -20,6 +20,7 @@ from padpp.models import DocType, Field, Issue, Sensitivity
 from padpp.privacy.cleaner import DetectionUnavailable, clean
 from padpp.privacy.crypto import KeyGone
 from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
+from padpp.privacy.inline import hide_inside
 from padpp.privacy.fingerprints import id_fingerprints
 from padpp.privacy.searched import search
 from padpp.privacy.sensitivity import decide_sensitivity
@@ -103,7 +104,7 @@ class Pipeline:
                 decide_sensitivity(found_type, kinds, handler.base_sensitivity),
             )
             book = TokenBook(document_id)
-            shown = self._shown(book, fields, level)
+            shown = self._shown(book, fields, level, language, allowed)
             record["tokens"] = sum(1 for field in shown.values() if field.token)
             clean_text, problems = None, []
             try:
@@ -124,12 +125,22 @@ class Pipeline:
         errors = [Issue("required_field_missing", tuple(missing))] if missing else []
         return Result(document_id, found_type, level, shown, warnings, errors, trace, clean_text)
 
-    def _shown(self, book: TokenBook, fields: dict[str, Field], level: Sensitivity):
+    def _shown(
+        self,
+        book: TokenBook,
+        fields: dict[str, Field],
+        level: Sensitivity,
+        language: str,
+        allowed: frozenset[str],
+    ):
         """Each field with a kind becomes what the rules for its kind and level say: a token, a
-        mask or nothing. The real values reach the vault when the book is saved."""
-        rules, shown = self.services.rules, {}
+        mask or nothing. The real values reach the vault when the book is saved. A free-text field
+        (a boundary) keeps its words, with what is personal inside it hidden the same way."""
+        services = self.services
+        rules, shown = services.rules, {}
+        known = known_of(fields)
         for name, field in fields.items():
-            token, value = None, json_value(field.value)
+            token, value, review = None, json_value(field.value), field.needs_review
             if field.kind is not None and field.value is not None:
                 original = as_text(field.value)
                 token = book.token_for(field.kind, original)
@@ -137,9 +148,12 @@ class Pipeline:
                 value = {"token": token, "mask": rules.mask(field.kind, original), "remove": None}[
                     how
                 ]
-            shown[name] = Shown(
-                value, field.confidence, field.source.value, field.needs_review, token
-            )
+            elif field.free_text and isinstance(field.value, str):
+                searched = search(services.finder, field.value, language, known, allowed)
+                value = hide_inside(field.value, searched, book, rules, level)
+                # A detector that was not running may have missed a name: a person looks.
+                review = review or not searched.ready
+            shown[name] = Shown(value, field.confidence, field.source.value, review, token)
         return shown
 
     @staticmethod

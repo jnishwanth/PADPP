@@ -412,6 +412,40 @@ def test_a_detector_failing_fails_the_whole_document_and_keeps_nothing(services)
 # ---- Deeds ----
 
 
+def test_a_deed_is_read_and_restricted(services):
+    sample = make("deed_simple", 1)
+    result = Pipeline(services).process(submit(services, sample))
+    assert result.document_type == DocType.SALE_DEED
+    assert result.sensitivity == Sensitivity.RESTRICTED
+    assert result.fields["document_number"].value == sample.truth.fields["document_number"]
+    assert result.fields["sellers.0.name"].value.startswith("<PERSON_")
+    assert result.fields["sellers.0.aadhaar"].value.startswith("XXXX-XXXX-")
+    assert result.fields["sellers.0.age"].value == 50
+    assert_no_pii(json.dumps(result.to_json()), sample.truth)
+
+
+def test_a_boundary_keeps_its_words_and_hides_the_names_and_numbers_inside(services):
+    import re
+
+    sample = make("deed_simple", 1)
+    document_id = submit(services, sample)
+    result = Pipeline(services).process(document_id)
+    north, south = result.fields["boundaries.north"], result.fields["boundaries.south"]
+    assert re.fullmatch(r"Plot No\. <PLOT_NO_\d+> belonging to Thiru\. <PERSON_\d+>", north.value), north
+    assert south.value == "20 feet wide road" and south.token is None
+    assert not north.needs_review
+    real = rehydrate(result, services.vault.load(document_id))
+    for side in ("north", "south", "east", "west"):
+        assert real.fields[f"boundaries.{side}"].value == sample.truth.fields[f"boundaries.{side}"]
+
+
+def test_a_boundary_is_marked_for_review_when_a_detector_was_missing(services, fake_finder):
+    fake_finder.ready = False
+    result = Pipeline(services).process(submit(services, make("deed_simple", 1)))
+    assert result.fields["boundaries.north"].needs_review
+    assert result.clean_text is None
+
+
 def test_hidden_instructions_in_a_deed_are_flagged_and_the_rules_still_read_it(services):
     trap = make("deed_injection", 1)
     result = Pipeline(services).process(submit(services, trap))
