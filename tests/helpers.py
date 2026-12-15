@@ -425,3 +425,22 @@ def pdf_of(*lines: str | tuple[str, ...], picture: Image.Image | None = None) ->
         canvas.drawInlineImage(picture, 60, 60, 200, 200)
     canvas.save()
     return file.getvalue()
+
+
+# ---- A detector that finds nothing ----
+
+
+class Blind:
+    """A detector that never finds anything. A finder built from it hides only the values it is
+    told of (`known`) and the long numbers nobody explained. (An empty list of detectors is no
+    use: Presidio then loads its own, which know nothing of India.)"""
+
+    name = "blind"
+
+    def __init__(self):
+        from padpp.privacy.detectors.base import Rank
+
+        self.rank = Rank.NAME
+
+    def find(self, text, language):
+        return []

@@ -168,3 +168,49 @@ def test_what_the_worker_logs_names_no_value(services, capsys):
     err = capsys.readouterr().err
     assert '"step_failed"' in err and '"rules"' in err
     assert "Murugan" not in err and "Selvaraj" not in err
+
+
+def test_the_models_load_when_the_worker_starts_not_inside_the_first_job(
+    env, clock, fake_finder, monkeypatch
+):
+    """The first job's time limit must not include loading seven gigabytes of models."""
+    import os
+
+    from padpp import worker as worker_module
+    from padpp.services import build_services
+    from padpp.settings import Settings
+
+    services = build_services(Settings.from_env(env | {"PADPP_JOB_SECONDS": "1"}), clock=clock)
+    loaded = []
+
+    def slow_loader():
+        if not loaded:
+            time.sleep(1.5)  # longer than the job's whole limit
+            loaded.append(time.monotonic())
+        return fake_finder
+
+    services.get_finder = slow_loader
+    document_id = upload(services, make("bill_bescom", 1))
+
+    # One turn of the loop: the parent is still there for the first check, then gone.
+    parent = os.getppid()
+    parents = iter([parent])
+    monkeypatch.setattr(worker_module.os, "getppid", lambda: next(parents, -1))
+    Worker(services).run_forever(parent=parent)
+
+    assert loaded, "the worker did not load the finder"
+    assert state(services, document_id) == "completed"
+
+
+def test_a_finder_that_cannot_load_does_not_stop_the_worker_starting(services, monkeypatch):
+    import os
+
+    from padpp import worker as worker_module
+
+    def broken():
+        raise OSError("the model folder said Murugan Selvaraj")
+
+    services.get_finder = broken
+    parent = os.getppid()
+    monkeypatch.setattr(worker_module.os, "getppid", lambda: -1)  # the parent is gone at once
+    Worker(services).run_forever(parent=parent)  # returns: no exception

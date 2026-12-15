@@ -118,9 +118,19 @@ class Worker:
                 document_id, FIRST_WAIT_SECONDS * 2 ** (attempt - 1)
             )
 
+    def _load_the_finder(self) -> None:
+        """Load the detector models now, before the first job and outside its time limit: they
+        take seconds and several gigabytes. If it cannot be done, the jobs try again and fail
+        as they would have, with only the type of the error logged."""
+        try:
+            self.services.finder  # noqa: B018  asking for it is what loads it
+        except Exception as crash:  # noqa: BLE001 - say what kind, never what it said
+            log_event("worker_error", "error", error=type(crash).__name__)
+
     def run_forever(self, parent: int | None = None) -> None:
         """Until the process that started this one is gone (it cannot kill us if it was killed)."""
         self.services.documents.requeue_running()
+        self._load_the_finder()
         while parent is None or os.getppid() == parent:
             try:
                 if self.run_once():
