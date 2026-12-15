@@ -496,3 +496,12 @@ def test_a_value_only_one_model_finds_is_hidden_by_the_built_finder_and_not_with
     assert [d.name for d in finder.detectors] == ["id_shapes", "context", "gliner", "chitragupta"]
     assert value in hidden(text, finder)
     assert value not in hidden(text, without(finder, layer))
+
+
+def test_a_name_at_the_end_of_a_dense_piece_is_found_by_the_real_models(finder):
+    """1,100 characters of short noisy words are over 700 tokens, and Chitragupta reads 512.
+    Without the cut, the name at the end is dropped by it without a word."""
+    text = ("0l 5S 8B rn e1 " * 200)[:1100] + " Murugan Selvaraj."
+    chitragupta = next(d for d in finder.detectors if d.name == "chitragupta")
+    found = chitragupta.find(text, "en")
+    assert "Murugan Selvaraj" in [text[f.start : f.end] for f in found]
