@@ -440,3 +440,76 @@ Housekeeping: feeb816 (`chore:`) puts `.claude/` in `.gitignore` and ruff's `ext
 - `uv run ruff check .` reports one import-order error in `tests/acceptance/conftest.py` (line 299). It is not our file, and another agent is working under `tests/acceptance/`; left alone.
 - Unlabelled 4-4-4 groups joined by a newline or slash are now reported as an Aadhaar. A column of three adjacent 4-digit numbers split by newlines could be a false hit. Hiding it costs little.
 - 12 digits starting 91 are still reported as both phone and Aadhaar.
+
+## Task 6: Encryption, database, vault and tokens
+
+**Added**
+- `src/padpp/storage/db.py`: `Database(path)` makes the SQLite file and the eight tables (`documents, jobs, results, document_keys, vault, fingerprints, llm_calls, access_log`) and hands out connections with `secure_delete=ON` and write-ahead mode. Later tasks may add columns.
+- `src/padpp/privacy/crypto.py`: `seal` and `unseal` (AES-256-GCM, a random 12-byte nonce in front, `context` as associated data), `KeyRing` (`create`, `get`, `destroy`), and the errors `KeyGone` and `KeyExists`. A document key is stored only after the master key has sealed it, with context `key:<id>`. `destroy` ends with a truncating checkpoint.
+- `src/padpp/storage/files.py`: `EncryptedFiles` seals the file name and the bytes together into `<id>.bin`, written through a temp file and renamed. It refuses a document id that is not letters, digits, dash or underscore. `OriginalGone` for a deleted original.
+- `src/padpp/privacy/tokens.py`: `TokenBook`. Names match on the same parts in any order, with initials that fit the first letters of full parts, and never on a subset. Other kinds match with spaces, punctuation and case removed.
+- `src/padpp/privacy/redaction.py` and `config/redaction.yaml`: every kind at every level, each with `llm`, `output` and (for Aadhaar and PAN) `vault`. A missing kind or level is `remove` with the vault masked. A wrong file raises `RulesFileError` naming the setting only.
+- `src/padpp/privacy/vault.py`: `Vault.save` and `load`. Each value is sealed with the document key and context `vault:<id>:<token>`.
+- `cryptography` added to the dependencies (the only crypto library).
+- Guide: `docs/guide/03-one-bill-end-to-end.md`, listed in the README.
+- Shared fixtures (`db`, `keys`, `vault`, `rules`) and `raw_bytes` in `tests/conftest.py`.
+
+**Tests added**: 144 in `tests/privacy/` (crypto and key ring, tokens, vault, redaction) and `tests/storage/` (database, files). The brief's five tests, plus: nonces differ, a changed nonce, a short blob and another key are refused, an error carries no data, a key is never replaced, a sealed key moved to another document is refused, the master key must be 32 bytes, name-matching rules (reordering, initials, Tamil letters, subsets, ambiguous initials), other kinds' matching, every kind and level is in the file, the fallback to `remove`, a wrong file is refused without echoing its text, masks, the vault never holds an Aadhaar (with and without the file's help), vault entries are bound to document and token, nothing readable in any database file, files never hold a readable byte or name, a document id cannot point outside the folder.
+
+**Decisions**
+- `mask(kind, value)` is a static method of `RedactionRules`. It shows the last four of an ID only if it has at least 8 letters and digits (and Aadhaar only if it has exactly 12 digits). Names, addresses, emails, places, amounts and extents are masked as `XXXX`, with no length.
+- A person's new spelling joins a token only if it fits every spelling already there, and only if exactly one token fits. Otherwise it gets a new token.
+- `Vault.save` raises `KeyGone` if the document has no key. A key is not made for it, so a destroyed document cannot come back.
+- `originals()` gives the first spelling seen.
+- Initial values in `config/redaction.yaml`: PERSON, ADDRESS, PLACE, survey and plot numbers, extents, amounts, consumer and meter numbers, PIN code, IFSC, NUMBER and CODE are `token` for both the LLM and the output; PHONE, EMAIL and GSTIN are token for the LLM and `mask` in output; PAN is token for the LLM, `mask` in output, kept in full in the vault; AADHAAR is `remove` for the LLM, `mask` in output, masked in the vault. The same at all four levels, so nothing is shown at PUBLIC that is hidden at RESTRICTED. Easy to loosen per level later.
+- No test was deleted or loosened. `tests/conftest.py` gained fixtures; its plugin line is unchanged.
+
+**Checks that each have their own test** (removing only that check makes a test fail, tried by hand): `secure_delete` (4 tests), the checkpoint in `destroy` (1), the Aadhaar guard in the code (1), the context as associated data (4), write-ahead mode (1). The Aadhaar rule in the file is tested separately in `test_redaction.py`.
+
+**Fixes proved**: none. This task adds new code, not a fix.
+
+**Open**
+- (Settled in fix round 1 below.) `destroy`'s checkpoint could stop early while another connection was reading.
+- (Settled in fix round 1 below.) Matching on "spaces, punctuation and case removed" could join different amounts, survey numbers and extents.
+- The master key is not read from anywhere yet: the tests pass one in. Reading it from an environment variable is planned for Task 9. There is no key service.
+- Deleting an original does not overwrite its disk blocks. It is sealed, and expiry later destroys the key.
+- `ruff check tests` reported an import-order error in `tests/acceptance/conftest.py` (a Task 3 file). Fix round 1 let `ruff --fix` add one blank line there (commit `c00f22e`); nothing else in that file changed.
+
+
+## Task 6, fix round 1
+
+A review of Task 6 found one critical problem, three important ones and some small ones. Each fix has its test written first and its own commit.
+
+| Commit | What was wrong | Test | Proved with `scripts/prove_fix.py` |
+|---|---|---|---|
+| `54840b5` | **Critical.** Two unrelated people got one token. An initial on either side could match a full word on the other, so "S. Murugan" matched "M. Senthil" (S for Senthil, M for Murugan), and the deed line "S. Murugan, S/o M. Selvaraj" gave father and son one token. Now initials open in one direction only within a match, and at least one full word must be exactly the same on both sides. "K. S. Balakrishnan", "Kumar Subramani Balakrishnan" and "Balakrishnan K S" still merge. | the five pairs from the review and the deed line, in `test_tokens.py` | Proved |
+| `4c3c609` | Other kinds merged different values, because all punctuation was removed: survey "12/3" = "1/23", plot "1-23" = "12-3", extent "1.25 acres" = "12.5 acres", amount "1,000.00" = "10,000.0", address "No. 1, 23rd Cross" = "No. 12, 3rd Cross". Now only ID-like kinds ignore every separator. Survey, plot, extent, address and place keep the breaks between groups. Amounts compare their number (`parse_amount`), and fall back to the text if it can't be read. | `test_values_that_differ_only_where_the_groups_break_are_different_values`, `test_the_same_value_written_differently_is_still_one_token` | Proved |
+| `5ed502f` | `destroy` waited 30 seconds for a reader that would not finish, then quietly left the old sealed key in the database file (the checkpoint returned busy). Now the key row is deleted and a row in a new table `pending_wipes` is written in one transaction. The checkpoint waits 0.5 seconds. If it is busy the wipe stays queued, and `KeyRing.finish_wipes()` retries it (the expiry sweeper of Task 19 must call it). | `test_a_reader_that_will_not_finish_does_not_stall_destroy_and_the_wipe_is_finished_later`: `destroy` returns in under 2 seconds, the key is gone at once, and after the reader ends and `finish_wipes` runs the sealed key's bytes are gone | Proved |
+| `af14802` | `Vault.save` used `INSERT OR REPLACE`, so a rerun that found fewer values kept the earlier run's values. It now deletes the document's rows in the same transaction. | `test_saving_a_smaller_book_drops_what_the_earlier_run_kept` | Proved |
+| `c1840bf` | Small fixes in the vault and rules: a 12-digit value labelled NUMBER or CODE was kept in full (now masked like an Aadhaar); `Rule` defaulted to `vault="full"` (now `"mask"`); a value with a lone surrogate raised `UnicodeEncodeError`, which holds the value (now a data-free `ValueError`); the vault's `kind` column was not authenticated (now part of the context). | `test_a_twelve_digit_value_a_detector_called_a_number_is_kept_masked`, `test_the_kind_of_an_entry_cannot_be_changed_in_the_database`, `test_a_rule_made_without_a_vault_setting_masks_in_the_vault`, `test_a_value_that_is_not_valid_text_is_refused_without_quoting_it` | Proved (the four together) |
+| `c00f22e` | A file name with a lone surrogate raised an error that holds the name. A failed save left a stray `<id>.tmp`. Folders were not private and files were not private. Now a data-free `ValueError`, the temp file is removed, folders are 0700 and files (including the database) are 0600. | five tests in `tests/storage/test_files.py` | Proved (the five together) |
+
+**Decisions**
+- The token-matching rule differs from the brief's wording ("matches on the value with spaces, punctuation and case removed" for other kinds). That rule joined digit groups. The reviewed rule is above. When unsure, a value gets a new token.
+- Tests changed: the `or` of two identical conditions in `test_a_name_never_merges_on_a_subset...` was written wrongly (it asserted nothing extra); it now sorts the two tokens and compares them. The surrogate tests were strengthened after they were first written (they now check the error type is a plain `ValueError`). Nothing was deleted or loosened.
+- `12/3` and `12-3` still match each other for survey numbers: only the grouping is kept, not the kind of separator. That is a choice; use a new token if you want the stricter reading.
+
+**Fixes proved**: all six commits above.
+
+**Open**
+- `KeyRing.finish_wipes()` must be called by the expiry sweeper (Task 19). Until then a wipe that was busy waits for the next `destroy` to retry it.
+- Permissions: `Database.__init__` sets the database file's mode to 0600 on every start, so old files are corrected. Only a folder that already exists keeps its old permissions (a folder is made 0700 only when it is created).
+
+
+## Task 6, fix round 2
+
+| Commit | What | Test | Result |
+|---|---|---|---|
+| `3ef2e61` (`test:`) | Each of the two name rules needed its own test. With either rule removed alone, `test_tokens.py` still passed. Two pairs added to `test_two_different_people_have_two_tokens`: `("K S", "Kumar Selvam")` (only the shared-full-word rule keeps it apart) and `("K. Murugan Ravi", "R. Murugan Kumar")` (only the one-direction rule does). | those two cases | Tried by hand: with only the shared-full-word rule removed, exactly the `K S` case fails (1 failed, 56 passed). With only the one-direction rule removed, exactly the `K. Murugan Ravi` case fails (1 failed, 56 passed). `prove_fix.py --change 54840b5` on the two cases said "Can't tell": that commit no longer reverts cleanly, because `4c3c609` changed lines beside it. The by-hand check is what shows each rule alone. |
+| `3e018cc` | An amount that `parse_amount` could not read fell back to its text, which could equal a readable amount's key, so "(1000)" and "1000-" shared a token with "1,000". The two kinds of key now carry a prefix (`number:` and `text:`). | `test_an_amount_that_cannot_be_read_never_shares_a_token_with_one_that_can` (both orders of arrival) | Proved |
+| `554e49d`, `2fa6950` | "2-10" (2 acres 10 guntas) and "2.10" (decimal acres) shared a token. For EXTENT a point between digits is now a separator of its own. The second commit keeps the "compare as written" fallback for an extent with no letters or digits. | `test_two_acres_ten_guntas_is_not_two_point_one_zero_acres`, `test_an_extent_with_no_letters_or_digits_is_compared_as_written` | Proved (first); the second is a small gap in the first, written test first |
+| `d92e0a4` | `destroy` could raise `OperationalError` after it had succeeded, if a writer started between the checkpoint and clearing the pending row. It is now caught and the wipe stays pending for the next `finish_wipes`. | `test_a_writer_that_starts_after_the_checkpoint_does_not_make_destroy_fail` (a connection that refuses the clearing delete) | Proved |
+
+**Known limit**: "Murugan Selvaraj" and "Selvaraj Murugan" share a token, as the briefed rule says (same parts, any order). In Tamil naming they could be a father and a son. Nothing in the text can tell them apart. The cost of the wrong choice is a wrong merge, so a later task may want to treat a reordering as a new token when both orders appear in one document.
+
+**Fixes proved**: the four above. No test was deleted or loosened.
