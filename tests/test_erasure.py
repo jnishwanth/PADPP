@@ -222,3 +222,29 @@ def test_no_value_reaches_a_log_line(client, env, services, capfd):
     )
     seen = capfd.readouterr()
     assert "ABCDE1234F" not in seen.out + seen.err
+
+
+# ---- A crash half way ----
+
+
+@pytest.mark.parametrize("step", [("vault", "delete"), ("documents", "forget")])
+def test_a_crash_during_erasure_never_leaves_a_live_key_and_a_retry_finishes(
+    services, monkeypatch, step
+):
+    sample = make("bill_bescom", 1)
+    document_id = process(services, sample)
+    owner, method = step
+
+    def crash(*_args):
+        raise RuntimeError("the machine went down")
+
+    monkeypatch.setattr(getattr(services, owner), method, crash)
+    with pytest.raises(RuntimeError):
+        erase_document(services, document_id)
+    with pytest.raises(KeyGone):  # nothing sealed can be opened, whatever else is left
+        services.keys.get(document_id)
+
+    monkeypatch.undo()
+    assert erase_document(services, document_id) is True  # the document is still findable
+    assert tables_holding(services, document_id) == []
+    assert_no_pii(everything_on_disk(services).decode("latin-1"), sample.truth)

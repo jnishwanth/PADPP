@@ -24,11 +24,14 @@ class SweepReport:
 def erase_document(services: Services, document_id: str) -> bool:
     """Remove the document and everything sealed for it. False if there was no such document.
 
-    The key goes last and the database file is scrubbed then, so the rows deleted before it are
+    The key goes first: from then on nothing sealed for the document can be opened, so a crash
+    half way leaves only unreadable bytes and rows that a second request removes. It goes again
+    at the end, which scrubs the database file once more, so the rows deleted in between are
     scrubbed too (see KeyRing.destroy).
     """
     if services.documents.status(document_id) is None:
         return False
+    services.keys.destroy(document_id)
     services.files.delete(document_id)
     services.vault.delete(document_id)
     services.documents.forget(document_id)
