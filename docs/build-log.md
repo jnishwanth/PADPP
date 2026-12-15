@@ -1142,7 +1142,7 @@ Not in this round: two-character known values with a digit, digit groups over-hi
 - Order: policy, then injection, then scan. All three block before anything is sent; the order only decides which outcome is recorded.
 - A provider error other than `ConnectionError` or `TimeoutError` is not retried (a wrong key would only fail again; Task 13's test asks for that) and gives `unavailable`. Its message is never kept.
 - A blocked call gets no prompt hash and zero tokens: nothing was sent, and a hash of a prompt that holds a personal value could confirm a guess of it.
-- The scan also looks for the street part of an address (the parts before the town and district, eight letters and digits or more), as the LEAK-1 helper does. A name part needs four letters; a value under three letters and digits is not looked for.
+- The scan also looks for the street part of a whole address (four comma parts or more; the parts before the town and district, eight letters and digits or more), close to what the LEAK-1 helper does. The helper also counts a short address's first part; the scan does not, see Measured. A name part needs four letters; a value under three letters and digits is not looked for.
 - Loose ID shapes need real digits for most of their digit places (Aadhaar 9 of 12, PAN 3 of 4, phone 8 of 10, IFSC 1), so a word of O, I and S letters is not an ID.
 - The prompt words are in `prompts.py`, not `config/languages/`: they are our message to the model, not words read in documents, and a change to them is reviewed with the gateway.
 - The `llm_calls` table changed its columns. A data folder made before this task must be deleted (nothing wrote to that table before).
@@ -1158,7 +1158,9 @@ Not in this round: two-character known values with a digit, digit groups over-hi
 - `08e4d36` (kinds compared by value): a hardening with no failing test of its own, since every kind the cleaning makes is a `Kind`.
 
 **Measured**
-SCAN_PLACEHOLDER
+How often the scan or the injection check would block a bill's prompt (all fields asked), on the fake bills, seeds 1 to 10, without the real models (new rule after the second crash: the finder is the ID shapes and context layers, with known values and the safety net, as the tests' `fake_finder`). First run: BESCOM 0 of 10, TANGEDCO **4 of 10 blocked**, all by the street rule: the context layer gave a piece of an address on its own ("PERUNDURAI, ERODE - 638052"), its first part is the town, and the bill prints the town again as its section office. Fix `6ed8ef7`: a street is looked for only in a whole address (four comma parts or more); test `test_a_town_in_a_short_piece_of_address_is_not_a_street`, seen failing first; `prove_fix`: PROVED. After it: 0 of 20 bills blocked, no injection hit. Deeds and notices have no rules yet (they come out UNKNOWN, with no clean text) and spreadsheets are not read yet, so they were not measured. With the real models the findings differ; the with-models suite on main will show it.
+
+**Full suite** (`PADPP_MODELS_FOLDER=/Users/nish/ey/padpp-no-models`, the empty folder): 2540 passed, 50 skipped, 161 xfailed, no XPASS, 5 failed. The 5 are `tests/acceptance/test_results.py` bill-warning tests that find an extra `pii_detection_unavailable` warning because no models are loaded; the same 5 fail the same way on Task 11's branch (`dbf7769`) without models, so they are not from this task. The with-models run is the controller's, on main.
 
 **Left open**
 - Task 13: real connectors, `require_local`. Task 14: the pipeline asks the gateway and puts `policy`, `model` and `outcome` in the trace. Task 16: the `possible_injection` warning on deeds.
