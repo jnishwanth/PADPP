@@ -91,3 +91,89 @@ The tests that need the models skip if the `models/` folder is empty. Set `PADPP
 - **What about licences?** Both models are Apache-2.0, read from their model cards and the LICENSE file at the pinned revisions. Chitragupta's base, XLM-RoBERTa, is MIT. GLiNER's DeBERTa base is MIT.
 - **Why does the spreadsheet matter so much?** It holds 4,292 of the 6,422 scored places (both the clean and the error-added copy), so it moves every total. Without it the winner misses 4.6% of values, not 6.2%.
 - **What does "wrongly hidden" cost?** A hidden harmless word costs a field the rules may still fill in. A missed name reaches an LLM.
+
+# Part 2: Cleaning the text, and deciding how sensitive it is (Task 11)
+
+Finding personal data is only half the job. The other half is to take it out of the text before anything leaves the machine. That is **cleaning**. It is done in `src/padpp/privacy/cleaner.py`, and it is the only way to make a `CleanText`, the one kind of text the LLM gateway (Task 12) will accept.
+
+## One fake deed, before and after
+
+This is `samples/deed_simple.pdf`. Every name and number in it is invented. The "after" is what the real finder and cleaner produced on it (shortened here). The rules for deeds are not built yet (Task 16), so nothing told the finder which values the rules read. It had to find them all by itself.
+
+```
+BEFORE
+ Document No. 99570/2026                Book 1
+ Thiru. Mohammed Irfan Shaikh, S/o. Abdul Gafoor Shaikh, aged about 50 years,
+ residing at Flat B2, Vaigai Enclave, No. 106/2, Punnagai Street, Melur, Madurai -
+ 625106, holding PAN OSHDG8235O and Aadhaar No. 3841 2753 5946, hereinafter
+ called "THE VENDOR" ...
+ Thiru. V. B. Sawant, S/o. Bhaskar Sawant, aged about 62 years, residing at Flat
+ B1, Vaigai Enclave, No. 131/3, Thendral Nagar 2nd Street, Perundurai, Erode - ...
+ Plot No. 30-H, comprised in Survey No. 9780/14C, situated at Samayapuram Village ...
+
+AFTER
+ Document No. <NUMBER_1>                Book 1
+ <PERSON_1>, S/o. <PERSON_2>, aged about 50 years,
+ residing at <ADDRESS_1>, holding PAN <PAN_1> and Aadhaar No. , hereinafter
+ called "THE VENDOR" ...
+ <PERSON_3>, S/o. <PERSON_4>, aged about 62 years, residing at <ADDRESS_2>, holding PAN <PAN_2> ...
+ Plot No. <PLOT_NO_1>, comprised in Survey No. <SURVEY_NO_1>, situated at <ADDRESS_3> ...
+```
+
+Things to notice:
+
+- **Tokens.** A **token** is a stand-in such as `<PERSON_1>`. An LLM can still follow "`<PERSON_1>` sells to `<PERSON_3>`" without learning who they are. The real values go to the **vault**, which is encrypted and kept per document.
+- **The Aadhaar number is simply gone.** `config/redaction.yaml` says an LLM never gets an Aadhaar number, not even as a token. The PAN becomes a token.
+- **The weak spots are real.** This run also hid the words "Vendor" and "Purchaser" as if they were people (30 hidden people in all, several of them wrong), hid the document number and the amounts as unexplained numbers, and did not hide the place name "Manachanallur" at all. The first is a cost (an LLM sees less). The last is a miss. The numbers are hidden because the deed rules are not built yet: the pipeline passes the digits of the plain dates and amounts the rules read as `allowed`, so once Task 16 exists, those are not hidden.
+
+## Why the same person keeps one token
+
+`TokenBook` gives out the tokens, one book per document. "Murugan Selvaraj" and "M. Selvaraj" get the same token, and two different people never share one. The cleaner asks the book for a token for every value it hides, so the cleaned text and the fields of the result use the same tokens. A test (`test_relationships_survive_cleaning`) checks that "Murugan Selvaraj sells to Lakshmi. Murugan Selvaraj signs" becomes "`<PERSON_1>` sells to `<PERSON_2>`. `<PERSON_1>` signs".
+
+## Why `<` and `>` are swapped
+
+A document can print `<AADHAAR_1>` itself. If it stayed, nobody reading the cleaned text could tell our token from the document's. Worse, a document could print `<PERSON_1>` to confuse the gateway. So `neutralise` swaps `<` and `>` for the look-alikes `‹` and `›`, before anything else. They have the same length as the originals, so every position the finder reported stays right. The pipeline does it before the finder looks, and `clean` does it again by itself. The two checks overlap on purpose, and each has its own test.
+
+## How sensitivity is decided
+
+`decide_sensitivity` (in `privacy/sensitivity.py`) starts from the type of document: a notice is PUBLIC, a spreadsheet INTERNAL, a bill CONFIDENTIAL, a deed or an unknown document RESTRICTED. What was found can only raise it: a person in a notice makes it INTERNAL, a person in a spreadsheet makes it CONFIDENTIAL, and an Aadhaar or a PAN in any document makes it RESTRICTED. Amounts, extents, PIN codes and unexplained numbers do not raise a notice. A kind of value the table does not name counts as personal, so a new kind is on the safe side. A new document type that declares its own starting level uses that.
+
+A street named after a person may lift a public notice to INTERNAL. That is the safe side, so we leave it.
+
+## What happens when the models are missing
+
+The finder is `ready` only if both models loaded. If not, the pipeline still reads the document, still hides the fields the rules read (their output is hidden by the redaction rules, not by the models), and still raises the level if the ID layer finds a PAN. But:
+
+1. `clean` refuses to work (`DetectionUnavailable`), because the `Searched` it is given says the finder was not ready. Text that was only partly searched is not clean.
+2. The result carries no cleaned text, and a warning `pii_detection_unavailable`.
+3. Nothing can send that document's text to an LLM, because there is no `CleanText` to send.
+
+## Which files to open first
+
+1. `src/padpp/privacy/cleaner.py`: `clean`, `confirm_public`. `searched.py`: `search`, and why `clean` takes a `Searched` and not a flag. `neutralise.py`: the angle brackets.
+2. `src/padpp/privacy/clean_text.py`: why you cannot make one outside `privacy/`, `is_genuine`, and why its originals never print. `fields.py`: what the rules tell the finder.
+3. `src/padpp/privacy/sensitivity.py`: the table.
+4. `src/padpp/pipeline.py`: the `clean` step (find, decide the level, clean the fields, clean the text).
+5. `tests/privacy/test_cleaner.py` and `tests/test_pipeline.py` (the last third).
+
+## How to try it
+
+```
+uv run pytest tests/privacy/test_cleaner.py tests/privacy/test_sensitivity.py -v
+uv run pytest tests/test_pipeline.py -v
+```
+
+These use a small fake finder, so they need no models. The processing trace of a result (`processing_trace`, step `clean`) shows how many values were hidden, by kind. It never shows a value.
+
+## What the panel might ask
+
+- **Can anything else make a `CleanText`?** What is guaranteed: `privacy/` is the only code that makes one. The constructor needs a key only `privacy/` has, a test reads every other file for the key, for `CleanText(`, and for the tricks that skip a constructor (`object.__new__`, `__class__ =`, `object.__setattr__`), a subclass is refused, and the object is read-only. Every one made is also written in a private record, and `is_genuine(x)` says whether `x` is in it. The gateway (Task 12) calls it and refuses anything else. What is not guaranteed: Python cannot stop code in the same process that goes out of its way to tamper (it can build a look-alike object). The real line is that check at the gateway, plus the gateway's last scan of the finished prompt, which looks for every hidden value whatever object the text came in.
+- **Could a later task claim "the models ran" when they did not?** No. `clean` and `confirm_public` do not take a `ready` flag or a list of findings. They take a `Searched`, which only `search` makes, from the finder itself, together with a fingerprint of the exact text it searched. Findings from another text, an empty list, and a hand-made `ready=True` are all refused. Same limit as above for code that goes out of its way.
+- **What if somebody prints or saves a `CleanText` by mistake?** It holds the originals (for the gateway's last scan of a prompt) and every spelling it hid, so its `repr` and `str` show only a count, JSON refuses it, and pickle, copy and `__getstate__` refuse it.
+- **Why not clean at the gateway?** The gateway accepts only a `CleanText`. If the cleaning were there, raw text would have to get that far first.
+- **What does the LLM get for an Aadhaar number, a PAN or a name?** What `llm:` says in `config/redaction.yaml`: nothing, a token, or a token. The output the user sees follows `output:` of the same file.
+- **Does an allowed number let an ID through?** No. `allowed` only changes what the safety net does with numbers that no detector explained. A number the ID layer recognises is hidden whatever is allowed. A test checks this. And only fields with no `kind` add to `allowed`: a personal amount (a sale price) or date is never let through, so "12,34,567" is hidden even when the rules read "1234567.00".
+- **What if an Aadhaar is joined to a phone number or an email with no space?** The finder gives the whole stretch the most sensitive kind, here Aadhaar (Task 10). As a second line, the vault masks any run of twelve digits inside a value of any other kind, except a consumer number, which may be twelve digits on some boards. It does not use the check digit, because our fake Aadhaars fail it on purpose.
+- **What if two people share a name?** The book gives them different tokens when it cannot tell. An extra token costs nothing. A wrong merge would mix two people up.
+- **How many values are missed?** Task 10's numbers are the best figure we have: 1.5% of scored places missed by the finished finder, most of them in the spreadsheet. The leak rate of the whole system is measured at the end.
+- **When are the models loaded?** When the worker starts, before it takes a job, so the first job's time limit does not include loading them. The web process never loads them.
