@@ -400,3 +400,17 @@ These fixes change tests, not service code, so `scripts/prove_fix.py` doesn't ap
 - PINs with no clue are missed on purpose; PINs after a dash that follows a non-place word ("Page - 123456") are reported.
 - Only English `id_words` exist. `ta.yaml` and `hi.yaml` need their own words.
 - GSTIN's own checksum is not checked.
+
+## Task 4, fix round 1
+
+A review of Task 4 found one important problem and two smaller ones. Each fix is its own commit, with its test written first.
+
+| Commit | What was wrong | Test | Proved with `scripts/prove_fix.py` |
+|---|---|---|---|
+| `c9eeee5` | `parse_amount` took any comma followed by two or three digits as a thousands mark. `1234,56` (a decimal comma) became 123456, and `1,23`, `12,34` and `1,234,56,789` were accepted. Now only the Indian pattern, the Western pattern or no commas is accepted. | `test_parse_amount` cases `1234,56`, `1,23`, `1,234,56,789` (and others) | Proved: with the commit undone the tests fail again |
+| `0b82466` | The Unicode minus sign U+2212, which PDFs print, gave `None`. A closing `/-` after an amount in words ("Rupees Two Lakh Only /-") gave `None`. | `test_parse_amount` with U+2212, `test_words_to_number` with `/-` | Proved |
+| `357bfd7` | Splitting a joined word looked back over the whole token each time, so work grew with the square of its length (a 60,000 character token took about 15 seconds; a long run of number words much longer). It now looks back only as far as the longest word in the file, and keeps a chain of pieces instead of copying lists. | `test_a_very_long_token_is_answered_quickly`, three cases, each must finish in under a second | Proved on the `no_known_word` case, which takes 17 seconds without the fix. The other two cases take minutes without it, so they were left out of the check. |
+
+No test was deleted or loosened. Tests were only added. The guide page and the Task 4 entry above were corrected where they said a decimal comma is rejected.
+
+**Fixes proved**: the three above.
