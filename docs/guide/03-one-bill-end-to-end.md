@@ -285,13 +285,13 @@ The `X-API-Key` header holds a key. Three roles, each able to do what the one be
 ### When something fails
 
 - A file we cannot read (damaged, password-protected, too large) fails **at once** with a code such as `damaged_file`. Trying again would give the same answer, so it is not queued again.
-- A job that **crashes** (an error in a step, or the worker was killed) is tried again after a wait (30 seconds, then 60), up to three tries. Then it fails with `processing_failed`.
+- A job that **crashes** (an error in a step; or the worker was killed, in which case the job is found again when the service is next started) is tried again after a wait (30 seconds, then 60), up to three tries. Then it fails with `processing_failed`.
 - Each job has a **time limit** (`PADPP_JOB_SECONDS`, 300 by default). Over it the job fails with `timed_out`.
 - An error reply is `{"error": "<code>"}` and nothing else. FastAPI's own reply to a bad request repeats what it was sent, so we replaced it.
 
 ### Logs
 
-Every line is one JSON object on standard error. `log_event` accepts only the fields on a fixed list, and a value must be a number or a short code with no spaces. A name or an error message **cannot** be logged, because the function raises an error instead. Errors log the step and the error's type only. Even a library's own warnings come out as JSON with no message.
+Every line is one JSON object on standard error. `log_event` accepts only the fields on a fixed list, and a value must be a number or a short code with no spaces. The protection is the fixed list: there is no field for a name, a file name, a value or a message, so there is nowhere to put one. The check on the value is a second net, not a guarantee. It refuses anything with a space (a sentence, an error message), but a single word, such as a surname or an ID written without spaces, would pass it. So the code that logs must pass only codes, our own IDs, type names and numbers, and the tests check what each caller writes. Errors log the step and the error's type only. Even a library's own warnings come out as JSON with no message.
 
 ### Try it for real
 
@@ -302,7 +302,7 @@ mkdir ~/try && cd ~/try
 uv run --project /path/to/PADPP padpp
 ```
 
-Leave it running. In a second terminal, in the same folder:
+Leave it running (stop it with Ctrl-C: it stops quietly, and everything it prints is JSON). In a second terminal, in the same folder:
 
 ```
 KEY=$(grep '^PADPP_VIEWER_KEY=' .env | cut -d= -f2)
@@ -348,9 +348,9 @@ uv run pytest tests/classify tests/test_pipeline.py tests/test_worker.py tests/a
 ### What the panel might ask
 
 - **Why not send the job straight to the worker?** The upload must answer at once, and a crash must not lose the job. The queue is a table in the database, so a job survives a restart.
-- **What if the worker dies half way through a job?** The job stays "running". After the time limit and a minute more, another run takes it again (it counts as a try). On start the worker also puts any such job back in the queue.
+- **What if the worker dies half way through a job?** The job stays "running" in the database, and nothing notices until the service is started again: on start the worker puts every job still "running" back in the queue (the try already counted stays counted, so three tries is still the most). While the service runs, a dead worker is not restarted and `/health` still says `ok`. That is a known gap, listed in the build log, and not part of this task.
 - **Why two processes?** A slow or crashed job cannot stop the API from answering. The PDF reader is a third process inside the worker, with its own time and memory limit, so a hostile file cannot take the worker down.
-- **How do you know no name gets into a log?** `log_event` cannot be given one: it accepts only listed fields and only numbers or short codes. A test tries to log a name and expects an error. The running service is also tested: it uploads a bill whose file name holds the customer's name and checks every line of both streams.
+- **How do you know no name gets into a log?** `log_event` has no field for one: it accepts only listed fields, and only numbers or short codes with no spaces (a second net: a single word would pass it). A test tries to log a name in a sentence and expects an error. The running service is also tested: it uploads a bill whose file name holds the customer's name and checks every line of both streams.
 - **Why does the same file give the same ID?** So that a repeated upload is safe and costs nothing. The fingerprint uses a secret key, so someone with the database alone cannot test whether a given file is in it.
 - **Is `UNKNOWN` really safe?** It gets level RESTRICTED, no rules read it and (from Task 12) no LLM will ever be sent it. When unsure, we block.
 - **Why are keys made on first run only when there is no data?** New keys could not open data made with the old ones. In that case it stops and names the missing key, never its value.

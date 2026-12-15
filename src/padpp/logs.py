@@ -1,9 +1,12 @@
-"""Logging that cannot carry a personal value.
+"""Logging that is built to keep a personal value out.
 
 Every log line is one JSON object on standard error. A line may have only the fields in
-`FIELDS`, and each value must be a number, true, false, null or a short code with no spaces.
-So a person's name or an exception's message cannot get in, even by a slip: `log_event`
-refuses it with an error that names the field and never shows the value.
+`FIELDS`: there is no field for a message, a file name or a value, and that is the protection.
+On top of that, each value must be a number, true, false, null or a short code with no spaces,
+which refuses a sentence or an exception's message. It does not refuse a single word: one name,
+or an ID written without spaces, would pass the pattern. So what is passed to `log_event` must
+be a code, an ID of ours, a type name or a number, and a test per caller keeps it so. A refusal
+raises an error that names the field and never shows the value.
 """
 
 import json
