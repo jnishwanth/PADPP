@@ -939,3 +939,44 @@ Fewest missed is "All three" (14.4%). Within 1 point of it are GLiNER + Chitragu
 - Only English: the other languages need their own `config/languages/<code>.yaml` lists. An unknown language is read as English.
 - `PiiFinder.ready` is not yet read by the pipeline (Task 11 wires it and decides what "not ready" blocks).
 - Full suite with the models present: 2148 passed, 1 skipped, 163 xfailed.
+
+## Task 11: Cleaning text and deciding sensitivity
+
+**Added**
+- `src/padpp/privacy/clean_text.py`: `CleanText`, read-only, with `.text`, `.tokens`, `.allowed_numbers`, `.confirmed_public` and `.originals` (token to (kind, value), for the gateway's last scan). Its constructor needs a module-private key (`_MINT`); a subclass, a change, `pickle`, `copy` and JSON are all refused; `repr` and `str` show a count only.
+- `src/padpp/privacy/cleaner.py`: `neutralise` (swaps `<` `>` for `‹` `›`, same length), `clean(text, findings, book, rules, sensitivity, allowed, spans=None, *, ready)`, `confirm_public(text, findings, *, ready)`, and the errors `NotPublic` and `DetectionUnavailable` (neither says anything about the text).
+- `src/padpp/privacy/sensitivity.py`: `decide_sensitivity(doc_type, kinds, floor=RESTRICTED)`.
+- `pipeline.py`: the `clean` step now neutralises the text, runs the finder (with `known` = the personal fields the rules read, and `allowed` = the digits of the dates and amounts the rules read), decides the level, cleans the fields and the whole text with one `TokenBook`, saves the vault once, and records `hidden` (a count per kind, never a value) in the trace. `Result.clean_text` carries the `CleanText` (not stored, not sent in a reply; `None` when it could not be made).
+- `services.py`: `Services.finder` is built on first use (the web process never loads 7 GB), once per process per models folder when it is ready. `build_services(..., finder=)` lets a test pass its own.
+- Guide: part 2 of `docs/guide/04-finding-personal-data.md`.
+
+**Decisions**
+- `ready` is a required keyword of `clean` and `confirm_public`, with no default. The brief's signatures have none; a caller who forgets it gets a `TypeError` instead of an unchecked text. The brief's test line `confirm_public(text, find_ids(text))` therefore reads `confirm_public(text, find_ids(text), ready=True)` in `test_cleaner.py`. No assertion changed.
+- Models missing: `clean` raises `DetectionUnavailable`, the pipeline catches it, records `pii_detection: "unavailable"` in the trace and the warning `pii_detection_unavailable`, and `Result.clean_text` is `None`. The rules' own output still goes out with its output redaction, and the level still rises for what the ID layer could find.
+- Sensitivity: a notice is PUBLIC, INTERNAL with something personal; a spreadsheet INTERNAL, CONFIDENTIAL with something personal; a bill CONFIDENTIAL; deed and unknown RESTRICTED; an Aadhaar or a PAN anywhere makes it RESTRICTED. A kind is not personal only if it is named in `NOT_PERSONAL` (amount, extent, number, code, PIN code), so a new kind counts as personal. A type added later (EXT-1) passes its own `base_sensitivity` as `floor`.
+- `allowed` can never un-hide an ID: it is read only by the safety net (`leftovers.py`), which only looks at stretches no detector found. A test per ID shape checks it (`test_allowing_the_digits_of_an_id_does_not_unhide_it`). One thing it does allow: a long number that is not an ID and has the same digits as a date or an amount that the rules read, wherever it is printed.
+- `clean` hides a stretch as `rules.rule(kind, level).llm` says. Today no kind has `llm: mask`. If one did, the mask would be made from the whole stretch, which is wrong when the finder merged an ID with the words around it; that must be made from the ID piece before any kind gets `llm: mask`.
+- `spans`: parts of the text to keep. A part that cuts a value grows to hold all of it; parts that overlap are joined; the rest is joined with a line break. Nothing calls it yet (Task 14 passes the rules' `sections`).
+- The first pipeline step list is unchanged (`read, classify, rules, check, clean`): the finder and the decision are inside `clean`.
+
+**Tests added** (each seen failing first, for the missing module or attribute): `tests/privacy/test_sensitivity.py`, `tests/privacy/test_cleaner.py`, and the last third of `tests/test_pipeline.py`. They use a finder made of `IdShapes` and `ContextDetector` (fixture `fake_finder`), so no model loads. `tests/helpers.py` gained `Blind`, a detector that finds nothing, for the tests that must show a known value hiding by itself.
+
+**Changes to existing tests (said plainly)**
+- `tests/acceptance/test_uploading.py`: the `@pending("Task 11")` mark on `test_a_bill_holding_a_pan_rises_to_restricted` removed; the test is unchanged and passes. No other test names Task 11.
+- `tests/test_pipeline.py::test_running_again_replaces_the_old_vault_entries` asserted exactly 3 vault entries. The vault now also holds every value hidden in the text, so it asserts: the number of entries after a rerun equals the number after the first run, equals what the vault loads, and is at least 3. The point of the test (a rerun leaves no old entries) is the same.
+- `tests/acceptance/test_operations.py::with_property_tax` (setup of EXT-1, not an assertion): the copy of `src/padpp` now gets a copy of `config/` beside it, as in the repo. The detectors read their language files from beside the code (they ignore `PADPP_CONFIG_FOLDER`), and the copy had none, so the service could not build a finder. Commit `568d806`.
+- `tests/conftest.py`: the `services` fixture passes `fake_finder`, so no test loads the models unless it asks.
+
+**Fixes proved**
+- `prove_fix`: `e85d9d0` (the first import of torch printed a note and the model load drew a progress bar, both on stderr, so the logs were not only JSON) with `test_the_running_service_logs_only_json_without_personal_data`: PROVED. `e211121` (a type added later gives its own floor) with the sensitivity test and EXT-1: PROVED.
+- `prove_fix` said "can't tell" for `a4eb63b` (the pipeline) and `7a66397` (`CleanText` and the cleaner): later commits touch the same lines. So each check was proved by a mutation check: remove that one check in place, run its tests, see them fail, restore. All PROVED: the pipeline's neutralise (test: the finder is given text with no angle brackets); `clean`'s own neutralise; the known values passed to the finder; the `allowed` digits; the pipeline's passing of `ready`; `clean`'s refusal when not ready; `confirm_public`'s refusal; the `CleanText` key; its refusal to pickle; its `repr`; the sensitivity from what was found; the trace's counts; the quiet torch import. These are mutation checks and are not in git history.
+
+**Weak numbers, as they are**
+- On the fake deed (guide page, part 2) the real finder hid the words "Vendor" and "Purchaser" as people (30 PERSON stretches in all, many wrong), hid the document number, dates and amounts of the deed as unexplained numbers (the deed rules, Task 16, will say which are allowed), and did not hide the place name "Manachanallur". The wrongly hidden words cost the LLM some context. The missed place is a miss.
+- Text is cleaned as a whole, with the language of the first page.
+
+**Open**
+- The Task 10 finder reads language files from beside the code, not from `PADPP_CONFIG_FOLDER`. A service with a config folder elsewhere gets the rules from it and the detectors from the packaged one.
+- `PiiFinder([])` (no detector at all) lets Presidio load its own recognisers, which fail on a ten-digit number (`UK_NHS`). It cannot happen in the service, which always has `IdShapes`. Tests use `Blind` instead.
+- Loading the models takes seconds and several GB, on the first document, in the worker only.
+- The `CleanText` guard is a convention enforced by a test that reads the source, plus a key. Code in `privacy/` can make one; nothing stops a person who imports `_MINT` on purpose.

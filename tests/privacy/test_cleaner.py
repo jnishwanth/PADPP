@@ -333,3 +333,20 @@ def test_findings_that_overlap_are_refused(rules):
             frozenset(),
             ready=True,
         )
+
+
+# ---- `allowed` never lets an ID through ----
+
+
+@pytest.mark.parametrize(
+    "number",
+    ["4821 7736 1094", "482177361094", "90000 00012", "ABCDE1234F"],
+    ids=["aadhaar", "aadhaar-run", "phone", "pan"],
+)
+def test_allowing_the_digits_of_an_id_does_not_unhide_it(clean_it, number):
+    # The pipeline allows the digits of the dates and amounts it read. If an ID happened to
+    # have the same digits, the ID layer must still hide it: `allowed` only frees numbers that
+    # no detector explained.
+    digits = "".join(c for c in number if c.isdigit()) or number
+    done = clean_it(f"Ref {number} end", known=[], allowed=frozenset({digits, number}))
+    assert number not in done.text and "".join(number.split()) not in done.text.replace(" ", "")
