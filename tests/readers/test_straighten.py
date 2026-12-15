@@ -37,6 +37,7 @@ def test_a_page_that_is_already_straight_is_not_touched(page):
 def test_straightening_puts_the_rows_back_in_line(page):
     tilted = leaned(page, 3.0)
     again = straighten(tilted)
+
     # A straight page has rows of text that are sharp: dark rows and white gaps between them.
     def sharpness(image: np.ndarray) -> float:
         return float(np.var((255 - image.astype(np.float32)).sum(axis=1)))
