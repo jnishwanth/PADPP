@@ -500,23 +500,60 @@ def pieces(data: bytes, size: int = 32, every: int = 1024) -> list[bytes]:
 AUDIT_TABLES = ("access_log", "llm_calls")
 
 
-def blobs_of(service: Service, *document_ids: str) -> list[bytes]:
-    """Every stored value that belongs to these documents, in any table: bytes, and text of 32
-    characters or more (a fingerprint, or ciphertext written as base64)."""
-    found = []
+def looks_like_a_secret(text: str) -> bool:
+    """Text that is a key, a fingerprint or a ciphertext written out: hex or base64 of 32 or more
+    characters, with no spaces, braces or quotes, and a good mix of characters. A result stored
+    as JSON, or any sentence, is not one: two documents share long stretches of those."""
+    return bool(re.fullmatch(r"[A-Za-z0-9+/=_-]{32,}", text)) and len(set(text)) >= 10
+
+
+def _tables_with_rows(service: Service):
     for (table,) in service.sql("SELECT name FROM sqlite_master WHERE type = 'table'"):
+        if table.startswith("sqlite_"):
+            continue
         columns = [row[1] for row in service.sql(f"PRAGMA table_info('{table}')")]
-        if "document_id" in columns:
-            marks = ",".join("?" * len(document_ids))
-            rows = service.sql(
-                f"SELECT * FROM '{table}' WHERE document_id IN ({marks})", *document_ids
-            )
-            for value in (v for row in rows for v in row):
+        yield table, columns, service.sql(f"SELECT * FROM '{table}'")
+
+
+def blobs_of(service: Service, *document_ids: str) -> list[bytes]:
+    """Every stored key, fingerprint or ciphertext that belongs to these documents, in any table:
+    bytes, and text that `looks_like_a_secret`. The document's own ID is not one: the audit
+    tables may keep it."""
+    found = []
+    for _, columns, rows in _tables_with_rows(service):
+        if "document_id" not in columns:
+            continue
+        for row in rows:
+            if row[columns.index("document_id")] not in document_ids:
+                continue
+            for value in row:
                 if isinstance(value, bytes) and len(value) >= 16:
                     found.append(value)
-                elif isinstance(value, str) and len(value) >= 32:
+                elif (
+                    isinstance(value, str)
+                    and value not in document_ids
+                    and looks_like_a_secret(value)
+                ):
                     found.append(value.encode())
     return found
+
+
+def kept_values(service: Service, *erased_ids: str) -> list[bytes]:
+    """Every value stored in a row that has nothing to do with these documents. A slice of a trace
+    that is also here (say, the start of two result JSONs) shows nothing about what was erased."""
+    kept = []
+    for _, _, rows in _tables_with_rows(service):
+        for row in rows:
+            if not any(value in erased_ids for value in row):
+                kept += [
+                    v if isinstance(v, bytes) else str(v).encode() for v in row if v is not None
+                ]
+    return kept
+
+
+def pieces_only_in(trace: bytes, kept: list[bytes], every: int = 256) -> list[bytes]:
+    """The slices of a trace that no kept value holds."""
+    return [piece for piece in pieces(trace, every=every) if not any(piece in v for v in kept)]
 
 
 def rows_about(service: Service, *document_ids: str) -> list[str]:

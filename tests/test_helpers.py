@@ -1,9 +1,12 @@
 """Tests for the test helpers. A helper that misses a mistake would hide it in every test."""
 
 import functools
+import hashlib
 import io
 import json
 import re
+import sqlite3
+from contextlib import closing
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -15,7 +18,16 @@ from PIL import Image
 
 from synthetic.common import Truth, rupees
 from synthetic.generate import TEMPLATES, make
-from tests.acceptance.conftest import assert_error, assert_not_on_disk, cut_out, pieces
+from tests.acceptance.conftest import (
+    assert_error,
+    assert_not_on_disk,
+    blobs_of,
+    cut_out,
+    kept_values,
+    looks_like_a_secret,
+    pieces,
+    pieces_only_in,
+)
 from tests.helpers import (
     as_docx,
     as_image,
@@ -453,3 +465,74 @@ def test_an_error_reply_is_a_status_and_one_code():
 def test_an_error_reply_with_a_sentence_another_key_or_status_is_caught(status, text):
     with pytest.raises(AssertionError):
         assert_error(Reply(status, text), 404)
+
+
+# ---- what the erasure check takes for a trace ----
+
+
+@pytest.mark.parametrize(
+    "text,secret",
+    [
+        (hashlib.sha256(b"a").hexdigest(), True),  # hex, as a fingerprint
+        ("q83JHf0aP/+x9Zk2LmN7vB4cD5eR6tYu8wE1sA3dFg==", True),  # base64
+        ('{"document_type": "EB_BILL", "extracted_fields": {}}', False),  # JSON
+        ("The quick brown fox jumps over the lazy dog", False),
+        ("a" * 40, False),  # one character repeated is not a key
+        ("abc123", False),  # too short
+    ],
+)
+def test_only_hex_or_base64_text_counts_as_a_trace(text, secret):
+    assert looks_like_a_secret(text) is secret
+
+
+class Rows:
+    """The bit of the service that blobs_of and kept_values use."""
+
+    def __init__(self, tmp_path):
+        self.path = tmp_path / "x.db"
+
+    def sql(self, query, *values):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            return db.execute(query, values).fetchall()
+
+
+DIGEST = hashlib.sha256(b"gone").hexdigest()
+
+
+def result_json(owner: str) -> str:
+    """Two results that share long stretches, as any two documents' results do."""
+    fields = {
+        f"field_{n}": {"value": f"v{n}", "confidence": 0.9, "source": "deterministic"}
+        for n in range(60)
+    }
+    return json.dumps({"document_type": "EB_BILL", "owner": owner, **fields})
+
+
+def test_a_result_stored_as_text_is_no_trace_and_does_not_fail_a_kept_document(tmp_path):
+    service = Rows(tmp_path)
+    service.sql("CREATE TABLE results (document_id TEXT, body TEXT)")
+    service.sql("CREATE TABLE fingerprints (document_id TEXT, digest TEXT)")
+    for who in ("gone", "kept"):
+        service.sql("INSERT INTO results VALUES (?, ?)", who, result_json(who))
+    service.sql("INSERT INTO fingerprints VALUES (?, ?)", "gone", DIGEST)
+    service.sql(
+        "INSERT INTO fingerprints VALUES (?, ?)", "kept", hashlib.sha256(b"kept").hexdigest()
+    )
+
+    assert blobs_of(service, "gone") == [(DIGEST).encode()]  # the digest, not the result
+    # After erasing "gone", what is left is the kept document's rows. Slices of the result JSON
+    # all appear there, so a service that stores result JSON passes. The digest does not.
+    service.sql("DELETE FROM results WHERE document_id = 'gone'")
+    kept = kept_values(service, "gone")
+    assert pieces_only_in(result_json("gone").encode(), kept, every=1)  # slices that hold "gone"
+    shared = result_json("gone").encode().replace(b"gone", b"kept")
+    assert pieces_only_in(shared, kept, every=1) == []
+    assert pieces_only_in((DIGEST).encode(), kept) != []
+
+
+def test_the_documents_own_id_is_not_a_trace(tmp_path):
+    service = Rows(tmp_path)
+    service.sql("CREATE TABLE access_log (document_id TEXT, role TEXT)")
+    identifier = "0123456789abcdef0123456789abcdef"
+    service.sql("INSERT INTO access_log VALUES (?, ?)", identifier, "privileged")
+    assert blobs_of(service, identifier) == []

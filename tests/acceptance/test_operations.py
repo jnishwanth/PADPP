@@ -27,7 +27,9 @@ from tests.acceptance.conftest import (
     assert_error,
     assert_not_on_disk,
     blobs_of,
+    kept_values,
     pieces,
+    pieces_only_in,
     rows_about,
     stored_originals,
     visible,
@@ -444,8 +446,9 @@ def test_one_request_by_pan_erases_every_linked_document(service):
     assert rows_about(service, first_id, second_id) == []
 
     left = [path.read_bytes() for path in stored_files(service.data)]
+    kept = kept_values(service, first_id, second_id)
     for trace in traces:
-        assert not any(piece in data for piece in pieces(trace, every=256) for data in left)
+        assert not any(piece in data for piece in pieces_only_in(trace, kept) for data in left)
     assert_not_on_disk(service.data, first.truth)
     assert service.upload(first)["document_id"] != first_id  # a new upload is a new document
 
