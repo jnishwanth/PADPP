@@ -93,9 +93,12 @@ months:
 # Bills and deeds add theirs in later tasks.
 labels: {}
 
-# Words printed beside an ID that say what it is. The ID rules use them to read letters that
-# OCR mistook for digits (only after an Aadhaar word) and to tell a PIN code from any other
-# six-digit number (only after a PIN word).
+# Words printed beside an ID that say what it is. The ID rules use them to trust a PAN, GSTIN
+# or IFSC written in lower case, to read letters that OCR mistook for digits (only after an
+# Aadhaar word) and to tell a PIN code from any other six-digit number (only after a PIN word).
 id_words:
   aadhaar: [aadhaar, aadhar, adhaar, adhar, uidai, uid]
+  pan: [pan, permanent account number]
+  gstin: [gstin, gstn, gst]
+  ifsc: [ifsc]
   pincode: [pin code, pincode, pin, postal code, zip code, zip]

@@ -224,6 +224,44 @@ def test_a_full_stop_that_ends_a_sentence_is_not_a_decimal_point():
     assert kinds("Aadhaar 4821 7736 1094.") == [(Kind.AADHAAR, "4821 7736 1094")]
 
 
+@pytest.mark.parametrize(
+    "text,want",
+    [
+        ("PAN abcde1234f", (Kind.PAN, "abcde1234f")),
+        ("PAN Abcde1234F", (Kind.PAN, "Abcde1234F")),
+        ("33abcde1234f1z5", (Kind.GSTIN, "33abcde1234f1z5")),
+        ("GSTIN 33ABCDE1234F1z5", (Kind.GSTIN, "33ABCDE1234F1z5")),
+        ("IFSC code: sbin0001234", (Kind.IFSC, "sbin0001234")),
+        ("ifsc Sbin0001234.", (Kind.IFSC, "Sbin0001234")),
+    ],
+)
+def test_ids_in_lower_case_are_found(text, want):
+    assert kinds(text) == [want]
+
+
+@pytest.mark.parametrize(
+    "upper,lower,label",
+    [
+        ("ABCPE1234F", "abcpe1234f", "PAN"),
+        ("33ABCDE1234F1Z5", "33abcde1234f1z5", "GSTIN"),
+        ("SBIN0001234", "sbin0001234", "IFSC"),
+    ],
+)
+def test_lower_case_scores_lower_unless_a_label_is_just_before(upper, lower, label):
+    assert find_ids(upper)[0].score > find_ids(lower)[0].score > 0
+    assert find_ids(f"{label} {lower}")[0].score == find_ids(f"{label} {upper}")[0].score
+
+
+def test_lower_case_ids_do_not_swallow_ordinary_words():
+    assert kinds("the abcde1234fg and xabcde1234f and sbin00012345") == []
+
+
+def test_the_letters_of_other_alphabets_are_not_pan_letters():
+    # "K" is the Kelvin sign and "ſ" a long s: a case-blind pattern would take them for K and s.
+    assert kinds("PAN ABCDE1234\u212a") == []
+    assert kinds("sbin0001\u017f34") == []
+
+
 def test_a_label_word_inside_another_word_is_not_a_label():
     # "uid" sits inside "guide", and "pin" inside "spin".
     assert kinds("guide 4821 77B6 1O94") == []

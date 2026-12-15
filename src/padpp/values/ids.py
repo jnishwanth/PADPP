@@ -45,6 +45,8 @@ _AADHAAR_VALID, _AADHAAR_BAD = 0.95, 0.6
 _AADHAAR_LABEL_BONUS, _AADHAAR_MISREAD_PENALTY, _AADHAAR_BARE_PENALTY = 0.1, 0.1, 0.2
 # The fourth letter of a real PAN is one of these. Fakes use D, so it can only change the score.
 _REAL_PAN_FOURTH = frozenset("PCHFATBLJG")
+# A code in lower case is likelier to be a word or a typo, unless a label such as "PAN" is just before.
+_LOWER_CASE_SCORE = 0.5
 
 # Not preceded or followed by a letter, digit or underscore: "L0074471178961193" holds no ID.
 # Nor part of a decimal number: "Rs 9876543210.50" is an amount, not a phone.
@@ -54,9 +56,10 @@ _AADHAAR = re.compile(
     rf"{_START}[2-9BS]{_DIGIT_OR_MISREAD}{{3}}(?P<sep>[ -]?){_DIGIT_OR_MISREAD}{{4}}"
     rf"(?P=sep){_DIGIT_OR_MISREAD}{{4}}{_END}"
 )
-_PAN = re.compile(rf"{_START}[A-Z]{{5}}\d{{4}}[A-Z]{_END}")
-_GSTIN = re.compile(rf"{_START}\d{{2}}[A-Z]{{5}}\d{{4}}[A-Z][1-9A-Z]Z[0-9A-Z]{_END}")
-_IFSC = re.compile(rf"{_START}[A-Z]{{4}}0[A-Z0-9]{{6}}{_END}")
+# Letters are written a-zA-Z, not matched case-blind: that would also take the Kelvin sign for K.
+_PAN = re.compile(rf"{_START}[A-Za-z]{{5}}\d{{4}}[A-Za-z]{_END}")
+_GSTIN = re.compile(rf"{_START}\d{{2}}[A-Za-z]{{5}}\d{{4}}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]{_END}")
+_IFSC = re.compile(rf"{_START}[A-Za-z]{{4}}0[A-Za-z0-9]{{6}}{_END}")
 # 10 digits, first 6-9, grouped 5-5, 4-3-3 or 3-3-4 (or not grouped), after an optional +91, 91 or 0.
 _PHONE = re.compile(
     rf"{_START}(?P<prefix>(?:\+\s?91|91|0)[ -]?)?[6-9](?:\d{{4}}[ -]?\d{{5}}|\d{{3}}[ -]?\d{{3}}"
@@ -90,9 +93,9 @@ def find_ids(text: str, language: Language | None = None) -> list[Finding]:
     plain = to_ascii_digits(text)
     found = [
         *_aadhaar(plain, words.get("aadhaar", frozenset())),
-        *_simple(_GSTIN, Kind.GSTIN, plain, lambda match: 0.9),
-        *_simple(_PAN, Kind.PAN, plain, lambda match: _pan_score(match.group())),
-        *_simple(_IFSC, Kind.IFSC, plain, lambda match: 0.9),
+        *_coded(_GSTIN, Kind.GSTIN, plain, words, lambda match: 0.9),
+        *_coded(_PAN, Kind.PAN, plain, words, lambda match: _pan_score(match.group())),
+        *_coded(_IFSC, Kind.IFSC, plain, words, lambda match: 0.9),
         *_phones(plain),
         *_simple(_EMAIL, Kind.EMAIL, plain, lambda match: 0.95),
         *_pins(plain, words.get("pincode", frozenset())),
@@ -108,8 +111,21 @@ def _simple(pattern: re.Pattern, kind: Kind, text: str, score) -> list[Finding]:
     return [_finding(kind, match, score(match)) for match in pattern.finditer(text)]
 
 
+def _coded(pattern: re.Pattern, kind: Kind, text: str, words, score) -> list[Finding]:
+    """PAN, GSTIN and IFSC: letters and digits in a fixed shape, usually in capitals."""
+    label_words = words.get(kind.value.lower(), frozenset())
+    found = []
+    for match in pattern.finditer(text):
+        value = score(match)
+        lower = match.group() != match.group().upper()
+        if lower and not _words_before(label_words, text, match.start(), _LABEL_REACH):
+            value = min(value, _LOWER_CASE_SCORE)
+        found.append(_finding(kind, match, value))
+    return found
+
+
 def _pan_score(pan: str) -> float:
-    return 0.95 if pan[3] in _REAL_PAN_FOURTH else 0.8
+    return 0.95 if pan[3].upper() in _REAL_PAN_FOURTH else 0.8
 
 
 def _words_before(pattern_words: frozenset[str], text: str, end: int, reach: int) -> bool:
