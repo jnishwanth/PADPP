@@ -2,6 +2,8 @@
 
 Written by `evaluation/run.py` on 2026-12-15 20:52 UTC. Seeds 101 to 110 of every template, made fresh for this run. Numbers are as measured; nothing here is edited by hand.
 
+> **Note (post-submission).** The notice rows (and so the `all` row and the `summary` line of "Worst fields") were scored against `summary: null` in the notice truth, which counted every summary as wrong. `evaluation/score.py` now skips a summary the truth has none for. Those numbers are marked "to be re-measured" and will be replaced when the evaluation is run again with the models. Everything else is unchanged by that fix. The LLM call lines below now count per call sent. These marks and the wording of two lines (how matching is done, the spreadsheet, the tokens divisor) were edited by hand after the run; no measured number was.
+
 ## Rules only
 
 - Detector models loaded: **yes**
@@ -19,8 +21,8 @@ Written by `evaluation/run.py` on 2026-12-15 20:52 UTC. Seeds 101 to 110 of ever
 | deed_multi_scan | 10 | 10/10 | 509/550 | 92.5% | 1 |
 | deed_injection | 10 | 10/10 | 340/340 | 100.0% | 0 |
 | table_customers | 10 | 10/10 | 20/20 | 100.0% | 0 |
-| notice_circular | 10 | 10/10 | 40/50 | 80.0% | 0 |
-| **all** | 80 | | 1805/1860 | **97.0%** | |
+| notice_circular | 10 | 10/10 | 40/50 (to be re-measured) | 80.0% (to be re-measured) | 0 |
+| **all** | 80 | | 1805/1860 (to be re-measured) | **97.0%** (to be re-measured) | |
 
 ### Worst fields
 
@@ -28,7 +30,7 @@ Fields wrong in the most documents (synthetic seeds only).
 
 | Template | Field | Wrong in |
 |---|---|---|
-| notice_circular | summary | 10 |
+| notice_circular | summary | 10 (to be re-measured) |
 | deed_multi_scan | buyers.N.address | 8 |
 | deed_multi_scan | buyers.N.name | 5 |
 | deed_multi_scan | sellers.N.address | 5 |
@@ -46,7 +48,7 @@ Fields wrong in the most documents (synthetic seeds only).
 
 ### Finding personal data, by kind
 
-Precision: of the values hidden, the share that were personal. Recall: of the personal values, the share hidden. Counted on the text prepared for the LLM, so a document with no such text (no models, or a spreadsheet) is not counted.
+Precision: of the values hidden, the share that were personal. Recall: of the personal values, the share hidden. Counted on the text prepared for the LLM, which every document that was read gets, a spreadsheet's too (its personal columns are hidden whole, and about half of the values below are its cells). A run with no detector models makes no such text, and then nothing is counted. The match is lenient: a hidden piece of four or more letters and digits inside a personal value counts that value as caught, and a hidden span that holds one counts as right. The leak rate below is the strict measure.
 
 | Kind | Hidden | Right | Personal values | Caught | Precision | Recall |
 |---|---|---|---|---|---|---|
@@ -112,8 +114,8 @@ Milliseconds per step, median over completed documents.
 | deed_multi_scan | 10 | 10/10 | 509/550 | 92.5% | 1 |
 | deed_injection | 10 | 10/10 | 340/340 | 100.0% | 0 |
 | table_customers | 10 | 10/10 | 20/20 | 100.0% | 0 |
-| notice_circular | 10 | 10/10 | 40/50 | 80.0% | 0 |
-| **all** | 80 | | 1805/1860 | **97.0%** | |
+| notice_circular | 10 | 10/10 | 40/50 (to be re-measured) | 80.0% (to be re-measured) | 0 |
+| **all** | 80 | | 1805/1860 (to be re-measured) | **97.0%** (to be re-measured) | |
 
 ### Worst fields
 
@@ -121,7 +123,7 @@ Fields wrong in the most documents (synthetic seeds only).
 
 | Template | Field | Wrong in |
 |---|---|---|
-| notice_circular | summary | 10 |
+| notice_circular | summary | 10 (to be re-measured) |
 | deed_multi_scan | buyers.N.address | 8 |
 | deed_multi_scan | buyers.N.name | 5 |
 | deed_multi_scan | sellers.N.address | 5 |
@@ -139,7 +141,7 @@ Fields wrong in the most documents (synthetic seeds only).
 
 ### Finding personal data, by kind
 
-Precision: of the values hidden, the share that were personal. Recall: of the personal values, the share hidden. Counted on the text prepared for the LLM, so a document with no such text (no models, or a spreadsheet) is not counted.
+Precision: of the values hidden, the share that were personal. Recall: of the personal values, the share hidden. Counted on the text prepared for the LLM, which every document that was read gets, a spreadsheet's too (its personal columns are hidden whole, and about half of the values below are its cells). A run with no detector models makes no such text, and then nothing is counted. The match is lenient: a hidden piece of four or more letters and digits inside a personal value counts that value as caught, and a hidden span that holds one counts as right. The leak rate below is the strict measure.
 
 | Kind | Hidden | Right | Personal values | Caught | Precision | Recall |
 |---|---|---|---|---|---|---|
@@ -185,6 +187,7 @@ Milliseconds per step, median over completed documents.
 ### LLM calls, tokens and cost
 
 - Calls: 11 for 11 documents; outcomes: blocked_scan 10, not_found 1
-- Tokens: 733 in, 46 out; per document that called: 67 in, 4 out
+- 10 blocked before anything was sent, 1 sent
+- Tokens: 733 in, 46 out; per call sent: 733 in, 46 out
 - Cost: a local model costs no fee per token. For an external model, run again with --price-in and --price-out (per million tokens).
 
