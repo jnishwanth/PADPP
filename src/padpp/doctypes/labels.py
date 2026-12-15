@@ -9,9 +9,11 @@ the caller accepts, or else the cell directly below it in its column, as under a
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from decimal import Decimal
 
 from padpp.languages import Language, get_language
 from padpp.models import Page
+from padpp.values.numbers import parse_amount
 
 _CELL = re.compile(r"\S+(?: \S+)*")  # words one space apart make one cell
 _HAS_DIGIT = re.compile(r"\d")
@@ -184,7 +186,13 @@ def _last_amount(page: Page, cells, dashed, accept, language):
         _DASH.fullmatch(cells[j][0].strip()) for j in range(first)
     )
     for i in range(first, last):
-        if kinds[i] == "value" and _TWO_DECIMALS.search(cells[i][0]):
+        if (
+            kinds[i] == "value"
+            and _TWO_DECIMALS.search(cells[i][0])
+            and not _multiplies(
+                [cells[j][0] for j in range(first, last) if kinds[j] == "value"], cells[last][0]
+            )
+        ):
             beside = [kinds[j] for j in (i - 1, i + 1) if 0 <= j < len(cells)]
             doubt = doubt or "connector" not in beside
     if not _TWO_DECIMALS.search(cells[last][0]):
@@ -195,6 +203,15 @@ def _last_amount(page: Page, cells, dashed, accept, language):
                 break
     raw, cell_start, cell_end = cells[last]
     return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end), doubt
+
+
+def _multiplies(earlier: list[str], amount: str) -> bool:
+    """Whether the two numbers just before the amount, multiplied, give it (to a paisa)."""
+    numbers = [parse_amount(raw) for raw in earlier[-2:]]
+    total = parse_amount(amount)
+    if len(numbers) < 2 or total is None or None in numbers:
+        return False
+    return abs(numbers[0] * numbers[1] - total) <= Decimal("0.01")
 
 
 def _kind(raw: str, accept, words) -> str:

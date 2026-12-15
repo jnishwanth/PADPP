@@ -846,3 +846,35 @@ def test_other_ways_to_print_an_amount_are_not_flagged(printed):
 def test_a_dash_after_a_text_label_is_not_flagged():
     got = extract([(50, "Consumer No - 6049318275")])
     assert got["consumer_number"].value == "6049318275" and not got["consumer_number"].needs_review
+
+
+# ---- C5. Quantity times rate is the amount ----
+
+
+@pytest.mark.parametrize(
+    ("cells", "amount"),
+    [
+        ([(250, "104"), (300, "5.80"), (370, "603.20")], "603.20"),
+        ([(250, "2"), (300, "150.00"), (370, "300.00")], "300.00"),
+        ([(250, "104.50"), (310, "5.80"), (370, "606.10")], "606.10"),
+        ([(250, "1,000"), (310, "5.75"), (370, "5,750.00")], "5750.00"),
+    ],
+)
+def test_a_row_where_quantity_times_rate_is_the_amount_is_not_flagged(cells, amount):
+    got = extract([(50, "Energy Charges"), *cells])
+    assert got["energy_charges"].value == Decimal(amount)
+    assert not got["energy_charges"].needs_review and got["energy_charges"].confidence == 0.95
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [
+        [(250, "104"), (300, "5.80"), (370, "700.00")],
+        [(250, "300.00"), (320, "280.00")],
+        [(250, "104"), (300, "5.80"), (350, "603.19"), (400, "603.20")],
+    ],
+)
+def test_a_row_where_the_numbers_do_not_multiply_stays_flagged(cells):
+    got = extract([(50, "Energy Charges"), *cells])
+    settled(got["energy_charges"], Decimal("603.20"), Decimal("300.00"))
+    assert got["energy_charges"].needs_review
