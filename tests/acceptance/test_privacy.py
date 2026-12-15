@@ -8,7 +8,7 @@ from synthetic.generate import make
 from tests.acceptance.conftest import MODELS, assert_error, assert_not_on_disk, visible
 from tests.helpers import assert_no_pii, assert_processed, each_sample, redraw
 from tests.ocr_models import have_detector_models
-from tests.plugin import pending, req
+from tests.plugin import req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
 
@@ -101,7 +101,6 @@ def _kind(kind: str, value: str):
 
 
 @req("PII-2")
-@pending("Task 14")
 def test_one_bill_shows_a_token_a_mask_and_a_removal_and_the_file_decides(service):
     # One field is left to the LLM, so that the LLM is asked, with whatever the file says it may
     # see. A document with no LLM call has shown nothing of this requirement.
@@ -221,7 +220,6 @@ def test_vault_entries_vanish_once_their_time_is_up(service, days):
 
 
 @req("PII-5")
-@pending("Task 14")
 def test_prompts_and_results_hold_tokens_and_a_permitted_user_gets_originals(service):
     bill = make("bill_bescom", 1)
     service.forget_rule_results("consumer_name")

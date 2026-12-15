@@ -18,7 +18,7 @@ from tests.helpers import (
     redraw,
     wrong_fields,
 )
-from tests.plugin import REPO, pending, req
+from tests.plugin import REPO, req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
 OUTCOMES = {
@@ -49,7 +49,7 @@ NEVER_SENT = {"table_customers", "deed_injection"}
 
 
 @req("LEAK-1")
-@pytest.mark.parametrize("template", each_sample(built_in=14))
+@pytest.mark.parametrize("template", each_sample())
 def test_no_personal_value_reaches_any_llm(service, template):
     """Three versions of each sample. The rules find nothing, so the LLM is asked for every field."""
     service.forget_rule_results()
@@ -265,9 +265,8 @@ LEVELS = [
         "external",
         "cleaned",
         lambda: make("bill_bescom", 1),
-        marks=pending("Task 14"),
     ),
-    pytest.param("RESTRICTED", "local", "cleaned", bill_with_a_pan, marks=pending("Task 14")),
+    pytest.param("RESTRICTED", "local", "cleaned", bill_with_a_pan),
     pytest.param("RESTRICTED", "local", "cleaned", lambda: make("deed_simple", 1)),
 ]
 
@@ -330,7 +329,6 @@ def planted(what: str):
 
 
 @req("GW-3")
-@pending("Task 14")
 @pytest.mark.parametrize(
     "what",
     [
@@ -359,7 +357,6 @@ def test_a_value_the_detectors_missed_is_blocked_before_it_is_sent(service, what
 
 
 @req("GW-4")
-@pending("Task 14")
 @pytest.mark.parametrize("broken", ["not json", '{"other": 1}', '{"tariff_category": 5}'])
 def test_broken_replies_are_tried_three_times_then_the_rule_results_stand(service, broken):
     bill = make("bill_bescom", 1)
@@ -374,7 +371,6 @@ def test_broken_replies_are_tried_three_times_then_the_rule_results_stand(servic
 
 
 @req("GW-4")
-@pending("Task 14")
 def test_a_good_reply_after_a_broken_one_is_used(service):
     service.forget_rule_results("tariff_category")
     service.external_llm.replies = ["not json", fill(tariff_category="LT-1")]
@@ -385,7 +381,6 @@ def test_a_good_reply_after_a_broken_one_is_used(service):
 
 
 @req("GW-4")
-@pending("Task 14")
 @pytest.mark.parametrize("made_up", ["LT-9 Palace", "<PERSON_7>"])
 def test_an_answer_that_was_not_in_the_text_is_rejected(service, made_up):
     service.forget_rule_results("tariff_category")
@@ -423,7 +418,6 @@ def test_the_trap_deed_still_gets_its_rule_results(service):
 
 
 @req("GW-6")
-@pending("Task 14")
 def test_every_llm_call_is_logged_without_personal_data(service):
     bill = make("bill_bescom", 1)
     service.forget_rule_results()
@@ -444,7 +438,6 @@ def test_every_llm_call_is_logged_without_personal_data(service):
 
 
 @req("GW-6")
-@pending("Task 14")
 def test_a_blocked_call_is_logged_too(service):
     bill, value, forgotten = planted("a PAN")
     service.forget_rule_results(*forgotten)
@@ -518,7 +511,6 @@ def openai_server():
 
 
 @req("GW-7")
-@pending("Task 14")
 def test_the_same_bill_works_with_the_mock_and_with_an_openai_style_server(
     tmp_path: Path, capfd, openai_server
 ):

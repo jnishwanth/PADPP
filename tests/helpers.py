@@ -40,10 +40,7 @@ def each_sample(built_in: int = 0) -> list:
     both that and the reading of the sample are built."""
     params = []
     for template in TEMPLATES:
-        # Task 14 fills the gaps of bills and deeds through the gateway. A notice has no gaps: its
-        # summary is asked for as soon as notices are read (Task 18), so it never waits for 14.
-        wanted = 0 if template == "notice_circular" and built_in == 14 else built_in
-        task = max(wanted, NOT_READ_YET.get(template, 0))
+        task = max(built_in, NOT_READ_YET.get(template, 0))
         params.append(pytest.param(template, marks=[pending(f"Task {task}")] if task else []))
     return params
 

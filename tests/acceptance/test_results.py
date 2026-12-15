@@ -9,7 +9,7 @@ from synthetic.common import rupees
 from synthetic.generate import make
 from tests.acceptance.conftest import assert_error, visible
 from tests.helpers import assert_no_pii, digital, each_sample, flat_fields, redraw, wrong_fields
-from tests.plugin import pending, req
+from tests.plugin import req
 
 SHAPE = {
     "document_id",
@@ -161,7 +161,6 @@ def test_two_problems_get_two_warnings(service):
 
 
 @req("OUT-4")
-@pending("Task 14")
 def test_the_trace_lists_each_step_and_whether_and_how_an_llm_was_used(service):
     bill = make("bill_bescom", 1)
     body = service.upload(bill)

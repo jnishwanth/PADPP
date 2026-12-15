@@ -1352,3 +1352,52 @@ From the review (1 Critical, 3 Important, 1 Minor). One commit and test each, se
 - **I1 (fail closed)**: when the search was not complete (`searched.ready` False), cells of text columns are blank. Number, amount and date columns still show. The test `test_a_spreadsheet_that_the_finder_cannot_search_still_hides_personal_columns` did not itself assert the unsafe output, so it is unchanged; a new test asserts no free text is shown.
 - **I2 (Unicode headings)**: headings and config phrases are NFKC and case folded, and split only at spaces and punctuation, so Devanagari and Tamil words stay whole. Test with a Hindi and a Tamil heading in a test config. Added heading words dob, date of birth, passport, voter, licence, customer, surname, pincode. Passport, voter, licence and DOB use kind NUMBER (no better kind exists), so they hide the column but do not raise the level (NUMBER is not counted as personal): left open.
 - **M1**: `test_no_personal_value_reaches_any_llm[table_customers]` is pending "Task 14" again, with no hack. It would XPASS (nothing is sent), so `NEVER_SENT` templates must now also show an `llm` step with `used` False, which only Task 14 makes. That is stricter, not looser.
+
+## duet/finish: merging Tasks 12-18, Task 14's marks, and late fixes (15 Dec 2026)
+
+Done on a cloud machine with **no detector or OCR models** (Hugging Face and ModelScope were
+blocked) and no Splash. Nothing below was run with the models; the Mac must run it
+(docs/mac-runbook.md).
+
+**Merges.** `main` (Tasks 1-11, 15, 17, 19) took the branches for Tasks 12-14, 16 and 18. The
+pipeline keeps the spreadsheet hiding from main, the deed's free-text hiding from Task 16, and
+the notice summary from Task 18. `httpx2` moved to the main dependencies (the gateway needs it);
+`uv.lock` was edited by hand because `uv lock` could not reach download.pytorch.org: run
+`uv lock` on the Mac.
+
+**Tests changed (said here as the rules require).**
+- `tests/test_languages.py`: English now has labels for bills, notices and deeds (it listed only
+  the types of one branch).
+- `tests/doctypes/test_structured.py`: a spreadsheet's trace now ends with an `llm` step that
+  sends nothing (Task 14 adds it to every type); the check that no LLM is used now reads that
+  step and the `llm_calls` table. Stricter, not looser.
+- `tests/doctypes/conftest.py`: scanned samples skip when the OCR models are missing, as the
+  other OCR tests do.
+- `tests/integration/test_no_pii_reaches_llm.py`: the proof without models skips scans when the
+  OCR models are missing (nothing can be read, so nothing is proved).
+- **Task 14's `@pending` marks were removed** from the acceptance tests in test_gateway.py,
+  test_operations.py, test_privacy.py, test_reading.py, test_results.py and test_uploading.py,
+  because Task 14 is built. Here, with a light finder (ID shapes and context words only) put in
+  for a look, 166 passed and 20 failed. The 20 fail because names that only GLiNER or
+  Chitragupta find (bill holders in capitals, witnesses after "1.", spreadsheet notes, a notice's
+  officer) stay in the text, so the pre-send scan blocks the call or the leak check sees them.
+  **They must pass on the Mac with the models; if one does not, that is a real failure.**
+
+**Fixes found by the leak proof once deeds reached the LLM** (each with a test seen failing):
+- "NORTH BY - Plot No. 31-H" was read as a neighbour called "Plot No", because the full stop of
+  "No." counted as the end of the line. The scan then blocked every deed prompt.
+- A deed's price, stamp duty and fee were found only by the deed's rules. With the rules off
+  (LEAK-1) they reached the LLM. The context layer now hides an amount after a price label, and
+  the price in words after it (`price_labels` in config/languages/en.yaml).
+- A neighbour's surname that wrapped onto the next line of a boundary box was left in the text.
+  A line holding only one to three capitalised words after a name is now part of it.
+- A deed flagged `possible_injection` still asked the gateway, which sees only the sections
+  that can hold a gap and so may not see the trap. The flag now stops the call
+  (`skipped: possible_injection`).
+
+**Task 20.** `evaluation/run.py` and `evaluation/score.py` written, with tests of the scoring.
+A one-seed try here ran end to end; its numbers mean nothing without the models and are not
+kept. The held-out bill is left to Nish (it must be made without access to this code).
+
+**Not done.** Task 13's Splash benchmark (`benchmarks/llm_fill.py`). No numbers in
+evaluation/REPORT.md yet.

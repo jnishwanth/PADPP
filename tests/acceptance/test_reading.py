@@ -24,7 +24,7 @@ from tests.helpers import (
     table_as,
     wrong_fields,
 )
-from tests.plugin import pending, req
+from tests.plugin import req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
 
@@ -52,7 +52,6 @@ def test_spreadsheets_are_read_with_no_llm(service, kind):
 
 
 @req("STR-1")
-@pending("Task 14")  # it needs the LLM step, to show that a bill is sent where a table is not
 @pytest.mark.parametrize("kind", ["csv", "xlsx", "json"])
 def test_no_spreadsheet_reaches_an_llm_even_when_the_rules_find_nothing(service, kind):
     service.forget_rule_results()

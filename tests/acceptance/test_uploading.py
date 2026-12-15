@@ -163,7 +163,6 @@ def test_an_unknown_document_is_restricted(read_once):
 
 
 @req("CLS-3")
-@pending("Task 14")
 def test_the_type_is_decided_before_any_llm_is_asked(service):
     service.forget_rule_results()
     body = service.upload(make("bill_bescom", 1))
@@ -174,7 +173,6 @@ def test_the_type_is_decided_before_any_llm_is_asked(service):
 
 
 @req("CLS-3")
-@pending("Task 14")
 def test_an_unknown_document_never_reaches_an_llm(service):
     service.forget_rule_results()
     service.upload(make("bill_bescom", 1))

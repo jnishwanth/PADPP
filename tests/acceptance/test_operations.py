@@ -43,7 +43,7 @@ from tests.helpers import (
     wrong_fields,
 )
 from tests.ocr_models import have_detector_models
-from tests.plugin import REPO, pending, req
+from tests.plugin import REPO, req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
 KEYS = ["MASTER", "FINGERPRINT", "VIEWER", "PRIVILEGED", "ADMIN"]
@@ -484,7 +484,6 @@ def test_processing_again_after_a_crash_gives_the_same_result(service, tmp_path)
 
 
 @req("REL-2")
-@pending("Task 14")
 @pytest.mark.parametrize("failure", ["down", "slow"])
 def test_a_failing_llm_is_tried_three_times_with_longer_waits(service, failure):
     service.forget_rule_results("tariff_category")
@@ -533,7 +532,6 @@ def test_an_ocr_engine_that_keeps_failing_is_given_up_after_three_tries(service)
 
 
 @req("REL-3")
-@pending("Task 14")
 def test_rule_results_come_back_with_a_warning_when_the_llm_is_down(service):
     bill = make("bill_bescom", 1)
     service.forget_rule_results("tariff_category")
@@ -589,7 +587,6 @@ def metrics(service: Service) -> dict[str, float]:
 
 
 @req("OBS-2")
-@pending("Task 14")  # needs the LLM to be asked; the counts are built (Task 19)
 def test_documents_llm_calls_redactions_and_failures_are_counted(service):
     bill = make("bill_bescom", 1)
     service.upload(bill)
@@ -747,7 +744,6 @@ def test_a_new_type_works_with_one_folder_and_two_lines(tmp_path):
 
 
 @req("EXT-1")
-@pending("Task 14")
 def test_a_new_type_is_protected_before_any_llm_sees_it(tmp_path):
     import padpp.doctypes  # noqa: F401
 
@@ -761,7 +757,6 @@ def test_a_new_type_is_protected_before_any_llm_sees_it(tmp_path):
 
 
 @req("COST-1")
-@pending("Task 14")
 @pytest.mark.parametrize("template", ["bill_bescom", "bill_tangedco"])
 def test_a_complete_bill_makes_no_llm_call(service, template):
     for seed in (1, 2, 3):
