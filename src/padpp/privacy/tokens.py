@@ -1,0 +1,106 @@
+"""Gives each personal value in one document a token such as <PERSON_1>.
+
+The same person written two ways gets the same token. Two different people never do. When
+unsure, a value gets a new token: an extra token costs nothing, a wrong merge mixes up people.
+"""
+
+import unicodedata
+
+from padpp.models import Kind
+
+
+def _parts(value: str) -> list[str]:
+    """Words of a name: lower case, split at spaces and punctuation, not at vowel signs.
+
+    Tamil and Hindi letters carry combining marks, which `\\w` and `isalnum` treat as breaks,
+    so the test is the Unicode category: letters (L), marks (M) and numbers (N) stay.
+    """
+    words, current = [], []
+    for char in unicodedata.normalize("NFKC", value).casefold():
+        if unicodedata.category(char)[0] in "LMN":
+            current.append(char)
+        elif current:
+            words.append("".join(current))
+            current = []
+    if current:
+        words.append("".join(current))
+    return words
+
+
+def _same_part(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    # An initial stands for any word that starts with that letter.
+    return (len(a) == 1 and b.startswith(a)) or (len(b) == 1 and a.startswith(b))
+
+
+def _same_person(a: list[str], b: list[str]) -> bool:
+    """Every part of one pairs with a different part of the other. Same count, never a subset."""
+    if len(a) != len(b):
+        return False
+    return _pair_up(a, b, [False] * len(b))
+
+
+def _pair_up(a: list[str], b: list[str], used: list[bool]) -> bool:
+    if not a:
+        return True
+    for i, part in enumerate(b):
+        if not used[i] and _same_part(a[0], part):
+            used[i] = True
+            if _pair_up(a[1:], b, used):
+                return True
+            used[i] = False
+    return False
+
+
+class TokenBook:
+    """The tokens of one document, and the real value behind each."""
+
+    def __init__(self, document_id: str):
+        self.document_id = document_id
+        self._counts: dict[Kind, int] = {}
+        # token -> (kind, first spelling seen, every spelling seen as its comparable form)
+        self._entries: dict[str, tuple[Kind, str, list[list[str]]]] = {}
+        self._by_key: dict[tuple[Kind, str], str] = {}
+
+    def token_for(self, kind: Kind, value: str) -> str:
+        if kind == Kind.PERSON:
+            parts = _parts(value)
+            if parts:
+                return self._person(value, parts)
+        key = (kind, "".join(_parts(value)) or value.strip())
+        if key in self._by_key:
+            return self._by_key[key]
+        token = self._new(kind, value, [])
+        self._by_key[key] = token
+        return token
+
+    def _person(self, value: str, parts: list[str]) -> str:
+        exact = (Kind.PERSON, " ".join(sorted(parts)))
+        if exact in self._by_key:
+            return self._by_key[exact]
+        # A token fits only if the new spelling fits every spelling already under it, so
+        # "Kumar M" cannot join "K M" once "Karthik M" is there too. Two fits means we can't
+        # tell which person it is: a new token.
+        fits = [
+            token
+            for token, (kind, _, spellings) in self._entries.items()
+            if kind == Kind.PERSON and all(_same_person(parts, s) for s in spellings)
+        ]
+        if len(fits) == 1:
+            token = fits[0]
+            self._entries[token][2].append(parts)
+        else:
+            token = self._new(Kind.PERSON, value, [parts])
+        self._by_key[exact] = token
+        return token
+
+    def _new(self, kind: Kind, value: str, spellings: list[list[str]]) -> str:
+        number = self._counts.get(kind, 0) + 1
+        self._counts[kind] = number
+        token = f"<{kind.value}_{number}>"
+        self._entries[token] = (kind, value, spellings)
+        return token
+
+    def originals(self) -> dict[str, tuple[Kind, str]]:
+        return {token: (kind, value) for token, (kind, value, _) in self._entries.items()}

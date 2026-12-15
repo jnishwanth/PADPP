@@ -1,0 +1,127 @@
+# What an LLM is given (llm) and what our output shows (output), for every kind of value
+# at every sensitivity level. Each is one of:
+#   token   <PERSON_1>, the same one for the same person all through the document
+#   mask    XXXX-XXXX-1094, the end of an ID kept so people can tell two apart
+#   remove  gone
+# `vault` (optional) says whether the vault keeps the value `full` or only `mask`ed.
+# A kind or level missing from this file is treated as remove and vault mask: the strictest.
+
+# Names are tokens everywhere, even in a public notice that names an officer.
+PERSON:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+# A street address says where someone lives.
+ADDRESS:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+# A deed's village, taluk and district are hidden from viewers.
+PLACE:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+# Aadhaar: the LLM never needs it. Output shows XXXX-XXXX-1094. The vault keeps only the last four.
+AADHAAR:
+  PUBLIC: {llm: remove, output: mask, vault: mask}
+  INTERNAL: {llm: remove, output: mask, vault: mask}
+  CONFIDENTIAL: {llm: remove, output: mask, vault: mask}
+  RESTRICTED: {llm: remove, output: mask, vault: mask}
+
+# PAN: output shows XXXXX5678X. The vault keeps the whole number so a permitted user can restore it.
+PAN:
+  PUBLIC: {llm: token, output: mask, vault: full}
+  INTERNAL: {llm: token, output: mask, vault: full}
+  CONFIDENTIAL: {llm: token, output: mask, vault: full}
+  RESTRICTED: {llm: token, output: mask, vault: full}
+
+# Business tax number.
+GSTIN:
+  PUBLIC: {llm: token, output: mask}
+  INTERNAL: {llm: token, output: mask}
+  CONFIDENTIAL: {llm: token, output: mask}
+  RESTRICTED: {llm: token, output: mask}
+
+# Bank branch code.
+IFSC:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+PHONE:
+  PUBLIC: {llm: token, output: mask}
+  INTERNAL: {llm: token, output: mask}
+  CONFIDENTIAL: {llm: token, output: mask}
+  RESTRICTED: {llm: token, output: mask}
+
+EMAIL:
+  PUBLIC: {llm: token, output: mask}
+  INTERNAL: {llm: token, output: mask}
+  CONFIDENTIAL: {llm: token, output: mask}
+  RESTRICTED: {llm: token, output: mask}
+
+PINCODE:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+# Bill numbers are tokens.
+CONSUMER_NO:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+METER_NO:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+# Every field of a deed's property is hidden: survey and plot number, extent, place.
+SURVEY_NO:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+PLOT_NO:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+EXTENT:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+# The sale amount is treated as sensitive.
+AMOUNT:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+# A long number of a kind nobody has seen before.
+NUMBER:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}
+
+# A code mixing letters and digits, of a kind nobody has seen before.
+CODE:
+  PUBLIC: {llm: token, output: token}
+  INTERNAL: {llm: token, output: token}
+  CONFIDENTIAL: {llm: token, output: token}
+  RESTRICTED: {llm: token, output: token}

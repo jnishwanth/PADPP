@@ -1,0 +1,149 @@
+import pytest
+
+from padpp.models import Kind
+from padpp.privacy.tokens import TokenBook
+
+
+def test_same_person_same_token():
+    b = TokenBook("d1")
+    assert b.token_for(Kind.PERSON, "K. Murugan") == "<PERSON_1>"
+    assert b.token_for(Kind.PERSON, "MURUGAN K") == "<PERSON_1>"
+    assert b.token_for(Kind.PERSON, "Lakshmi") == "<PERSON_2>"
+
+
+def test_each_kind_counts_on_its_own():
+    b = TokenBook("d1")
+    assert b.token_for(Kind.PERSON, "Lakshmi") == "<PERSON_1>"
+    assert b.token_for(Kind.CONSUMER_NO, "12345") == "<CONSUMER_NO_1>"
+    assert b.token_for(Kind.PERSON, "Basavaraj") == "<PERSON_2>"
+    assert b.token_for(Kind.CONSUMER_NO, "99999") == "<CONSUMER_NO_2>"
+
+
+def test_the_book_knows_its_document():
+    assert TokenBook("d1").document_id == "d1"
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ("K. Murugan", "MURUGAN K"),
+        ("Murugan, K.", "k murugan"),
+        ("K.Murugan", "K Murugan"),
+        ("  Selvi   Ammal ", "AMMAL SELVI"),
+        ("S. Manimaran", "MANIMARAN S"),
+        ("K. S. Balakrishnan", "Balakrishnan K S"),
+        ("K. S. Balakrishnan", "Kumar Subramani Balakrishnan"),
+        ("Balakrishnan K S", "S K Balakrishnan"),
+        ("முருகன் க", "க முருகன்"),  # Tamil: the vowel signs are not word breaks
+        ("Mürugan K", "MÜRUGAN k"),
+    ],
+)
+def test_one_person_written_differently_has_one_token(first, second):
+    b = TokenBook("d1")
+    assert b.token_for(Kind.PERSON, first) == b.token_for(Kind.PERSON, second) == "<PERSON_1>"
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ("Murugan", "Murugan Selvaraj"),  # a subset of the parts is not the same person
+        ("Murugan Selvaraj", "Murugan"),
+        ("K. Murugan", "S. Murugan"),
+        ("K. Murugan", "Karthik K Murugan"),
+        ("Karthik Murugan", "Kumar Murugan"),
+        ("Murugan K", "Murugan Selvaraj K"),
+        ("முருகன்", "முருகன் செல்வராஜ்"),
+    ],
+)
+def test_two_different_people_have_two_tokens(first, second):
+    b = TokenBook("d1")
+    assert b.token_for(Kind.PERSON, first) != b.token_for(Kind.PERSON, second)
+
+
+def test_a_name_never_merges_on_a_subset_even_in_either_order_of_arrival():
+    for names in (["Murugan", "Murugan Selvaraj"], ["Murugan Selvaraj", "Murugan"]):
+        b = TokenBook("d1")
+        tokens = [b.token_for(Kind.PERSON, n) for n in names]
+        assert tokens == ["<PERSON_1>", "<PERSON_2>"] or tokens == ["<PERSON_1>", "<PERSON_2>"]
+        assert b.token_for(Kind.PERSON, "SELVARAJ MURUGAN") == b.token_for(
+            Kind.PERSON, "Murugan Selvaraj"
+        )
+
+
+def test_an_initial_cannot_pick_between_two_people_it_could_be():
+    # "K Murugan" could be either; guessing could mix up two people, so it gets its own token.
+    b = TokenBook("d1")
+    kumar = b.token_for(Kind.PERSON, "Kumar Murugan")
+    karthik = b.token_for(Kind.PERSON, "Karthik Murugan")
+    assert kumar != karthik
+    k = b.token_for(Kind.PERSON, "K Murugan")
+    assert k not in (kumar, karthik)
+    assert b.token_for(Kind.PERSON, "MURUGAN K") == k
+    assert b.token_for(Kind.PERSON, "karthik murugan") == karthik
+
+
+def test_a_later_full_name_joins_an_earlier_initial_but_cannot_then_join_a_rival():
+    b = TokenBook("d1")
+    first = b.token_for(Kind.PERSON, "K. Murugan")
+    assert b.token_for(Kind.PERSON, "Karthik Murugan") == first
+    # "Kumar" would also fit "K. Murugan", but it clashes with Karthik, who is already in.
+    assert b.token_for(Kind.PERSON, "Kumar Murugan") != first
+
+
+def test_a_name_with_no_letters_still_gets_a_token_and_the_same_again_matches():
+    b = TokenBook("d1")
+    assert b.token_for(Kind.PERSON, "...") == b.token_for(Kind.PERSON, " ... ")
+    assert b.token_for(Kind.PERSON, "...") != b.token_for(Kind.PERSON, "---")
+
+
+@pytest.mark.parametrize(
+    "kind, first, second",
+    [
+        (Kind.CONSUMER_NO, "1234 5678 90", "1234567890"),
+        (Kind.CONSUMER_NO, "1234-5678-90", "1234 5678 90"),
+        (Kind.PAN, "abcde5678f", "ABCDE 5678 F"),
+        (Kind.ADDRESS, "12, Gandhi Road,  Salem", "12 gandhi road salem"),
+        (Kind.AMOUNT, "1,00,000.00", "100000.00"),
+        (Kind.PLACE, "Salem", "SALEM."),
+    ],
+)
+def test_other_kinds_match_ignoring_spaces_punctuation_and_case(kind, first, second):
+    b = TokenBook("d1")
+    assert b.token_for(kind, first) == b.token_for(kind, second)
+
+
+def test_other_kinds_do_not_match_on_reordered_words():
+    b = TokenBook("d1")
+    assert b.token_for(Kind.ADDRESS, "Gandhi Road Salem") != b.token_for(
+        Kind.ADDRESS, "Salem Gandhi Road"
+    )
+
+
+def test_different_kinds_with_the_same_text_get_different_tokens():
+    b = TokenBook("d1")
+    assert b.token_for(Kind.PHONE, "9876543210") != b.token_for(Kind.NUMBER, "9876543210")
+
+
+def test_originals_gives_every_token_with_its_kind_and_first_spelling():
+    b = TokenBook("d1")
+    b.token_for(Kind.PERSON, "K. Murugan")
+    b.token_for(Kind.PERSON, "MURUGAN K")
+    b.token_for(Kind.AADHAAR, "4821 7736 1094")
+    assert b.originals() == {
+        "<PERSON_1>": (Kind.PERSON, "K. Murugan"),
+        "<AADHAAR_1>": (Kind.AADHAAR, "4821 7736 1094"),
+    }
+
+
+def test_originals_is_a_copy():
+    b = TokenBook("d1")
+    b.token_for(Kind.PERSON, "Lakshmi")
+    b.originals().clear()
+    assert len(b.originals()) == 1
+
+
+def test_two_books_do_not_share_tokens():
+    a, b = TokenBook("d1"), TokenBook("d2")
+    a.token_for(Kind.PERSON, "Lakshmi")
+    assert b.token_for(Kind.PERSON, "Basavaraj") == "<PERSON_1>"
+    assert "<PERSON_2>" not in b.originals()
