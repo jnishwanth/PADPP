@@ -5,13 +5,13 @@ random keys, and two spy LLMs that write down everything they are sent. A clock 
 that the test controls stand in for real time. Requests go through FastAPI's test client, and
 the worker is run by hand with `Worker.run_once()`.
 
-The names come from the plan ("The service as the tests see it", under Task 3). These tests
-also rely on the following, which the plan doesn't spell out:
+The names below are the service as the tests see it. These tests also rely on the following,
+which are assumptions about the service that nothing else states:
 
 - `build_services(providers=...)` takes the spies as `{"local": ..., "external": ...}`. A
   provider that can't be reached raises `ConnectionError` or `TimeoutError`.
 - `config/redaction.yaml` is laid out as `<KIND>: <LEVEL>: {llm: ..., output: ...}`, each
-  one `token`, `mask` or `remove`. A board file is as in the plan's Task 8 test.
+  one `token`, `mask` or `remove`. A board file is as in config/boards/.
 - A spreadsheet's result has the fields `row_count`, `columns` and `rows`. Each column is
   `{name, value_type, kind}`, and each row is a list of cells in the order of the columns.
 - `Services.tools.ocr_engine` is the OCR engine in use.
@@ -44,7 +44,7 @@ also rely on the following, which the plan doesn't spell out:
   either, apart from what `uv` itself says.
 - Tables that keep an erased document's ID are only the audit tables `access_log` and
   `llm_calls`. Every other table is emptied of it, and a table about a document has a
-  `document_id` column (`documents` has `id`).
+  `document_id` column (`documents` has `document_id` too).
 - GW-1 bans importing a network library and starting another program in `src/padpp/` outside
   `gateway/` and `setup_models.py`. It flags `subprocess`, `os.system`, `os.popen`,
   `asyncio.create_subprocess_exec` and `_shell`, and a module imported by a name worked out at

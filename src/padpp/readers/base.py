@@ -45,7 +45,7 @@ class PdfReader(Protocol):
 
 
 class OcrEngine(Protocol):
-    """Task 15 adds the engines."""
+    """An engine that reads the words of a picture. readers/ocr_rapidocr.py is the one in use."""
 
     name: str
     languages: frozenset[str]

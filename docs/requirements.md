@@ -1,12 +1,12 @@
 # Requirements and how each one is proved
 
-This list is our definition of done. It covers sections 4 to 7 of the brief. Each row marked with a task has at least one test in `tests/acceptance/` tagged with its ID. Run `uv run pytest --requirements` for the current status.
+This list is our definition of done. It covers sections 4 to 7 of the brief. Each row whose last column is a number has at least one test in `tests/acceptance/` tagged with its ID (`@req("ID")`). The number is the step of the build the row was finished in. It is a leftover of the plan that was used to build the service, and that plan is no longer in the repository; `tests/plugin.py` still reads it, to know which rows need a test. "Bonus" means no test. Run `uv run pytest --requirements` for the current status.
 
 The tests use the service from outside, as a user would. **LLM spies** are stand-in LLMs, one local and one external, that record everything sent to them.
 
 ## Uploading and classifying (4.1, 4.2)
 
-| ID | Requirement | What the test checks | Task |
+| ID | Requirement | What the test checks | Build step |
 |---|---|---|---|
 | ING-1 | Accept digital PDF, scanned PDF, PNG, JPG, DOCX, CSV, XLSX, JSON | Upload one of each. All are accepted and finish. | 17 |
 | ING-2 | Return an ID, process in the background | Upload returns 202 and an ID while the status is still `queued`. It later becomes `completed`. | 9 |
@@ -17,7 +17,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 
 ## Reading each type (4.3)
 
-| ID | Requirement | What the test checks | Task |
+| ID | Requirement | What the test checks | Build step |
 |---|---|---|---|
 | STR-1 | Spreadsheets are read without an LLM | CSV, XLSX and JSON all work and the LLM spies see nothing | 17 |
 | STR-2 | Work out columns, hide personal ones | Columns have types. Names, PAN and Aadhaar are hidden, even under an unhelpful heading. | 17 |
@@ -36,7 +36,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 
 ## Protecting personal data (4.4)
 
-| ID | Requirement | What the test checks | Task |
+| ID | Requirement | What the test checks | Build step |
 |---|---|---|---|
 | PII-1 | At least two detection methods | With any one layer switched off, the others still catch their own examples | 10 |
 | PII-2 | Masking, tokens and removal, set per field and level | One document shows all three. Editing `redaction.yaml` changes the result. | 14 |
@@ -47,7 +47,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 
 ## LLM gateway (4.5)
 
-| ID | Requirement | What the test checks | Task |
+| ID | Requirement | What the test checks | Build step |
 |---|---|---|---|
 | **LEAK-1** | **No sensitive value reaches an LLM** | **Every sample type, 3 versions each, with rules switched off so the LLM is asked as much as possible. No prompt contains any personal value.** | 18 |
 | GW-1 | One gateway for all LLM calls | No other code can import a network library | 12 |
@@ -60,7 +60,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 
 ## Results (4.6)
 
-| ID | Requirement | What the test checks | Task |
+| ID | Requirement | What the test checks | Build step |
 |---|---|---|---|
 | OUT-1 | JSON with type, level and fields hidden by default | For every sample, the reply fits the published shape and contains no personal value | 18 |
 | OUT-2 | Confidence and source on every field | Present on every field of every sample, with only allowed values | 18 |
@@ -70,7 +70,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 
 ## Tricky documents (section 8)
 
-| ID | Requirement | What the test checks | Task |
+| ID | Requirement | What the test checks | Build step |
 |---|---|---|---|
 | EDGE-1 | Rotated scans | A bill turned 90, 180 and 270 degrees, and tilted, is still read | 15 |
 | EDGE-2 | Partly unreadable text | A smudged field comes back empty or flagged for review, never confidently wrong | 15 |
@@ -79,7 +79,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 
 ## Non-functional (section 5), where a test makes sense
 
-| ID | Requirement | What the test checks | Task |
+| ID | Requirement | What the test checks | Build step |
 |---|---|---|---|
 | RUN-1 | One command to run | `uv run padpp` starts and `/health` answers | 9 |
 | SEC-1 | Secrets from the environment, none in the repo | No secret is found in tracked files. The service won't start with a missing key. | 9 |

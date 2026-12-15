@@ -1,5 +1,7 @@
 # Build log
 
+> This is the historical record of the build, kept as it was written. It mentions files and numbered tasks that no longer exist in the repository (AGENTS.md, docs/guide/, docs/superpowers/ with the plan and the spec, docs/mac-runbook.md, EXPLAIN.md). They were removed at submission. The section at the end, "Post-submission fixes", is the newest.
+
 One short entry per task: what was added, tests added, decisions made, fixes proved, and anything left open.
 
 ## Task 1: Project setup and the fix checker

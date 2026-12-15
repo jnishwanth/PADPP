@@ -21,8 +21,11 @@ uv run padpp
 The first start:
 - makes a `.env` with random keys (never commit it; it is in `.gitignore`);
 - downloads the detector models (GLiNER, Chitragupta) and the OCR models (RapidOCR) into
-  `models/`, once;
+  `models/`, once: about 4.1 GB, so allow some time and disk;
 - listens on http://127.0.0.1:8080.
+
+**Memory:** with the models loaded the service needs about 6 to 7 GB of RAM. On an 8 GB machine
+close other programs first, and do not run the whole test suite and the service together.
 
 Without the models (no network), the service still runs, but marks every document
 `pii_detection_unavailable` and **sends nothing to any LLM**.
@@ -61,8 +64,9 @@ curl -H "X-API-Key: $VIEWER" -F file=@samples/bill_bescom.pdf localhost:8080/doc
 curl -H "X-API-Key: $VIEWER" localhost:8080/documents/17brtkGvCMZXpTEaNIyMPA
 ```
 
-Real reply from a run on 15 Dec 2026, **without the detector models** (hence the warning), cut
-to a few fields:
+Real reply from a run on 15 Dec 2026, **taken without the detector models** (hence the warning)
+and before the fixes of 16 Dec, so with the models the trace shows more hidden values and the
+numbers of milliseconds differ. Cut to a few fields:
 
 ```json
 {
@@ -121,16 +125,21 @@ uv run pytest --requirements -q     # and a table of each requirement in docs/re
 uv run python -m evaluation.run --with-llm   # accuracy, PII recall, leaks, speed -> evaluation/REPORT.md
 ```
 
-Many tests need the models in `models/`. Run `uv run padpp` once first to fetch them, or those
-tests fail. Results, all measured on Nish's Mac (48 GB) on 16 Dec 2026:
+Many tests need the models in `models/`. Run `uv run padpp` once first to fetch them (stop it
+before running the tests: with the models loaded twice, a small machine runs out of memory). Tests
+that load a detector or OCR model directly are **skipped** with a reason when the model is
+missing. The acceptance and integration tests that send a document through the whole service
+**fail** without the detector models, because the service then sends nothing to an LLM by design.
+The full suite with the models needs about 6 to 7 GB of RAM. Results, all measured on Nish's Mac
+(48 GB) on 16 Dec 2026, on the submission commit:
 
 | What | Result | Where |
 |---|---|---|
 | Test suite, with the models | **3,254 passed, 9 failed**, 1 skipped (15 min 48 s) | `uv run pytest --requirements -q` |
 | Requirements met by tests | **48 of 61** (6 more are met by documents) | docs/requirements.md |
 | Field accuracy, seeds 101-110 (80 documents) | **97.0%** (1,805 of 1,860 fields); type right in 80 of 80 | evaluation/REPORT.md |
-| Finding personal data, same 80 documents | Recall **99.97%** (3,481 of 3,482 values; one PAN missed). Precision 96.0% for people and IDs, 83.9% over every kind (the catch-all NUMBER and CODE kinds over-hide) | evaluation/REPORT.md |
-| Personal values in prompts sent | **0** documents | evaluation/REPORT.md |
+| Finding personal data, same 80 documents | Recall **99.97%** (3,481 of 3,482 values; one PAN missed). Precision 96.0% for PERSON, ADDRESS, AADHAAR, PAN, PHONE and EMAIL together (2,851 of 2,970 hidden values, the sum of those rows of the table in REPORT.md), 83.9% over every kind (3,832 of 4,569; the catch-all NUMBER and CODE kinds over-hide). Matching is lenient: a hidden piece of four or more characters inside a value counts it as caught. About half of the values are spreadsheet cells | evaluation/REPORT.md |
+| Personal values in prompts sent | **0** documents, of **1** document whose prompt was sent (10 other calls were blocked before sending). The real proof is the spy test in tests/integration/test_no_pii_reaches_llm.py | evaluation/REPORT.md |
 | Time per document (median) | 0.9 s (notice) to 1.5 s (digital bill), 2.5 s (scanned bill), 3.7 s (3-page deed), 10.3 s (5-page scanned deed) | evaluation/REPORT.md |
 | PII detector choice (160 texts, 6,422 values) | GLiNER + Chitragupta + ID rules missed 6.2% of values (names 98.9% hidden, IDs 97.6%, **addresses only 63.8%**), wrongly hid 4.2% of other words | benchmarks/results/pii_detectors.md (run 15 Dec 2026) |
 | OCR engine choice (60 documents) | RapidOCR read 98.4% of values after clean-up, 0.66 s per page | benchmarks/results/ocr_engines.md |
@@ -145,15 +154,23 @@ Splash. The numbers are the same, because the rules filled almost every field: o
 10 (the notices' summaries) were blocked by the final scan and 1 was sent (733 tokens in, 46
 out) and found nothing. Why the summaries were blocked was not looked into.
 
-The 9 failing tests, and why:
+The 9 failing tests of the submission commit, and what was done after it:
 
-- Four come from known, fail-safe limits (DESIGN.md §7): the BESCOM tariff hidden inside a
+- Four came from known, fail-safe limits (DESIGN.md section 7): the BESCOM tariff hidden inside a
   model's address (GW-4, GW-7), a meter date read as a date of birth (COST-1), and a name that
-  runs into the label "Ward" (EXT-1).
-- One is a real fault not yet fixed: one person written two ways gets two tokens (PII-3).
-- Three are bugs in the tests themselves: the metrics test crashes in its own helper on a
-  damaged PDF (OBS-2), and two scans of the no-model sweep run without OCR instead of skipping.
+  runs into the label "Ward" (EXT-1). These requirement tests now ask the LLM for a field that
+  the final scan does not block, and the BESCOM tariff has its own strict `xfail` test.
+- One was a real fault: one person written two ways got two tokens (PII-3). A title ("Thiru.")
+  taken into the name in one place and not in another kept the two apart. Fixed in
+  `privacy/tokens.py`, with tests.
+- Three were bugs in the tests themselves: the metrics test crashed in its own helper on a
+  damaged PDF (OBS-2), and two scans of the no-model sweep ran without OCR instead of skipping
+  (checked: nothing personal was written). Fixed in the tests.
 - One is flaky (about 1 run in 6): a chance match of "31-H" in the SQLite file's bytes.
+
+After these fixes each of the eight was run again with the models, one at a time: they pass, and
+the BESCOM tariff test is an expected failure. The count for the whole suite with the models is
+to be re-measured; the table above is the submission commit's.
 
 ## Assumptions
 

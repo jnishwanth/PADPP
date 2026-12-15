@@ -2,7 +2,7 @@
 
 **Decided:** 15 Dec 2026, by Nish, after seeing the table below.
 **Choice:** GLiNER PII + Chitragupta, run inside Presidio together with our own ID-shape, context and known-value layers.
-**Replaces:** the design's starting pick, Presidio with spaCy and GLiNER (design section 10).
+**Replaces:** the design's starting pick, Presidio with spaCy and GLiNER (the design draft that DESIGN.md came from).
 
 ## In one paragraph
 
@@ -90,5 +90,5 @@ The design chose Presidio with GLiNER on trust. An earlier, smaller test (about 
 - The documents are fake, and we wrote the generator. The names come from our own lists.
 - The scanned documents were scored from their digital text, not from OCR.
 - English only.
-- These figures are for the detector layers alone. The finished finder adds the label words and the values the rules read. On the same 160 texts it missed 56 of 6,422 values (0.9%); see `benchmarks/finished_finder.py`. That is a best case, because the label rules were written while looking at these same fake documents. The final evaluation (Task 20) measures the finished system on documents it has not seen.
+- These figures are for the detector layers alone. The finished finder adds the label words and the values the rules read. On the same 160 texts it missed 56 of 6,422 values (0.9%); see `benchmarks/finished_finder.py`. That is a best case, because the label rules were written while looking at these same fake documents. The final evaluation (evaluation/REPORT.md) measures the finished system on documents it has not seen.
 - Part of the 4.18% wrongly hidden comes from Chitragupta tagging some ordinary dates as dates of birth. Those stay hidden even when the rules recognise the date.
