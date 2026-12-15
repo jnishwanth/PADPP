@@ -280,6 +280,12 @@ handle_labels:
     - upi
     - vpa
 
+# A place's name follows these. A TANGEDCO bill's section office serves one town, so it says
+# where the customer lives.
+place_labels:
+  PLACE:
+    - section
+
 # A person's name follows these. "North by" and the like are in name_alone_triggers: a name
 # after them counts only if it is all that is left on the line, because "North by : Land
 # belonging to X" holds a name only after "belonging to".

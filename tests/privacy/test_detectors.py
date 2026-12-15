@@ -96,6 +96,24 @@ def test_context_finds_accounts_cards_birth_dates_and_upi_ids_by_their_label(tex
     assert (kind, value) in values(ContextDetector(), text)
 
 
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        # A TANGEDCO bill's section office serves one town, so it says where the customer lives.
+        (" Section                                PERUNDURAI        Name   X", "PERUNDURAI"),
+        ("Section: Gobichettipalayam\n", "Gobichettipalayam"),
+    ],
+)
+def test_context_finds_a_place_by_its_label(text, value):
+    assert (Kind.PLACE, value) in values(ContextDetector(), text)
+
+
+@pytest.mark.parametrize("text", ["under Section 17 of the Act", "Section office: see below"])
+def test_a_place_label_wants_a_name_of_a_place(text):
+    # A number is not a place, and a word in small letters is not a name.
+    assert [v for k, v in values(ContextDetector(), text) if k is Kind.PLACE] == []
+
+
 def test_a_label_with_no_value_after_it_finds_nothing():
     for text in ("Date of birth: not given", "UPI id is optional", "account of the board"):
         assert values(ContextDetector(), text) == []

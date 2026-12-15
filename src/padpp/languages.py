@@ -44,6 +44,8 @@ class Language:
     number_labels: dict[str, frozenset[str]] = field(default_factory=dict)
     # Labels before a handle with an @ in it, by kind: {"CODE": {"upi id"}}.
     handle_labels: dict[str, frozenset[str]] = field(default_factory=dict)
+    # Labels before the name of a place, by kind: {"PLACE": {"section"}}.
+    place_labels: dict[str, frozenset[str]] = field(default_factory=dict)
     # Words before a name ("S/o"), words before a name that must be alone on its line ("North by"),
     # and titles that are not part of a name ("Thiru").
     name_triggers: frozenset[str] = frozenset()
@@ -118,6 +120,9 @@ def _build(data: dict) -> Language:
         },
         handle_labels={
             str(kind): _words(words) for kind, words in (data.get("handle_labels") or {}).items()
+        },
+        place_labels={
+            str(kind): _words(words) for kind, words in (data.get("place_labels") or {}).items()
         },
         name_triggers=_words(data.get("name_triggers")),
         name_alone_triggers=_words(data.get("name_alone_triggers")),
