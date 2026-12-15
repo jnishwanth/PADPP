@@ -614,6 +614,51 @@ GREEN, after: every crafted file, mine and the reviewer's, is refused in at most
 
 **Known risk**: a page can still be expensive in ways these checks miss. For example a small form drawn up to 5,000 times, each time reading as up to 2 MB of content, or very many small objects at the cap, or heavy vector graphics. Task 9's worker should put a time limit on each job, and kill the job if it runs over.
 
+## Task 7, fix round 3
+
+Round 2 was still open in three ways (files in the re-review folder, 2 KB or less each):
+- A. `tc.pdf`: negative character spacing stacks 1.9 million letters on one spot. One object, under 2 MB, and pdfium sees almost no characters. Read in full: 19.5 s, 4.3 GB.
+- B. A 100,000-character form drawn 4,000 times (938 bytes), also 1,000 characters 5,000 times and seven nested forms of 10: the content check counted a form once, and `get_textpage().count_chars()` itself then took 25 s and 22.9 GB.
+- C. (regression from round 2) A resource that is the reference `6 0 R` to itself made `_forms` loop for ever in `resolve1`.
+
+Ruling: stop adding size checks; run the PDF in a child process with hard ceilings, and keep cheap checks in front.
+
+**Commit 69e6fa8, the guard** (`pdf_guard.py`): (C) objects are resolved with our own `_resolve`: a seen set and a hop count, so a loop is `damaged_file` at once; (B) the cost of a page is its own content plus each form it draws, times the number of `Do` operators that draw it, forms inside forms by multiplying (memoised, so 10 million draws are one multiplication), refused over 2 MB; a form that draws itself is `too_large`; `count_chars` is no longer called on a page that draws forms. A name in `Do` may use `#41` escapes, and is decoded.
+Proof: `prove_fix.py --change 69e6fa8 --tests tests/readers/test_pdf_checks.py`: proved.
+
+**Commit f03830d, the sandbox** (`sandbox.py`, `Limits.max_seconds = 30`, `Limits.max_memory_bytes = 1 GiB`, `psutil` in the main dependencies): the guard and `read_words` both run in a child started with multiprocessing's `spawn`; words come back through a pipe; the parent polls the child's resident memory every 0.1 s and the clock, kills it at a limit and raises `too_large`; a child that dies gives `damaged_file`; only a code comes back from the child, never exception text. It uses `multiprocessing`, not `subprocess`, so GW-1 (which flags `subprocess`, `os.system` and asyncio subprocesses outside the gateway) is not touched.
+Proof: `prove_fix.py` said "can't tell" (undoing the commit removes `sandbox.py`, so the test file cannot even be imported). By hand in a scratch copy I put back only `document.py` as it was before the commit (so it reads in-process) and ran the negative-spacing test: it reads the file (code `read`) in more than 6 s and with a parent over 300 MB, so it fails. Each of the sandbox's parts was also seen to fail its own test when only it was removed: the time limit, the memory ceiling, the `damaged_file` code for a dead child, the reference-loop check, counting a form each time, and skipping the text page on pages with forms.
+
+**Tests** (written first, seen failing: guard tests timed out or counted wrongly; sandbox tests raised NotImplementedError from a stub): `test_pdf_sandbox.py` (the sandbox with fake readers that sleep, hog memory, crash, raise with a name in the message, and refuse; the eight tricks run end to end in a separate process with a 3 s and 400 MB limit, where the test measures both the parent and the largest child with `getrusage`; and the digital samples give exactly the same pages as reading them directly), `test_pdf_checks.py` (more checks), `crafted.py` (new builders), `fakes.py`.
+
+**Measured with the reviewer's 29 files** (limits 3 s and 400 MB): every one gives `read`, `too_large` or `damaged_file` in at most 2.1 s; the parent peaks at 49 MB and the largest child at 449 MB. Most are refused by the guard in 0.1 s. `tc.pdf` (1.2 s, 449 MB) and `nest_d3_f200.pdf` / `nest_d8_f4.pdf` (about 2 s, 430 MB) are stopped by the sandbox, which is what it is for. Files that read normally: `inline.pdf`, `manystreams.pdf`, `repeatstream.pdf`, `type3.pdf`, `unused_forms.pdf`, `xref_self.pdf`, `selfref_unused.pdf` (a reference nobody follows).
+**Cost**: starting the child takes 76 ms per document (measured, 3 documents).
+
+**Changes to existing tests**: the two readers defined inside tests (`Careless`, `Trusting`) moved to `tests/readers/fakes.py`, because the sandbox sends the reader to a new process by name; `Trusting` is replaced by `Fine`, which does the same job for that test. `test_a_pdf_that_breaks_the_reader_gives_no_detail_of_it` checked `__suppress_context__`; the error is now made in the parent from a code, so it has no context at all. The assertion became "no cause, and no context or a suppressed one": the same promise (nothing chained), written so that it holds for both. Nothing else was weakened.
+
+**Known risks**: the ceiling is polled every 0.1 s, so a child that takes memory very fast can pass it before it is stopped. On Linux a hard limit (`RLIMIT_AS`) in the child would close that, and is worth adding if the service runs there. Task 9's worker should still run every job with its own time limit, as the sandbox covers only the PDF step (not DOCX, and not what comes later). A script that starts the service must have `if __name__ == "__main__":`.
+
+## Task 7, fix round 4
+
+Four things found in the sandbox of round 3. One fix per commit, tests first, each proved with `scripts/prove_fix.py`.
+
+| Fix | Commit | Tests | Proof |
+|---|---|---|---|
+| The child was orphaned and unbounded when its parent was killed (SIGKILL or SIGTERM during a spinning read left it at 99% CPU with no limits). The child now watches `os.getppid()` from a thread and exits when the parent changes. As a backstop it has `RLIMIT_CPU` of the time limit plus 5 s. | b917bbb | `test_pdf_orphan.py::test_a_child_stops_when_its_parent_is_killed` (a helper process starts a spinning read; the test SIGKILLs the helper and asks that the child is gone within 6 s) | proved |
+| pdfminer warnings quote the document (`Cannot set non-stroke color: /'Lakshmikanth' is an invalid float value`, printed by `logging.lastResort`, in the child and in-process). The child calls `logging.disable(CRITICAL)` and points fd 1, fd 2 and `sys.stdout` and `sys.stderr` at the null device. In the parent, and in the guard and the pdfplumber reader on import, the `pdfminer`, `pdfplumber` and `pypdfium2` loggers are raised above CRITICAL, so in-process reads are quiet too (`quiet.py`). | 7e021de | `test_pdf_quiet.py`: a crafted file (`crafted.warning_pdf`) read in-process and through `read_document` prints nothing to stdout or stderr; a reader that prints from inside the child prints nothing | proved |
+| Memory reading failed open: `_memory` returned 0 on a `psutil` error, so a hog ran until the clock stopped it. Now two failed looks in a row are `too_large`, one is forgiven. On Linux the child also gets `RLIMIT_AS` (4 times the ceiling plus 2 GiB, since address space is more than memory in use), and a `MemoryError` there is `too_large`. | a65111e | `test_pdf_memory_reading.py` (two failures refuse within 3 s instead of waiting for the clock; one is forgiven) | proved |
+| The answer was unpickled in the parent, so a compromised child could run code there, and a wrong shape escaped as `AttributeError`. The child sends JSON with `send_bytes`; the parent reads it with `recv_bytes` (at most 128 MiB), checks every field (numbers are not booleans and are finite, a box has four numbers, text is text), takes an error code only if it is one of ours, and turns anything else into `damaged_file`. | 912141e | `test_pdf_answer.py` (a pickle, empty, not JSON, and 12 wrong shapes, each `damaged_file`; a reader that returns the wrong thing) | proved |
+
+Mutation checks: with only the parent watch taken out the orphan test fails; with only the logger silencing taken out of the reader the in-process test fails; with only the child's silencing taken out the chatty-reader test fails; with the two-in-a-row rule taken out, or changed so that it never reaches two, the memory test fails.
+
+**Not tested here, said plainly**: the `RLIMIT_AS` cap and the `RLIMIT_CPU` backstop. I am on macOS, which does not keep `RLIMIT_AS`. The test for it is skipped off Linux, so it has not run. The CPU backstop is set but the parent's clock always stops the child first, so no test can show it working on its own. `test_pdf_orphan.py` shows the parent watch, which is the main fix.
+
+**Notes for later tasks**
+- Concurrent reads multiply the ceiling. Each read has its own child with a ceiling of 1 GiB, so ten at once may use ten times that. Task 9's worker must limit how many PDFs it reads at once (or lower `max_memory_bytes`).
+- The service entry point needs `if __name__ == "__main__":`, because the spawned child imports the starting script again. The `padpp` command is a function in a module, so it is fine; a plain script that calls `read_document` at the top level is not.
+
+No existing test was changed or loosened this round.
+
 ## Task 8: Bill rules
 
 **Added**
@@ -682,50 +727,69 @@ A review found that the rules were perfect on our two generated layouts but gave
 - The meter factor (MF) is not applied: units = current - previous, as the bill's own check does. A bill with MF above 1 would raise `units_mismatch`, which is a safe failure (it asks the LLM).
 - Two board files with the same `board_name` are not refused; the later one wins in `not_charged`. Should be an error.
 - `HANDLERS` builds the handler from the packaged config at import. Task 9 should use `EbBill.from_config(settings.config_folder)`.
-## Task 7, fix round 3
 
-Round 2 was still open in three ways (files in the re-review folder, 2 KB or less each):
-- A. `tc.pdf`: negative character spacing stacks 1.9 million letters on one spot. One object, under 2 MB, and pdfium sees almost no characters. Read in full: 19.5 s, 4.3 GB.
-- B. A 100,000-character form drawn 4,000 times (938 bytes), also 1,000 characters 5,000 times and seven nested forms of 10: the content check counted a form once, and `get_textpage().count_chars()` itself then took 25 s and 22.9 GB.
-- C. (regression from round 2) A resource that is the reference `6 0 R` to itself made `_forms` loop for ever in `resolve1`.
+## Task 8, fix round 2
 
-Ruling: stop adding size checks; run the PDF in a child process with hard ceilings, and keep cheap checks in front.
+One principle replaces more layout rules: **when a rule is unsure, it says so.** The field keeps its best value, but `needs_review` is set and confidence drops to 0.5 (below `ASK_LLM`, 0.6), so it is a gap, an LLM is asked, and a person sees it. It can never come back confidently wrong. In code: `_Found.doubtful` and `DOUBTFUL = 0.5` in `handler.py`. Tests are in `tests/doctypes/test_bill_layouts.py` (`settled(field, *right)`: right, empty, or flagged below 0.6). Seeds 1 to 100 of both bills: 4,000 of 4,000 right, and none flagged.
 
-**Commit 69e6fa8, the guard** (`pdf_guard.py`): (C) objects are resolved with our own `_resolve`: a seen set and a hop count, so a loop is `damaged_file` at once; (B) the cost of a page is its own content plus each form it draws, times the number of `Do` operators that draw it, forms inside forms by multiplying (memoised, so 10 million draws are one multiplication), refused over 2 MB; a form that draws itself is `too_large`; `count_chars` is no longer called on a page that draws forms. A name in `Do` may use `#41` escapes, and is decoded.
-Proof: `prove_fix.py --change 69e6fa8 --tests tests/readers/test_pdf_checks.py`: proved.
+| Commit | Problem | Fix | Tests (failing before) | prove_fix |
+|---|---|---|---|---|
+| `0996ea5` | `Tax Colony, Phase 2`, `Units Layout`, `Tariff Road`, `Name Plate Street`, `Consumption Rd` as line 2 and `12 Tariff Road, Mysuru` were cut at 0.95 with no flag. | A word counts as a label start only when a gap, a colon, the end of the cell, a value (a word with a digit) or another label follows it. `Tariff Road` keeps going. When a stop or a cut still shortens a block, the address is flagged. `blocks.block_below` reports `shortened`. | 14 failed | Proved |
+| `3dc6bb4` | Tight rows whose first cell is not a field label (`Sanctioned Load (kW) 2.00`, `Meter ID ZZ123`, `GSTIN ...`, `RR No. ...`, `Bill No. ...`, `Phone ...`) were swallowed into the address. | A line whose first cell is followed at once by a lone number or ID is a label and its value, and ends the block (flagged). A block longer than `max_address_lines` (board file key, default 4, 1 to 20) keeps its first lines and is flagged. | 9 failed | Proved |
+| `510029b` | `Consumer Name` with `Phone No`, `Billing Cycle` or `Mobile` beside it gave the heading as the name at 0.95. | For the name, if the cell under the label is a known heading the two columns are labels and values, and the cell beside is the value. Otherwise, if the cell beside has a cell under it, the cell under the label is preferred and the hit is flagged. A name with nothing below it is clean. | 4 failed | Proved |
+| `2ea4015` | `Fixed Charges 300.00 280.00` gave 280.00 at 0.95. | A cell of only numbers and rate or unit words (`@`, `at`, `kWh`, `Rs 5.80 per unit`) is a connector and is stepped over (new `rate_words` in `en.yaml`). Two cells with two decimals before the amount are flagged unless a connector stands beside the earlier one. A whole number followed by a two-decimal cell after anything that is not a label (`2 - 300.00`) is flagged. A box beside the row (`Balance as of ... 3,200.00`) still is not reached. | 6 failed | Proved |
+| `b8d6216` | Spaced minus. | Test only: `Net Payable Amount - 250.00` gives 250.00, and the total check flags the bill when another charge is present (`total_mismatch` lowers the fields below `ASK_LLM`). | passes at once | n/a |
 
-**Commit f03830d, the sandbox** (`sandbox.py`, `Limits.max_seconds = 30`, `Limits.max_memory_bytes = 1 GiB`, `psutil` in the main dependencies): the guard and `read_words` both run in a child started with multiprocessing's `spawn`; words come back through a pipe; the parent polls the child's resident memory every 0.1 s and the clock, kills it at a limit and raises `too_large`; a child that dies gives `damaged_file`; only a code comes back from the child, never exception text. It uses `multiprocessing`, not `subprocess`, so GW-1 (which flags `subprocess`, `os.system` and asyncio subprocesses outside the gateway) is not touched.
-Proof: `prove_fix.py` said "can't tell" (undoing the commit removes `sandbox.py`, so the test file cannot even be imported). By hand in a scratch copy I put back only `document.py` as it was before the commit (so it reads in-process) and ran the negative-spacing test: it reads the file (code `read`) in more than 6 s and with a parent over 300 MB, so it fails. Each of the sandbox's parts was also seen to fail its own test when only it was removed: the time limit, the memory ceiling, the `damaged_file` code for a dead child, the reference-loop check, counting a form each time, and skipping the text page on pages with forms.
+**Known limit (recorded on purpose)**: a bill that really prints a credit as `- 250.00` loses its sign, because round 1 made a stand-alone dash a separator. It is not silent: with any other charge on the bill the total no longer adds up. With no other charge it is not caught.
 
-**Tests** (written first, seen failing: guard tests timed out or counted wrongly; sandbox tests raised NotImplementedError from a stub): `test_pdf_sandbox.py` (the sandbox with fake readers that sleep, hog memory, crash, raise with a name in the message, and refuse; the eight tricks run end to end in a separate process with a 3 s and 400 MB limit, where the test measures both the parent and the largest child with `getrusage`; and the digital samples give exactly the same pages as reading them directly), `test_pdf_checks.py` (more checks), `crafted.py` (new builders), `fakes.py`.
+**Changed tests**: none deleted or loosened. `test_an_integer_before_text_before_the_amount_is_not_the_charge` was rewritten in this round (before its commit) to use a dash, since `Rs 5.80 per unit` is now a connector and the amount is read cleanly.
 
-**Measured with the reviewer's 29 files** (limits 3 s and 400 MB): every one gives `read`, `too_large` or `damaged_file` in at most 2.1 s; the parent peaks at 49 MB and the largest child at 449 MB. Most are refused by the guard in 0.1 s. `tc.pdf` (1.2 s, 449 MB) and `nest_d3_f200.pdf` / `nest_d8_f4.pdf` (about 2 s, 430 MB) are stopped by the sandbox, which is what it is for. Files that read normally: `inline.pdf`, `manystreams.pdf`, `repeatstream.pdf`, `type3.pdf`, `unused_forms.pdf`, `xref_self.pdf`, `selfref_unused.pdf` (a reference nobody follows).
-**Cost**: starting the child takes 76 ms per document (measured, 3 documents).
+**Decisions**
+- A stop by a label row, which is the normal end of an address, is flagged too, as asked. In the 200 generated bills it never fires (the block ends by distance), so none of them is flagged. On a real bill where a label row follows an address closely, the address will be flagged and sent to the LLM. That is the price of not guessing.
+- Two-column layouts with a label we do not know (`Consumer Name | ASHA RAO` over `Phone No | 9000000001`) are flagged. They look the same as headings over values.
 
-**Changes to existing tests**: the two readers defined inside tests (`Careless`, `Trusting`) moved to `tests/readers/fakes.py`, because the sandbox sends the reader to a new process by name; `Trusting` is replaced by `Fine`, which does the same job for that test. `test_a_pdf_that_breaks_the_reader_gives_no_detail_of_it` checked `__suppress_context__`; the error is now made in the parent from a code, so it has no context at all. The assertion became "no cause, and no context or a suppressed one": the same promise (nothing chained), written so that it holds for both. Nothing else was weakened.
+**Open** (from round 1, unchanged): meter factor not applied; two board files with the same `board_name` are not refused; dates and numbers use the packaged language file.
 
-**Known risks**: the ceiling is polled every 0.1 s, so a child that takes memory very fast can pass it before it is stopped. On Linux a hard limit (`RLIMIT_AS`) in the child would close that, and is worth adding if the service runs there. Task 9's worker should still run every job with its own time limit, as the sandbox covers only the PDF step (not DOCX, and not what comes later). A script that starts the service must have `if __name__ == "__main__":`.
+## Task 8, fix round 3
 
-## Task 7, fix round 4
+Same bar: right value, `None`, or flagged below 0.6, never wrong at 0.6 or above. Seeds 1 to 100 of both bills: 4,000 of 4,000 right, none flagged. Tests are in `tests/doctypes/test_bill_layouts.py`, section "Round 3".
 
-Four things found in the sandbox of round 3. One fix per commit, tests first, each proved with `scripts/prove_fix.py`.
+| Commit | Problem | Fix | Tests (failing before) | prove_fix |
+|---|---|---|---|---|
+| `5d5a2bb` | `Consumer Name | Category` with `RAVI KUMAR` under the label and nothing under `Category` returned `Category` at 0.95. | If the cell under the label is not a heading and the field accepts it, it is preferred and the hit is flagged, whether or not anything stands under the cell beside the label. A heading under the label still means two columns of labels and values (clean). | 2 failed | Proved |
+| `30ccb72` | A colon list (`Consumer Name: RAVI KUMAR` over `Service Address: 12 MG ROAD,`) was flagged at 0.5. | A cell that starts with a known label and a colon counts as a heading. | 3 failed | Proved |
+| `ea2e08e` | `Phase | Single`, `Billing Cycle | Monthly`, `Supply Voltage 230V Single Phase` and `Meter Readings for Meter ID ZZ2243598` were joined into a stacked or labelled address. | `block_below(foreign=...)`: a line with no comma and no 6-digit PIN code ends the block (flagged) if it has 3 words or fewer with another cell beside it, or holds a word from the new `block_words` list (`meter`, `voltage`, `phase`, ...). The name line under a name label is not asked. | 9 failed | Proved |
+| `9fda1fe` | `Net Payable Amount - 250.00` alone gave +250.00 at 0.95. | Any amount field whose value follows a dash with a space after it (or a dash cell of its own) is flagged. A colon, `=`, a glued minus and a text label with a dash (`Consumer No - 6049318275`) are not. | 5 failed | Proved |
+| `39dd2e3` | `104  5.80  603.20` was always flagged. | If the two numbers before the amount multiply to it within 0.01, the row is not flagged. | 4 failed | Proved |
 
-| Fix | Commit | Tests | Proof |
+**Decisions**
+- I did not add "a line much shorter than the line above is another kind". It conflicts with round 2, which requires `Tariff Road` and `Units Layout` to stay in an address as a last line. `tariff` is not in `block_words` for the same reason.
+- The rule for item 3 asks every line after the first of a stacked block, and every continuation of a labelled address.
+
+**Known limits (left on purpose)**
+- A spaced dash before an amount flags every bill whose board prints `Label - value`. Cost: those bills go to the LLM. A board that does this should be given a `labels` entry that includes the dash, once the flag proves too noisy.
+- A line of an address with no comma and no PIN code, 3 words or fewer, with a cell beside it (`PHASE 2   Supply ...`) is cut and flagged.
+- A two-column list with a label we do not know is still flagged, since it looks the same as headings over values.
+- Items from earlier rounds that remain open: meter factor not applied; two board files with the same `board_name` not refused; dates and numbers use the packaged language file.
+
+## Task 8, fix round 4
+
+A single-cell line that no rule recognises, set tight at the same left edge under an address (`Page 1 of 2`, `Thank you for paying on time`, `Bill No: 0006659527`, `Date: 18-06-2026`, `Domestic`, `Account Number ZB93450000200432 Bank Example`), was joined at 0.95.
+
+| Commit | Fix | Tests (failing before) | prove_fix |
 |---|---|---|---|
-| The child was orphaned and unbounded when its parent was killed (SIGKILL or SIGTERM during a spinning read left it at 99% CPU with no limits). The child now watches `os.getppid()` from a thread and exits when the parent changes. As a backstop it has `RLIMIT_CPU` of the time limit plus 5 s. | b917bbb | `test_pdf_orphan.py::test_a_child_stops_when_its_parent_is_killed` (a helper process starts a spinning read; the test SIGKILLs the helper and asks that the child is gone within 6 s) | proved |
-| pdfminer warnings quote the document (`Cannot set non-stroke color: /'Lakshmikanth' is an invalid float value`, printed by `logging.lastResort`, in the child and in-process). The child calls `logging.disable(CRITICAL)` and points fd 1, fd 2 and `sys.stdout` and `sys.stderr` at the null device. In the parent, and in the guard and the pdfplumber reader on import, the `pdfminer`, `pdfplumber` and `pypdfium2` loggers are raised above CRITICAL, so in-process reads are quiet too (`quiet.py`). | 7e021de | `test_pdf_quiet.py`: a crafted file (`crafted.warning_pdf`) read in-process and through `read_document` prints nothing to stdout or stderr; a reader that prints from inside the child prints nothing | proved |
-| Memory reading failed open: `_memory` returned 0 on a `psutil` error, so a hog ran until the clock stopped it. Now two failed looks in a row are `too_large`, one is forgiven. On Linux the child also gets `RLIMIT_AS` (4 times the ceiling plus 2 GiB, since address space is more than memory in use), and a `MemoryError` there is `too_large`. | a65111e | `test_pdf_memory_reading.py` (two failures refuse within 3 s instead of waiting for the clock; one is forgiven) | proved |
-| The answer was unpickled in the parent, so a compromised child could run code there, and a wrong shape escaped as `AttributeError`. The child sends JSON with `send_bytes`; the parent reads it with `recv_bytes` (at most 128 MiB), checks every field (numbers are not booleans and are finite, a box has four numbers, text is text), takes an error code only if it is one of ours, and turns anything else into `damaged_file`. | 912141e | `test_pdf_answer.py` (a pickle, empty, not JSON, and 12 wrong shapes, each `damaged_file`; a reader that returns the wrong thing) | proved |
+| `b4420f9` | An address, stacked or labelled, ends on the first line that holds a PIN code: six digits standing alone, the first not 0 (`(?<!\d)[1-9]\d{5}(?!\d)`). Whatever is under that line belongs to something else, and the block is not flagged, since a PIN code is where an address ends. A PIN code on the first line ends it there. With no PIN line the old limits apply. `block_below(last_line=...)`. | 18 failed (six lines, in a stacked address, in a labelled one, and after a PIN on the first line). `Tariff Road` and `Units Layout` still join; `012345`, `1234567`, `56000` and `5600011` do not end an address. | Proved |
 
-Mutation checks: with only the parent watch taken out the orphan test fails; with only the logger silencing taken out of the reader the in-process test fails; with only the child's silencing taken out the chatty-reader test fails; with the two-in-a-row rule taken out, or changed so that it never reaches two, the memory test fails.
+Seeds 1 to 100: 4,000 of 4,000 right, none flagged.
 
-**Not tested here, said plainly**: the `RLIMIT_AS` cap and the `RLIMIT_CPU` backstop. I am on macOS, which does not keep `RLIMIT_AS`. The test for it is skipped off Linux, so it has not run. The CPU backstop is set but the parent's clock always stops the child first, so no test can show it working on its own. `test_pdf_orphan.py` shows the parent watch, which is the main fix.
+**Tests changed (stated, not loosened)**: 16 earlier tests in `test_bill_layouts.py` put a row under an address whose last line held a PIN code (`BENGALURU - 560001`), and expected the row to be cut and flagged by the stop or foreign-row rules. Now the PIN code ends the block first, with no flag, so those tests could no longer reach the rules they were written for. Their address now ends `BENGALURU,` (no PIN, constant `NO_PIN`), and their assertions are unchanged: the same value, flagged. The PIN case is tested by the new tests. `test_if_the_name_line_is_missing...` was changed the same way (its first line was `12 MG ROAD, BENGALURU - 560001`; it is now `12 MG ROAD,`).
 
-**Notes for later tasks**
-- Concurrent reads multiply the ceiling. Each read has its own child with a ceiling of 1 GiB, so ten at once may use ten times that. Task 9's worker must limit how many PDFs it reads at once (or lower `max_memory_bytes`).
-- The service entry point needs `if __name__ == "__main__":`, because the spawned child imports the starting script again. The `padpp` command is a function in a module, so it is fine; a plain script that calls `read_document` at the top level is not.
-
-No existing test was changed or loosened this round.
+**Known limits (added)**
+- `block_words` (`consumption`, `supply`, `load`, `cycle`, `meter`, `phase`, `reading`, ...) cut a real address line that has no comma and no PIN code, such as `Consumption Rd` or `Meter Road`. The result is a short address, flagged.
+- A name followed by a row with a label we do not know (`Mobile  987...`) is flagged, and the next row's label can take the name's place: the cell under the label is preferred, and here it is the next label.
+- With no PIN line in the address, any single-cell line under it that no rule recognises is still joined. The limit on lines (4) and the other stops are all that remain.
+- Lines printed under the PIN line, such as a state or country (`Karnataka`, `INDIA`), are now dropped from the address without a flag. A shorter address, not a wrong one.
+- A six-digit house or plot number that does not start with 0 (`PLOT 110011`) ends the address early, without a flag. Rare.
 
 ## Task 9: Classifier, pipeline, worker, API and the one command
 

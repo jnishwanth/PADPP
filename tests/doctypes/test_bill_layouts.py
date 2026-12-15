@@ -197,11 +197,11 @@ def test_if_the_name_line_is_missing_the_first_address_line_is_not_the_name():
     got = read(
         [BESCOM],
         [HEAD],
-        [(50, "12 MG ROAD, BENGALURU - 560001")],
+        [(50, "12 MG ROAD,")],
         [(50, "WHITEFIELD")],
     )
     assert got["consumer_name"] is None
-    assert got["service_address"] == "12 MG ROAD, BENGALURU - 560001 WHITEFIELD"
+    assert got["service_address"] == "12 MG ROAD, WHITEFIELD"
 
 
 def test_a_name_with_no_address_under_it_gives_the_name_and_no_address():
@@ -387,3 +387,555 @@ def test_text_that_is_not_a_value_gives_none_never_a_guess():
 
 def test_an_empty_page_gives_nothing():
     assert set(read([(50, "Thank you")]).values()) == {None}
+
+
+# ---- Round 2: when a rule is unsure it says so, below the line where the LLM is asked ----
+
+ASK_LLM = 0.6
+
+
+def settled(field, *right) -> None:
+    """The field is right, empty, or flagged: needs_review and below ASK_LLM, so an LLM is asked.
+    A wrong value at ASK_LLM or above is the one thing that must never happen."""
+    if field.value is None or field.value in right:
+        return
+    assert field.needs_review and field.confidence < ASK_LLM, (
+        f"{field.value!r} at {field.confidence}"
+    )
+
+
+def extract(*rows, **layout) -> dict:
+    return EB.extract(doc(*rows, **layout))
+
+
+def stacked(*lines, name="ASHA RAO", tail=()):
+    return extract([BESCOM], [HEAD], [(50, name)], *([(50, line)] for line in lines), *tail)
+
+
+# ---- R1. A stop or a cut that shortens a block is flagged ----
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        "Tax Colony, Phase 2",
+        "Units Layout",
+        "Tariff Road",
+        "Name Plate Street",
+        "Consumption Rd, Mysuru",
+        "Pay By Road, Hubballi",
+    ],
+)
+def test_an_address_line_that_only_starts_with_a_label_word_is_still_the_address(second):
+    got = stacked("FLAT 4, GREEN APARTMENTS,", second)
+    assert got["service_address"].value == f"FLAT 4, GREEN APARTMENTS, {second}"
+    assert not got["service_address"].needs_review
+
+
+def test_a_label_word_in_the_middle_of_a_line_is_not_a_cut():
+    got = stacked("12 Tariff Road, Mysuru")
+    assert got["service_address"].value == "12 Tariff Road, Mysuru"
+    assert not got["service_address"].needs_review
+
+
+@pytest.mark.parametrize(
+    "stopper",
+    [
+        [(50, "Tariff"), (250, "LT-1")],
+        [(50, "Tariff: LT-1")],
+        [(50, "Tariff LT-1")],
+        [(50, "Due Date"), (250, "03-07-2026")],
+        [(50, "Tariff Due Date 03-07-2026")],
+    ],
+)
+def test_a_block_that_a_label_row_cuts_short_is_flagged(stopper):
+    got = extract(
+        [BESCOM], [HEAD], [(50, "ASHA RAO")], [(50, "FLAT 4, GREEN APARTMENTS,")], stopper
+    )
+    settled(got["service_address"], "FLAT 4, GREEN APARTMENTS,")
+    assert got["service_address"].needs_review
+
+
+def test_a_label_cut_in_the_middle_of_a_line_is_flagged():
+    got = stacked("12 MG ROAD, BENGALURU - 560001 Tariff Due Date 03-07-2026")
+    assert got["service_address"].value == "12 MG ROAD, BENGALURU - 560001"
+    assert got["service_address"].needs_review and got["service_address"].confidence < ASK_LLM
+
+
+def test_the_same_line_address_is_flagged_when_a_label_cuts_it():
+    got = extract(
+        [
+            (50, "Service Address"),
+            (250, "12 MG ROAD, BENGALURU - 560001 Tariff Due Date 03-07-2026"),
+        ]
+    )
+    settled(got["service_address"], "12 MG ROAD, BENGALURU - 560001")
+    assert got["service_address"].needs_review
+
+
+def test_a_block_that_ends_by_distance_is_not_flagged():
+    got = stacked("FLAT 4, GREEN APARTMENTS,", "BENGALURU - 560001", tail=[(6, [(50, "Tariff")])])
+    assert got["service_address"].value == "FLAT 4, GREEN APARTMENTS, BENGALURU - 560001"
+    assert not got["service_address"].needs_review
+
+
+# ---- R2. A block longer than usual, or running into a row of label and value ----
+
+ADDRESS = "FLAT 4, GREEN APARTMENTS, BENGALURU - 560001"
+# An address whose last line has no PIN code, so only the rules for what follows it can end it.
+NO_PIN = "FLAT 4, GREEN APARTMENTS, BENGALURU,"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        [(50, "Sanctioned Load (kW)"), (250, "2.00")],
+        [(50, "Meter ID"), (250, "ZZ123")],
+        [(50, "GSTIN"), (250, "29ABCDE1234F1Z5")],
+        [(50, "RR No."), (250, "ZZ83798")],
+        [(50, "Bill No."), (250, "0006659527")],
+        [(50, "Phone"), (250, "9000000001")],
+    ],
+)
+def test_a_tight_row_of_label_and_value_below_the_address_is_not_the_address(row):
+    got = extract(
+        [BESCOM],
+        [HEAD],
+        [(50, "ASHA RAO")],
+        [(50, "FLAT 4, GREEN APARTMENTS,")],
+        [(50, "BENGALURU,")],
+        row,
+    )
+    settled(got["service_address"], NO_PIN)
+    assert got["service_address"].value == NO_PIN and got["service_address"].needs_review
+
+
+def test_an_address_line_with_another_column_beside_it_is_still_joined():
+    # BESCOM prints "Sanctioned Load (kW) 2.00" in the next column, on the address's own row.
+    got = extract(
+        [BESCOM],
+        [HEAD],
+        [(50, "ASHA RAO"), (300, "Type"), (400, "Domestic")],
+        [(50, "FLAT 4, GREEN APARTMENTS,"), (300, "Tariff"), (400, "LT-1")],
+        [(50, "BENGALURU - 560001"), (300, "Sanctioned Load (kW)"), (440, "2.00")],
+    )
+    assert got["service_address"].value == ADDRESS and not got["service_address"].needs_review
+
+
+def test_a_block_over_the_line_limit_keeps_its_first_lines_and_is_flagged():
+    lines = [f"LINE {n}," for n in range(1, 8)]
+    got = stacked(*lines)
+    assert got["service_address"].value == "LINE 1, LINE 2, LINE 3, LINE 4,"
+    assert got["service_address"].needs_review and got["service_address"].confidence < ASK_LLM
+
+
+def test_a_block_of_exactly_the_limit_is_not_flagged():
+    got = stacked("LINE 1,", "LINE 2,", "LINE 3,", "LINE 4,")
+    assert got["service_address"].value == "LINE 1, LINE 2, LINE 3, LINE 4,"
+    assert not got["service_address"].needs_review
+
+
+def test_a_same_line_address_is_limited_too():
+    rows = [
+        [(50, "Service Address"), (250, "LINE 1,")],
+        *([(250, f"LINE {n},")] for n in range(2, 8)),
+    ]
+    got = extract(*rows)
+    assert got["service_address"].value == "LINE 1, LINE 2, LINE 3, LINE 4,"
+    assert got["service_address"].needs_review
+
+
+def test_a_board_file_sets_its_own_line_limit(copy_boards):
+    from padpp.doctypes.eb_bill import EbBill
+
+    boards = copy_boards(
+        extra={
+            "demo": {
+                "board_name": "DEMO",
+                "state": "Goa",
+                "recognise": ["Demo Vidyut"],
+                "name_and_address": ["Pata"],
+                "max_address_lines": 2,
+            }
+        }
+    )
+    page = doc(
+        [(50, "Demo Vidyut")],
+        [(50, "Pata")],
+        [(50, "ASHA RAO")],
+        *([(50, f"LINE {n},")] for n in range(1, 5)),
+    )
+    got = EbBill(boards).extract(page)
+    assert got["service_address"].value == "LINE 1, LINE 2,"
+    assert got["service_address"].needs_review
+
+
+@pytest.mark.parametrize("limit", [0, -1, "four", 2.5, True])
+def test_a_wrong_line_limit_in_a_board_file_is_refused(limit, copy_boards):
+    from padpp.doctypes.eb_bill import EbBill
+
+    boards = copy_boards(
+        extra={
+            "demo": {
+                "board_name": "DEMO",
+                "state": "Goa",
+                "recognise": ["Demo"],
+                "max_address_lines": limit,
+            }
+        }
+    )
+    with pytest.raises(ValueError):
+        EbBill(boards)
+
+
+# ---- R3. A heading beside a label, or its value ----
+
+
+@pytest.mark.parametrize(
+    ("heading", "under"),
+    [("Phone No", "9000000001"), ("Billing Cycle", "Bi-Monthly"), ("Mobile", "9000000001")],
+)
+def test_an_unknown_heading_beside_the_name_label_is_not_the_name(heading, under):
+    got = extract(
+        [(50, "Consumer Name"), (250, heading)],
+        [(50, "ASHA RAO"), (250, under)],
+    )
+    settled(got["consumer_name"], "ASHA RAO")
+    assert got["consumer_name"].value != heading or got["consumer_name"].needs_review
+
+
+def test_the_name_under_its_heading_is_found_when_the_heading_beside_it_is_known():
+    got = extract(
+        [(50, "Consumer Name"), (250, "Bill Date")],
+        [(50, "ASHA RAO"), (250, "18-06-2026")],
+    )
+    assert got["consumer_name"].value == "ASHA RAO" and not got["consumer_name"].needs_review
+
+
+def test_labels_and_values_in_two_columns_are_not_flagged_when_the_next_label_is_known():
+    got = extract(
+        [(50, "Consumer Name"), (250, "ASHA RAO")],
+        [(50, "Due Date"), (250, "03-07-2026")],
+    )
+    assert got["consumer_name"].value == "ASHA RAO" and not got["consumer_name"].needs_review
+
+
+def test_the_same_two_columns_with_a_label_we_do_not_know_are_flagged_not_guessed():
+    # "Phone No" under the label looks like a value, and "9000000001" under the name looks like
+    # one too. Headings over values would look just the same, so a rule cannot tell. It says so.
+    got = extract(
+        [(50, "Consumer Name"), (250, "ASHA RAO")],
+        [(50, "Phone No"), (250, "9000000001")],
+    )
+    settled(got["consumer_name"], "ASHA RAO")
+    assert got["consumer_name"].needs_review
+
+
+def test_a_name_with_nothing_below_it_is_not_flagged():
+    got = extract([(50, "Consumer Name"), (250, "ASHA RAO")])
+    assert got["consumer_name"].value == "ASHA RAO" and not got["consumer_name"].needs_review
+
+
+# ---- R4. Two amounts on one row ----
+
+
+def test_two_amounts_with_nothing_to_say_which_is_the_charge_are_flagged():
+    # Current and previous period, say. 280.00 is not the charge, or not obviously.
+    got = extract([(50, "Fixed Charges"), (250, "300.00"), (320, "280.00")])
+    settled(got["fixed_charges"], Decimal("300.00"))
+    assert got["fixed_charges"].needs_review
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [
+        [(250, "2"), (300, "150"), (370, "300.00")],
+        [(250, "104"), (300, "@"), (320, "5.80"), (370, "603.20")],
+        [(250, "104"), (300, "at"), (320, "5.80"), (370, "603.20")],
+        [(250, "104 kWh"), (330, "5.80"), (370, "603.20")],
+        [(250, "104"), (290, "kWh"), (330, "5.80"), (380, "603.20")],
+        [(250, "104"), (300, "5.80/kWh"), (370, "603.20")],
+    ],
+)
+def test_a_quantity_and_a_rate_before_the_amount_are_not_a_second_amount(cells):
+    got = extract([(50, "Energy Charges"), *cells])
+    assert got["energy_charges"].value in (Decimal("300.00"), Decimal("603.20"))
+    assert not got["energy_charges"].needs_review
+
+
+def test_a_quantity_with_a_rate_that_has_no_mark_is_flagged_not_trusted():
+    got = extract([(50, "Energy Charges"), (250, "104"), (300, "5.80"), (370, "603.20")])
+    settled(got["energy_charges"], Decimal("603.20"))
+
+
+def test_an_integer_then_a_dash_then_an_amount_is_flagged_not_read_as_the_integer():
+    # "104" is a quantity, the dash ends the run, and the amount comes last. The rule cannot be
+    # sure the dash is not a column break, so it asks.
+    got = extract([(50, "Energy Charges"), (250, "104"), (300, "—"), (400, "603.20")])
+    settled(got["energy_charges"], Decimal("603.20"))
+    assert got["energy_charges"].value != Decimal(104) or got["energy_charges"].needs_review
+
+
+def test_a_box_beside_the_row_is_still_not_part_of_it():
+    got = extract(
+        [
+            (50, "Energy charges (HSN 2716)"),
+            (230, "2,152.90"),
+            (330, "Balance as of 01-04-2026"),
+            (480, "3,200.00"),
+        ]
+    )
+    assert got["energy_charges"].value == Decimal("2152.90")
+    assert not got["energy_charges"].needs_review
+
+
+def test_a_whole_rupee_amount_with_nothing_after_it_is_fine():
+    got = extract([(50, "Net Payable Amount"), (350, "1113")])
+    assert got["total_amount"].value == Decimal(1113) and not got["total_amount"].needs_review
+
+
+# ---- R5. A known limit: a minus with a space after it ----
+
+
+def test_a_spaced_minus_is_read_as_a_separator_and_the_total_check_flags_the_bill():
+    """KNOWN LIMIT, recorded on purpose. "- 250.00" is a separator and 250.00, because boards
+    print "Label - value" (item 1 of round 1). A bill that really prints a credit as "- 250.00"
+    loses its sign. It is not silent: with any other charge on the bill, the total no longer
+    adds up, so total_mismatch lowers the fields below ASK_LLM and an LLM is asked."""
+    from padpp.confidence import after_checks
+
+    fields = EB.extract(
+        doc(
+            [(50, "Energy Charges"), (350, "100.00")],
+            [(50, "Net Payable Amount"), (350, "- 250.00")],
+        )
+    )
+    assert fields["total_amount"].value == Decimal("250.00")
+    issues = EB.check(fields)
+    assert [i.code for i in issues] == ["total_mismatch"]
+    lowered = after_checks(fields, issues)
+    assert lowered["total_amount"].confidence < ASK_LLM and lowered["total_amount"].needs_review
+    assert lowered["energy_charges"].confidence < ASK_LLM
+
+
+def test_a_minus_glued_to_its_digits_keeps_its_sign():
+    got = extract([(50, "Net Payable Amount"), (350, "-250.00")])
+    assert got["total_amount"].value == Decimal("-250.00")
+
+
+# ---- Round 3 ----
+# ---- C1. A heading beside the label, with nothing under it ----
+
+
+def test_a_heading_with_nothing_under_it_is_not_trusted_because_it_is_alone():
+    got = extract([(50, "Consumer Name"), (250, "Category")], [(50, "RAVI KUMAR")])
+    settled(got["consumer_name"], "RAVI KUMAR")
+    assert got["consumer_name"].value != "Category" or got["consumer_name"].needs_review
+
+
+def test_the_cell_under_the_label_is_preferred_to_one_with_nothing_under_it():
+    got = extract([(50, "Consumer Name"), (250, "Category")], [(50, "RAVI KUMAR")])
+    assert got["consumer_name"].value == "RAVI KUMAR" and got["consumer_name"].needs_review
+
+
+def test_a_number_under_the_label_is_no_name_so_the_cell_beside_it_stays_unflagged():
+    got = extract([(50, "Consumer Name"), (250, "RAVI KUMAR")], [(50, "9000000001")])
+    assert got["consumer_name"].value == "RAVI KUMAR" and not got["consumer_name"].needs_review
+
+
+# ---- C2. A list of "Label: value" is not a heading row ----
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [[(50, "Consumer Name: RAVI KUMAR")], [(50, "Service Address: 12 MG ROAD,")]],
+        [[(50, "Consumer Name : RAVI KUMAR")], [(50, "Service Address : 12 MG ROAD,")]],
+        [[(50, "Consumer Name: RAVI KUMAR")], [(50, "Due Date: 03-07-2026")]],
+    ],
+)
+def test_a_colon_list_gives_the_name_without_a_flag(rows):
+    got = extract(*rows)
+    assert got["consumer_name"].value == "RAVI KUMAR"
+    assert not got["consumer_name"].needs_review and got["consumer_name"].confidence == 0.95
+
+
+def test_a_colon_list_still_flags_when_the_next_cell_is_not_a_label():
+    got = extract([(50, "Consumer Name: RAVI KUMAR")], [(50, "Remarks: 9000000001")])
+    settled(got["consumer_name"], "RAVI KUMAR")
+
+
+# ---- C3. Short rows of something else under a stacked address ----
+
+TWO_LINES = ([(50, "FLAT 4, GREEN APARTMENTS,")], [(50, "BENGALURU - 560001")])
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        [(50, "Phase"), (250, "Single")],
+        [(50, "Billing Cycle"), (250, "Monthly")],
+        [(50, "Supply Voltage 230V Single Phase")],
+        [(50, "Meter Readings for Meter ID ZZ2243598")],
+        [(50, "Type"), (250, "Domestic")],
+        [(50, "Sanctioned Load kW")],
+    ],
+)
+def test_a_short_row_of_something_else_under_a_stacked_address_is_cut_and_flagged(row):
+    got = extract(
+        [BESCOM],
+        [HEAD],
+        [(50, "ASHA RAO")],
+        [(50, "FLAT 4, GREEN APARTMENTS,")],
+        [(50, "BENGALURU,")],
+        row,
+    )
+    assert got["service_address"].value == NO_PIN
+    assert got["service_address"].needs_review and got["service_address"].confidence < ASK_LLM
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        [(50, "Phase"), (250, "Single")],
+        [(50, "Supply Voltage 230V Single Phase")],
+        [(50, "Meter Readings for Meter ID ZZ2243598")],
+    ],
+)
+def test_the_same_rows_under_a_labelled_address_are_cut_and_flagged_too(row):
+    got = extract(
+        [(50, "Service Address"), (250, "FLAT 4, GREEN APARTMENTS,")],
+        [(250, "BENGALURU,")],
+        [(250, text) if i == 0 else (400, text) for i, (_, text) in enumerate(row)],
+    )
+    assert got["service_address"].value == NO_PIN
+    assert got["service_address"].needs_review
+
+
+@pytest.mark.parametrize(
+    "last",
+    [
+        [(50, "BENGALURU - 560001"), (300, "Sanctioned Load (kW)"), (440, "2.00")],
+        [(50, "WHITEFIELD, BENGALURU"), (300, "Tariff"), (400, "LT-1")],
+        [(50, "560001")],
+    ],
+)
+def test_a_short_last_line_of_an_address_with_a_comma_or_a_pin_code_is_still_joined(last):
+    got = extract([BESCOM], [HEAD], [(50, "ASHA RAO")], [(50, "FLAT 4, GREEN APARTMENTS,")], last)
+    assert got["service_address"].value.startswith("FLAT 4, GREEN APARTMENTS, ")
+    assert not got["service_address"].needs_review
+
+
+# ---- C4. A minus with a space after it ----
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [[(350, "- 250.00")], [(350, "–  250.00")], [(350, "-"), (380, "250.00")], [(350, "— 250.00")]],
+)
+def test_an_amount_after_a_spaced_dash_is_flagged_because_it_may_be_a_credit(cells):
+    got = extract([(50, "Net Payable Amount"), *cells])
+    settled(got["total_amount"], Decimal("-250.00"))
+    assert got["total_amount"].needs_review and got["total_amount"].confidence < ASK_LLM
+
+
+def test_a_charge_after_a_spaced_dash_is_flagged_too():
+    got = extract([(50, "Fixed Charges - 300.00")])
+    settled(got["fixed_charges"], Decimal("-300.00"))
+    assert got["fixed_charges"].needs_review
+
+
+@pytest.mark.parametrize("printed", ["300.00", ": 300.00", "= 300.00", "-300.00", "Rs. 300.00"])
+def test_other_ways_to_print_an_amount_are_not_flagged(printed):
+    got = extract([(50, "Fixed Charges"), (350, printed)])
+    assert got["fixed_charges"].value in (Decimal("300.00"), Decimal("-300.00"))
+    assert not got["fixed_charges"].needs_review
+
+
+def test_a_dash_after_a_text_label_is_not_flagged():
+    got = extract([(50, "Consumer No - 6049318275")])
+    assert got["consumer_number"].value == "6049318275" and not got["consumer_number"].needs_review
+
+
+# ---- C5. Quantity times rate is the amount ----
+
+
+@pytest.mark.parametrize(
+    ("cells", "amount"),
+    [
+        ([(250, "104"), (300, "5.80"), (370, "603.20")], "603.20"),
+        ([(250, "2"), (300, "150.00"), (370, "300.00")], "300.00"),
+        ([(250, "104.50"), (310, "5.80"), (370, "606.10")], "606.10"),
+        ([(250, "1,000"), (310, "5.75"), (370, "5,750.00")], "5750.00"),
+    ],
+)
+def test_a_row_where_quantity_times_rate_is_the_amount_is_not_flagged(cells, amount):
+    got = extract([(50, "Energy Charges"), *cells])
+    assert got["energy_charges"].value == Decimal(amount)
+    assert not got["energy_charges"].needs_review and got["energy_charges"].confidence == 0.95
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [
+        [(250, "104"), (300, "5.80"), (370, "700.00")],
+        [(250, "300.00"), (320, "280.00")],
+        [(250, "104"), (300, "5.80"), (350, "603.19"), (400, "603.20")],
+    ],
+)
+def test_a_row_where_the_numbers_do_not_multiply_stays_flagged(cells):
+    got = extract([(50, "Energy Charges"), *cells])
+    settled(got["energy_charges"], Decimal("603.20"), Decimal("300.00"))
+    assert got["energy_charges"].needs_review
+
+
+# ---- Round 4. An address ends at its PIN code ----
+
+UNRECOGNISED = [
+    "Page 1 of 2",
+    "Thank you for paying on time",
+    "Bill No: 0006659527",
+    "Date: 18-06-2026",
+    "Domestic",
+    "Account Number ZB93450000200432 Bank Example",
+]
+
+
+@pytest.mark.parametrize("line", UNRECOGNISED)
+def test_nothing_after_the_line_with_the_pin_code_is_part_of_a_stacked_address(line):
+    got = extract([BESCOM], [HEAD], [(50, "ASHA RAO")], *TWO_LINES, [(50, line)])
+    assert got["service_address"].value == ADDRESS
+    assert not got["service_address"].needs_review, "the PIN code is where an address ends"
+
+
+@pytest.mark.parametrize("line", UNRECOGNISED)
+def test_nothing_after_the_line_with_the_pin_code_is_part_of_a_labelled_address(line):
+    got = extract(
+        [(50, "Service Address"), (250, "FLAT 4, GREEN APARTMENTS,")],
+        [(250, "BENGALURU - 560001")],
+        [(250, line)],
+    )
+    assert got["service_address"].value == ADDRESS
+    assert not got["service_address"].needs_review
+
+
+@pytest.mark.parametrize("line", UNRECOGNISED)
+def test_a_pin_code_on_the_first_line_ends_the_address_there(line):
+    stacked_got = extract(
+        [BESCOM], [HEAD], [(50, "ASHA RAO")], [(50, "12 MG ROAD, BLR - 560001")], [(50, line)]
+    )
+    assert stacked_got["service_address"].value == "12 MG ROAD, BLR - 560001"
+    labelled = extract([(50, "Service Address"), (250, "12 MG ROAD, BLR - 560001")], [(250, line)])
+    assert labelled["service_address"].value == "12 MG ROAD, BLR - 560001"
+
+
+@pytest.mark.parametrize("second", ["Tariff Road", "Units Layout"])
+def test_without_a_pin_code_in_the_block_the_old_limit_applies(second):
+    got = stacked("FLAT 4, GREEN APARTMENTS,", second)
+    assert got["service_address"].value == f"FLAT 4, GREEN APARTMENTS, {second}"
+
+
+@pytest.mark.parametrize("number", ["012345", "1234567", "56000", "5600011"])
+def test_a_number_that_is_not_a_pin_code_does_not_end_the_address(number):
+    got = stacked(f"FLAT 4, GREEN APARTMENTS, {number}", "BENGALURU")
+    assert got["service_address"].value.endswith("BENGALURU")

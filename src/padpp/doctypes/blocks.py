@@ -51,6 +51,15 @@ def span_box(page: Page, start: int, end: int) -> Box | None:
     )
 
 
+@dataclass(frozen=True)
+class Block:
+    """The lines that were joined, and whether the block was cut short by a label rule, so the
+    caller cannot be sure it has all of it."""
+
+    segments: list[Segment]
+    shortened: bool = False
+
+
 def lines_below(
     page: Page,
     start: int,
@@ -59,6 +68,20 @@ def lines_below(
     column_from: float | None = None,
     stop: Callable[[str], bool] | None = None,
 ) -> list[Segment]:
+    return block_below(page, start, end, left_only, column_from, stop).segments
+
+
+def block_below(
+    page: Page,
+    start: int,
+    end: int,
+    left_only: bool = False,
+    column_from: float | None = None,
+    stop: Callable[[str], bool] | None = None,
+    foreign: Callable[[str, bool], bool] | None = None,
+    check_from: int = 0,
+    last_line: Callable[[str], bool] | None = None,
+) -> Block:
     """The lines that continue the text at [start, end), top to bottom.
 
     `left_only` joins by the left edge alone. `column_from` is for a value that sits right of
@@ -68,16 +91,25 @@ def lines_below(
     `stop` says whether some text begins with a label. A line that begins with one is not part
     of the block and ends it. A line with one in the middle is cut there, because in a tight
     layout a label set close beside the text lands in the same cell, and then the block ends.
+
+    `foreign(text, others_follow)` says whether a line is of another kind, such as a short label
+    with its value beside it. It ends the block. `others_follow` is whether another cell stands
+    right of the line on its row. The first `check_from` joined lines are not asked: under a
+    name label the first line is the name.
+
+    `last_line(text)` says whether a line ends the block: an address ends at its PIN code, and
+    whatever stands under that line is something else, however it looks.
     """
     anchor = span_box(page, start, end)
     if anchor is None:
-        return []
+        return Block([])
     anchor_row = page.text.count("\n", 0, start)
     height = median(w.box[3] - w.box[1] for w in _words_in(page, start, end))
     tolerance = EDGE_TOLERANCE * height
     max_gap = max(MAX_GAP * height, PITCH_SHARE * _pitch(page, height))
     bottom = anchor[3]
     joined: list[Segment] = []
+    shortened = False
     for row in _rows(page):
         if row[0][0] <= anchor_row:
             continue
@@ -103,6 +135,17 @@ def lines_below(
             break
         if candidate[0].box[1] - bottom > max_gap:
             break
+        # A cell that is followed at once by a lone number or ID is a label with its value
+        # ("Meter ID  ZZ123"), however it is worded. It is not a line of the block.
+        at = cells.index(candidate)
+        if at + 1 < len(cells) and _lone_value(cells[at + 1], page):
+            shortened = True
+            break
+        if foreign is not None and len(joined) >= check_from:
+            text = page.text[candidate[0].start : candidate[-1].end]
+            if foreign(text, at + 1 < len(cells)):
+                shortened = True
+                break
         ends_here = False
         if stop is not None:
             cut = next(
@@ -114,14 +157,15 @@ def lines_below(
                 None,
             )
             if cut == 0:
+                shortened = True
                 break
             if cut is not None:
-                candidate, ends_here = candidate[:cut], True
+                candidate, ends_here, shortened = candidate[:cut], True, True
         joined.append(_segment(page, candidate))
-        if ends_here:
+        if ends_here or (last_line is not None and last_line(joined[-1].text)):
             break
         bottom = max(w.box[3] for w in candidate)
-    return joined
+    return Block(joined, shortened)
 
 
 def _pitch(page: Page, height: float) -> float:
@@ -129,6 +173,11 @@ def _pitch(page: Page, height: float) -> float:
     tops = sorted({round(min(w.box[1] for _, w in row), 1) for row in _rows(page)})
     steps = [b - a for a, b in pairwise(tops) if b - a > 0.3 * height]
     return median(steps) if steps else 0.0
+
+
+def _lone_value(cell: list[Word], page: Page) -> bool:
+    """A single word that holds a digit, as a number or an ID does."""
+    return len(cell) == 1 and any(c.isdigit() for c in cell[0].text)
 
 
 def _words_in(page: Page, start: int, end: int) -> list[Word]:

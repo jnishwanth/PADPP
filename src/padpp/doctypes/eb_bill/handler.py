@@ -12,7 +12,7 @@ from pathlib import Path
 
 from padpp.confidence import base_confidence
 from padpp.doctypes.base import FieldSpec
-from padpp.doctypes.blocks import lines_below, span_box
+from padpp.doctypes.blocks import Block, block_below, span_box
 from padpp.doctypes.eb_bill.boards import Board, load_boards
 from padpp.doctypes.eb_bill.checks import check_bill
 from padpp.doctypes.labels import find_labelled, label_spans, span_confidence
@@ -30,7 +30,7 @@ FIELDS = (
     FieldSpec("board_name", "text", required=False),
     FieldSpec("state", "text", required=False),
     FieldSpec("consumer_number", "text", kind=Kind.CONSUMER_NO, shape=r"(?=(?:\D*\d){4})[\w\-/ ]+"),
-    FieldSpec("consumer_name", "text", kind=Kind.PERSON, shape=r"\D*[^\W\d_]\D*"),
+    FieldSpec("consumer_name", "text", kind=Kind.PERSON, shape=r"\D*[^\W\d_]\D*", loose=True),
     FieldSpec("service_address", "text", kind=Kind.ADDRESS, shape=_ANY_LETTER),
     FieldSpec("billing_period_start", "date"),
     FieldSpec("billing_period_end", "date"),
@@ -48,6 +48,17 @@ FIELDS = (
     FieldSpec("arrears", "amount", required=False),
     FieldSpec("total_amount", "amount"),
 )
+# A wrapped address is at most this many lines, unless the board's file says otherwise. A longer
+# block has probably run into something else, so it is cut here and flagged.
+MAX_ADDRESS_LINES = 4
+# A row of at most this many words with another cell beside it, and no comma or PIN code, is a
+# label and its value, not a line of an address.
+SHORT_ROW = 3
+_PIN = re.compile(r"\b\d{6}\b")
+# A PIN code: six digits standing alone, the first not 0. An address ends on the line that has one.
+_PIN_CODE = re.compile(r"(?<!\d)[1-9]\d{5}(?!\d)")
+# How far to trust a value a rule is unsure of: below ASK_LLM (0.6), so the field is a gap.
+DOUBTFUL = 0.5
 # How far to trust a value that may be only part of what is printed. Below REVIEW (0.75), so a
 # person is asked to look, and above ASK_LLM (0.6), because an LLM would see only the same text.
 UNVERIFIED = 0.7
@@ -62,6 +73,9 @@ class _Found:
     # True when the value may be only part of what is printed: a wrapped address read from a
     # page that has no word boxes cannot be joined, so only its first line is here.
     unverified: bool = False
+    # True when a rule is unsure of the value (a block cut short by a label, say). The value is
+    # kept, but below ASK_LLM and flagged, so an LLM is asked and a person sees it.
+    doubtful: bool = False
 
 
 class EbBill:
@@ -188,16 +202,61 @@ class EbBill:
         return self._board_headings | {_plain_text(label) for labels in common for label in labels}
 
     def _starts_label(self, page: Page):
-        """A test of whether some text begins with a label, word for word."""
+        """A test of whether some text begins with a label, as a label and not as a word of
+        something longer. "Tariff: LT-1", "Tariff   LT-1", "Tariff LT-1" and "Tariff Due Date"
+        begin with the label Tariff. "Tariff Road" and "Tax Colony, Phase 2" do not."""
         common = self._language(page.language).labels.get("eb_bill", {}).values()
         known = {*self._board_labels, *(_words_of(l) for ls in common for l in ls)}
         known.discard(())
 
-        def starts(text: str) -> bool:
-            words = _words_of(text)
-            return any(words[: len(label)] == label for label in known)
+        def starts(text: str, colon_only: bool = False) -> bool:
+            found = list(re.finditer(r"[^\W_]+", text.casefold()))
+            words = tuple(m[0] for m in found)
+            for label in known:
+                n = len(label)
+                if words[:n] != label:
+                    continue
+                after = text[found[n - 1].end() :].lstrip(".")
+                following = after.split()
+                if colon_only:
+                    if after.lstrip(" ").startswith(":"):
+                        return True
+                    continue
+                if (
+                    not following
+                    or after.lstrip(" ").startswith(":")
+                    or after.startswith("  ")
+                    or any(c.isdigit() for c in following[0])
+                    or any(words[n : n + len(k)] == k for k in known)
+                ):
+                    return True
+            return False
 
         return starts
+
+    def _foreign(self, page: Page):
+        """Whether a line under an address is a different kind of line. An address line has a
+        comma or a PIN code. One that has neither is another kind if it is a short label with
+        something beside it, or contains a word like "meter" or "voltage". (A line much shorter
+        than the one above is not taken for another kind: "Tariff Road" can be a last line.)"""
+        block_words = self._language(page.language).block_words
+
+        def foreign(text: str, others_follow: bool) -> bool:
+            if "," in text or _PIN.search(text):
+                return False
+            words = text.split()
+            if any(w.casefold().strip(".:") in block_words for w in words):
+                return True
+            return len(words) <= SHORT_ROW and others_follow
+
+        return foreign
+
+    def _heading_test(self, page: Page):
+        """Whether a cell is a heading: a label alone, or a label and a colon ("Due Date: ..."),
+        as in a list of "Label: value" lines."""
+        headings = self._headings(self._language(page.language))
+        starts = self._starts_label(page)
+        return lambda raw: _plain_text(raw) in headings or starts(raw, colon_only=True)
 
     def _accepts(self, read, page: Page):
         """The test find_labelled uses to decide whether a cell can be the value."""
@@ -212,7 +271,7 @@ class EbBill:
             language = self._language(page.language)
             hit = self._hit(page, spec, self._labels(spec.name, board, language))
             if hit:
-                return _Found(*hit[:2], page.is_scan)
+                return _Found(*hit[:2], page.is_scan, doubtful=hit[2].doubtful)
         return None
 
     def _hit(self, page: Page, spec: FieldSpec, labels: list[str]):
@@ -223,6 +282,7 @@ class EbBill:
             self._accepts(spec.read, page),
             last_in_run=spec.value_type == "amount",
             language=self._language(page.language),
+            is_heading=self._heading_test(page) if spec.loose else None,
         )
         if hit is None:
             return None
@@ -237,7 +297,7 @@ class EbBill:
             part = None
             for page in pages:
                 if hit := self._hit(page, spec, [label]):
-                    part = (hit[0], hit[1], page.is_scan)
+                    part = (hit[0], hit[1], page.is_scan, hit[2].doubtful)
                     break
             if part is None:
                 return None  # half a sum is a wrong number, so it is no number
@@ -246,6 +306,7 @@ class EbBill:
             sum((p[0] for p in parts), Decimal(0)),
             min(p[1] for p in parts),
             any(p[2] for p in parts),
+            doubtful=any(p[3] for p in parts),
         )
 
     def _period(self, pages: list[Page], spec: FieldSpec, board: Board | None) -> _Found | None:
@@ -296,15 +357,27 @@ class EbBill:
             column = label_box[0] if label_box and same_line else None
             starts = self._starts_label(page)
             raw, cut = _cut_at_label(hit.raw, starts)
-            more = (
-                [] if cut or not box else lines_below(page, *first, column_from=column, stop=starts)
+            block = (
+                Block([])
+                if cut or not box or _has_pin(raw)
+                else block_below(
+                    page,
+                    *first,
+                    column_from=column,
+                    stop=starts,
+                    foreign=self._foreign(page),
+                    last_line=_has_pin,
+                )
             )
+            limit = (board.max_address_lines if board else None) or MAX_ADDRESS_LINES
+            more = block.segments[: limit - 1]
             joined = _joined(
                 [raw, *(s.text for s in more)],
                 [hit.confidence, *(s.confidence for s in more)],
                 page,
             )
-            return replace(joined, unverified=box is None)
+            long = len(block.segments) > len(more)
+            return replace(joined, unverified=box is None, doubtful=cut or block.shortened or long)
         return None
 
     def _stacked(self, pages: list[Page], board: Board):
@@ -317,15 +390,31 @@ class EbBill:
             starts = self._starts_label(page)
             for label in board.name_and_address:
                 for start, end, _ in label_spans(page, label, self._language(page.language)):
-                    lines = lines_below(page, start, end, left_only=True, stop=starts)
+                    block = block_below(
+                        page,
+                        start,
+                        end,
+                        left_only=True,
+                        stop=starts,
+                        foreign=self._foreign(page),
+                        check_from=1,
+                        last_line=_has_pin,
+                    )
+                    lines = block.segments
                     if not lines:
                         continue
                     first = lines[0].text
                     named = _NAME.fullmatch(first) is not None
                     name = _joined([first], [lines[0].confidence], page) if named else None
                     rest = lines[1:] if named else lines
+                    limit = board.max_address_lines or MAX_ADDRESS_LINES
+                    long = len(rest) > limit
+                    rest = rest[:limit]
                     address = (
-                        _joined([s.text for s in rest], [s.confidence for s in rest], page)
+                        replace(
+                            _joined([s.text for s in rest], [s.confidence for s in rest], page),
+                            doubtful=block.shortened or long,
+                        )
                         if rest
                         else None
                     )
@@ -360,6 +449,10 @@ def _plain_text(text: str) -> str:
     return re.sub(r"[\W_]+", "", text.casefold())
 
 
+def _has_pin(text: str) -> bool:
+    return _PIN_CODE.search(text) is not None
+
+
 def _cut_at_label(text: str, starts) -> tuple[str, bool]:
     """The text up to the first word that begins a label, and whether it was cut."""
     words = text.split(" ")
@@ -378,6 +471,8 @@ def _field(spec: FieldSpec, found: _Found | None) -> Field:
         return Field(None, 0.0, Source.deterministic, spec.kind)
     source = Source.ocr_rule if found.scan else Source.deterministic
     confidence = base_confidence(source, found.confidence)
+    if found.doubtful:
+        return Field(found.value, min(confidence, DOUBTFUL), source, spec.kind, needs_review=True)
     if found.unverified:
         return Field(found.value, min(confidence, UNVERIFIED), source, spec.kind, needs_review=True)
     return Field(found.value, confidence, source, spec.kind)
