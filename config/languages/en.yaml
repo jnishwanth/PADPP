@@ -346,3 +346,20 @@ address_starts:
 # Address" is not one.
 address_labels:
   - address
+
+# Words in a spreadsheet's column heading that say the column holds personal data, by the kind
+# of data. A heading matches when the words appear together, whole, in this order ("Mobile No"
+# holds "mobile"). A heading that fits two kinds takes the first kind listed here. A column is
+# also found by its values (values/ids.py), so a heading these words miss is not the only guard.
+column_headings:
+  AADHAAR: [aadhaar, aadhar, adhaar, adhar, uid, uidai]
+  PAN: [pan]
+  GSTIN: [gstin, gstn, gst no, gst number, gst id]
+  IFSC: [ifsc]
+  EMAIL: [email, e mail, mail id]
+  PHONE: [phone, mobile, telephone, contact, whatsapp, cell]
+  CONSUMER_NO: [consumer no, consumer number, consumer id, service no, service number]
+  METER_NO: [meter no, meter number, meter id]
+  ADDRESS: [address, residence]
+  NUMBER: [account no, account number, bank account]
+  PERSON: [name, owner, holder, applicant, father, husband, spouse, guardian, nominee]
