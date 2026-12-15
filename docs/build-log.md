@@ -1125,3 +1125,41 @@ Small fixes from the re-review. Each has its own commit and test, seen failing f
 - Guide: `id_kind_order` explained in the "When two layers disagree" section.
 
 Not in this round: two-character known values with a digit, digit groups over-hiding single-spaced columns, the dangling comment in `prove_checks.py`, "Date of birth: 12 May 1980" relying on Chitragupta, English LABELS in `gliner_names.py`, NUMBER having no vault key.
+
+## Task 12: The LLM gateway, with policy, scan and mock
+
+**Added**
+- `src/padpp/gateway/`: `gateway.py` (`LlmGateway.ask`, `GapRequest`, `GapAnswer`, `Outcome`), `policy.py` and `config/policy.yaml`, `scan.py` (`scan_prompt`, `id_shape_hits`, `ScanHit`), `injection.py` (`looks_like_instructions`, phrases in `config/languages/en.yaml` under `injection_phrases`), `grounding.py` (`is_grounded`), `prompts.py`, `audit.py`, `providers/base.py` (`LlmProvider`, `Reply`) and `providers/mock.py`.
+- `ask` checks, in order: genuine `CleanText` (`isinstance` and `is_genuine`, else `TypeError`); the policy (`blocked_policy`); hidden instructions in the text (`blocked_injection`); the scan of the finished prompt and its schema (`blocked_scan`). Then up to three tries: a reply out of shape is asked for again at once, a `ConnectionError` or `TimeoutError` after a wait of 1 s, then 2 s (the service's injected `sleep`); then `invalid_reply` or `unavailable`. Never the other zone. Answers must be in the text sent (case and spacing ignored) and name only tokens the cleaning made; a summary skips that and is dropped if it holds an ID shape.
+- `storage/db.py`: `llm_calls` now has exactly the audit fields (document_id, model, zone, policy, prompt_hash, input_tokens, output_tokens, ms, outcome, at). Each try and each block is one row and one `llm_call` log line.
+- `services.py`: `Services.gateway`, built at start from the config folder's `policy.yaml` and `languages/`, with the service's clock and sleep. `providers` default to the mock in both zones.
+- Guide: `docs/guide/05-the-llm-gateway.md`, linked from the guide's index.
+
+**Decisions**
+- Policy, as the brief's table: PUBLIC external then local, raw text allowed (only when `confirmed_public`); INTERNAL and CONFIDENTIAL external then local, cleaned text; RESTRICTED local only. A local model may take whatever an external one may. The first allowed zone with a provider is asked; a zone the level does not list is never asked, so no allowed provider is `blocked_policy`. Raw text at any level but PUBLIC is `blocked_policy`. A wrong or incomplete policy file stops the start.
+- `GapAnswer` has one field more than the brief: `policy` (as in `confidential_cleaned_text`), because the trace's `llm` step needs it (acceptance conftest) and only the gateway knows it.
+- `LlmGateway(policy, providers, audit, *, sleep, languages)`: `sleep` for the waits, `languages` so the phrases come from the service's own config folder. `looks_like_instructions(text, languages=None)` reads every language file, since an English order can sit in a document of any language.
+- Order: policy, then injection, then scan. All three block before anything is sent; the order only decides which outcome is recorded.
+- A provider error other than `ConnectionError` or `TimeoutError` is not retried (a wrong key would only fail again; Task 13's test asks for that) and gives `unavailable`. Its message is never kept.
+- A blocked call gets no prompt hash and zero tokens: nothing was sent, and a hash of a prompt that holds a personal value could confirm a guess of it.
+- The scan also looks for the street part of an address (the parts before the town and district, eight letters and digits or more), as the LEAK-1 helper does. A name part needs four letters; a value under three letters and digits is not looked for.
+- Loose ID shapes need real digits for most of their digit places (Aadhaar 9 of 12, PAN 3 of 4, phone 8 of 10, IFSC 1), so a word of O, I and S letters is not an ID.
+- The prompt words are in `prompts.py`, not `config/languages/`: they are our message to the model, not words read in documents, and a change to them is reviewed with the gateway.
+- The `llm_calls` table changed its columns. A data folder made before this task must be deleted (nothing wrote to that table before).
+
+**Tests added** (each seen failing first: the gateway did not exist, then the service had no `gateway` attribute): `tests/gateway/test_policy.py`, `test_scan.py`, `test_gateway.py`, `test_injection.py`, `test_grounding.py`, `test_in_the_service.py`, and `tests/test_boundaries.py` (document types import none of privacy, gateway, storage, api; inside the gateway only a real connector in `providers/` may reach the network). "Only the gateway reaches the network" was already checked by `tests/test_no_hidden_imports.py` and GW-1, with the same helpers, so it is not written a third time. `tests/test_prove_checks.py` now also checks the Task 12 table.
+
+**Changes to existing tests (said plainly)**
+- `tests/acceptance/test_gateway.py::test_only_the_gateway_can_import_a_network_library` (GW-1): the `@pending("Task 12")` mark removed; the test is unchanged and passes. No other acceptance test names Task 12.
+- One of my own new tests was too weak: `test_digits_of_any_script_are_read_as_digits` passed without the conversion it tests (Python's `\d` reads Devanagari digits by itself). It now checks the two places the conversion matters, an Aadhaar shape and an allowed amount in Devanagari digits (`35e5447`).
+
+**Fixes proved**
+- `scripts/prove_checks_task12.py` (new) takes each of the gateway's 44 checks out alone, in a separate copy at HEAD, and expects its own test to fail. Result after merging Task 11's last round: all 44 PROVED (exit code 0). One row first read "not proved" (digits of any script), which is how the weak test above was found. The overlap that cannot be proved alone, said plainly: the gateway's `isinstance(text, CleanText)` is covered by `is_genuine`, which checks the exact type too. The row proves the whole check and `is_genuine` alone.
+- `08e4d36` (kinds compared by value): a hardening with no failing test of its own, since every kind the cleaning makes is a `Kind`.
+
+**Measured**
+SCAN_PLACEHOLDER
+
+**Left open**
+- Task 13: real connectors, `require_local`. Task 14: the pipeline asks the gateway and puts `policy`, `model` and `outcome` in the trace. Task 16: the `possible_injection` warning on deeds.
+- Injection phrases are a list; a new wording gets past it. The other guards hold (no tools, data marks, grounding).
