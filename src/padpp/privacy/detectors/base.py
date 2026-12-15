@@ -20,6 +20,13 @@ class Rank(IntEnum):
     KNOWN = 1
     CONTEXT = 2
     NAME = 3
+    # Not a detector: a long number or a code that no layer explained. It gives way to all.
+    LEFTOVER = 4
+
+
+class DetectorFailed(RuntimeError):
+    """A detector raised. The message names the detector and never what it was reading: a
+    library's own message can quote the text."""
 
 
 class Detector(Protocol):

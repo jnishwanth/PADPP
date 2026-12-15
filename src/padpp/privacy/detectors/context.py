@@ -1,0 +1,136 @@
+"""Personal values given away by the words around them: "Consumer No", "S/o", "residing at".
+
+Every word it looks for is in config/languages/, so a new language needs a file and no code.
+"""
+
+import re
+
+from padpp.languages import Language, get_language
+from padpp.models import Finding, Kind, Source
+from padpp.privacy.detectors.base import Rank
+
+SCORE = 0.9
+MAX_NAME_WORDS = 4
+MAX_ADDRESS = 250
+# A word of a name: letters, with a ' or - inside, and perhaps the dot of an initial.
+_WORD = re.compile(r"[^\W\d_]+(?:['’\-][^\W\d_]+)*\.?")
+_SEPARATOR = r"[\s:.\-–—]*"
+_VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-/]*(?:[ ]\d{3,}[A-Za-z0-9\-/]*)*")
+_PIN = re.compile(r"(?<!\d)[1-9]\d{5}(?!\d)")
+_BLANK_LINE = re.compile(r"\n\s*\n")
+MIN_DIGITS = 3
+
+
+def _phrases(words: frozenset[str]) -> re.Pattern | None:
+    """Any of the phrases, as whole words, longest first. A space may be any run of spaces."""
+    if not words:
+        return None
+    parts = (re.escape(w).replace(r"\ ", r"\s+") for w in sorted(words, key=len, reverse=True))
+    return re.compile(rf"(?<![^\W_])(?:{'|'.join(parts)})(?![^\W_])", re.IGNORECASE)
+
+
+def _is_capital(word: str) -> bool:
+    """A name starts with a capital. In a script with no capitals, any letter will do."""
+    return not word[0].islower()
+
+
+class ContextDetector:
+    name = "context"
+    rank = Rank.CONTEXT
+
+    def find(self, text: str, language: str) -> list[Finding]:
+        try:
+            words = get_language(language)
+        except KeyError:
+            words = get_language("en")
+        found = [*_numbers(text, words), *_names(text, words), *_addresses(text, words)]
+        return sorted(found, key=lambda f: (f.start, f.end))
+
+
+def _finding(kind: Kind, start: int, end: int) -> Finding:
+    return Finding(kind, start, end, Source.deterministic, SCORE)
+
+
+def _numbers(text: str, language: Language) -> list[Finding]:
+    found = []
+    for kind_name, labels in language.number_labels.items():
+        labelled = _phrases(labels)
+        if not labelled:
+            continue
+        for label in labelled.finditer(text):
+            start = label.end() + len(re.match(_SEPARATOR, text[label.end() :]).group())
+            value = _VALUE.match(text, start)
+            if value and sum(c.isdigit() for c in value.group()) >= MIN_DIGITS:
+                found.append(_finding(Kind[kind_name], value.start(), value.end()))
+    return found
+
+
+def _name_at(text: str, start: int, titles: frozenset[str]) -> tuple[int, int] | None:
+    """The name that starts at or after `start`: capitalised words on one line, after any titles."""
+    start += len(re.match(_SEPARATOR, text[start:]).group())
+    position, taken = start, []
+    while len(taken) < MAX_NAME_WORDS:
+        word = _WORD.match(text, position)
+        if not word or not _is_capital(word.group()):
+            break
+        bare = word.group().rstrip(".").casefold()
+        if not taken and bare in titles:
+            position = word.end() + len(re.match(r"\s*", text[word.end() :]).group())
+            continue
+        taken.append(word)
+        gap = re.match(r"[ \t]+", text[word.end() :])
+        if not gap:
+            break
+        position = word.end() + gap.end()
+    # Initials alone are not a name.
+    if not any(len(w.group().rstrip(".")) > 1 for w in taken):
+        return None
+    end = taken[-1].end() - (1 if taken[-1].group().endswith(".") else 0)
+    return taken[0].start(), end
+
+
+def _names(text: str, language: Language) -> list[Finding]:
+    found = []
+    for pattern, alone in (
+        (_phrases(language.name_triggers), False),
+        (_phrases(language.name_alone_triggers), True),
+    ):
+        for trigger in pattern.finditer(text) if pattern else ():
+            name = _name_at(text, trigger.end(), language.titles)
+            if not name:
+                continue
+            if alone and not re.match(r"[ \t]*(?:$|[,;.\n])", text[name[1] :]):
+                continue  # "North by : Land belonging to X" has no name after "North by"
+            found.append(_finding(Kind.PERSON, *name))
+    titled = _phrases(language.titles)
+    for title in titled.finditer(text) if titled else ():
+        after = title.end()
+        if text[after : after + 1] == ".":
+            after += 1
+        if not re.match(r"\s", text[after : after + 1]):
+            continue
+        name = _name_at(text, after, language.titles)
+        if name:
+            found.append(_finding(Kind.PERSON, *name))
+    return found
+
+
+def _addresses(text: str, language: Language) -> list[Finding]:
+    triggers, stops = _phrases(language.address_triggers), _phrases(language.address_stops)
+    found = []
+    for trigger in triggers.finditer(text) if triggers else ():
+        start = trigger.end() + len(re.match(_SEPARATOR, text[trigger.end() :]).group())
+        window = text[start : start + MAX_ADDRESS]
+        blank = _BLANK_LINE.search(window)
+        limit = blank.start() if blank else len(window)
+        pin = _PIN.search(window, 0, limit)
+        stop = stops.search(window, 0, limit) if stops else None
+        # A stop word before the PIN code ends it: the PIN code is someone else's.
+        if pin and not (stop and stop.start() < pin.start()):
+            end = pin.end()
+        else:
+            end = stop.start() if stop else limit
+        address = window[:end].rstrip(" ,;.\n\t")
+        if address:
+            found.append(_finding(Kind.ADDRESS, start, start + len(address)))
+    return found

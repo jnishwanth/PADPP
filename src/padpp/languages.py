@@ -54,7 +54,11 @@ class Language:
 
 def available_languages(folder: Path | None = None) -> list[str]:
     """The codes of the language files in the folder, with `en` first."""
-    found = {path.stem for path in (folder or DEFAULT_FOLDER).glob("*.yaml") if _CODE.fullmatch(path.stem)}
+    found = {
+        path.stem
+        for path in (folder or DEFAULT_FOLDER).glob("*.yaml")
+        if _CODE.fullmatch(path.stem)
+    }
     return sorted(found, key=lambda code: (code != "en", code))
 
 
