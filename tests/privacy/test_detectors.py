@@ -160,6 +160,8 @@ def test_context_finds_exactly_the_value_in_the_brief():
     [
         "North by : Land belonging to the temple",  # no name, only a lower-case word
         "North by : Vacant land left for a park",  # not a name: "land" is lower case
+        # The full stop of "No." is not the end of a line: a plot number follows it.
+        "NORTH BY -        Plot No. 31-H belonging to the temple",
         "Consumer No: unknown",  # no digits, so no number
         "purchased from the Vendor",
         "S/o",  # nothing after it

@@ -166,8 +166,10 @@ def _names(text: str, language: Language, relations_only: bool = False) -> list[
             name = _name_at(text, trigger.end(), language.titles)
             if not name:
                 continue
-            if alone and not re.match(r"[ \t]*(?:$|[,;.\n])", text[name[1] :]):
-                continue  # "North by : Land belonging to X" has no name after "North by"
+            # "North by : Land belonging to X" has no name after "North by". A full stop
+            # counts as the end only if the line ends there too: "Plot No. 31-H" goes on.
+            if alone and not re.match(r"[ \t]*(?:$|[,;\n]|\.[ \t]*(?:$|\n))", text[name[1] :]):
+                continue
             found.append(_finding(Kind.PERSON, *name))
     if relations_only:
         return found
