@@ -103,6 +103,7 @@ TOY_LIST = """
 | FFF-1 | Passes with the mark still on | x | 2 |
 | GGG-1 | Skips itself half way | x | 1 |
 | HHH-1 | Clean-up breaks | x | 1 |
+| III-1 | Marked pending with another reason | x | 1 |
 """
 TOY_TESTS = """
 import pytest
@@ -134,10 +135,13 @@ def test_f(): pass
 def test_g(): pytest.skip("no")
 @req("HHH-1")
 def test_h(broken_after): pass
+@req("III-1")
+@pytest.mark.xfail(reason="later")
+def test_i(): pass
 """
 
 
-def test_the_printed_report(tmp_path):
+def toy_report(tmp_path, *options: str) -> tuple[dict[str, str], str]:
     """A real run on a toy project, told to run only one of its two test files."""
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     (tmp_path / "docs").mkdir()
@@ -148,7 +152,7 @@ def test_the_printed_report(tmp_path):
     (folder / "test_two.py").write_text(
         "from tests.plugin import req\n@req('DDD-1')\ndef test_x(): assert False\n"
     )
-    command = [sys.executable, "-m", "pytest", "-p", "tests.plugin", "--requirements"]
+    command = [sys.executable, "-m", "pytest", "-p", "tests.plugin", "--requirements", *options]
     done = subprocess.run(
         [*command, "tests/acceptance/test_one.py"],
         cwd=tmp_path,
@@ -158,6 +162,11 @@ def test_the_printed_report(tmp_path):
         check=False,
     )
     printed = dict(re.findall(r"^([A-Z]{3}-1) +(\S+(?: \S+)*)", done.stdout, re.MULTILINE))
+    return printed, done.stdout + done.stderr
+
+
+def test_the_printed_report(tmp_path):
+    printed, said = toy_report(tmp_path)
     assert printed == {
         "AAA-1": "met",
         "BBB-1": "NOT CHECKED",
@@ -167,4 +176,13 @@ def test_the_printed_report(tmp_path):
         "FFF-1": "FAILING",
         "GGG-1": "NOT CHECKED",
         "HHH-1": "FAILING",
-    }, done.stdout + done.stderr
+        "III-1": "NOT CHECKED",
+    }, said
+
+
+def test_a_test_that_passes_while_marked_pending_is_never_met_even_without_the_mark(tmp_path):
+    """`--runxfail` switches the marks off, so a pending test that passes is recorded as passed."""
+    printed, said = toy_report(tmp_path, "--runxfail")
+    assert printed["AAA-1"] == "met", said
+    assert printed["FFF-1"] == "FAILING", said  # passes, but is still marked pending
+    assert printed["III-1"] == "FAILING", said  # the same, with a reason that isn't "Task N"

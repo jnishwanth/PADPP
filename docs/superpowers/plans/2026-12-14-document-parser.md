@@ -174,6 +174,54 @@ These are written before the service exists, and fail until it does.
 - Error replies are `{"error": "<code>"}` with no other text. A failed document has `status: "failed"` and an `error` code.
 - Logs are one JSON object per line on standard error.
 
+The requirement tests rely on these names too (the same list is in the docstring of `tests/acceptance/conftest.py`):
+
+- `build_services(providers=...)` takes the spies as `{"local": ..., "external": ...}`. A
+  provider that can't be reached raises `ConnectionError` or `TimeoutError`.
+- `config/redaction.yaml` is laid out as `<KIND>: <LEVEL>: {llm: ..., output: ...}`, each
+  one `token`, `mask` or `remove`. A board file is as in the plan's Task 8 test.
+- A spreadsheet's result has the fields `row_count`, `columns` and `rows`. Each column is
+  `{name, value_type, kind}`, and each row is a list of cells in the order of the columns.
+- `Services.tools.ocr_engine` is the OCR engine in use.
+- `padpp.privacy.finder.PiiFinder.find` is where every detector's findings come together.
+- The trace has the steps `read`, `classify`, `rules`, `check`, `clean` and `llm`. The `llm`
+  step has `used`, `model`, `policy` and `outcome`. The policy is named after the level and
+  the form of text, as in `confidential_cleaned_text` or `public_raw_text`.
+- Each LLM call is logged as `event: llm_call`, and each use of real values as
+  `event: rehydrate`. Log fields come from the list in test_operations.py.
+- Settings `PADPP_KEEP_ORIGINALS_HOURS` and `PADPP_KEEP_VAULT_DAYS` set how long things are kept.
+- An OCR error is tried again, three tries in all, inside the reading step, with growing
+  waits. A job that ends with a known error code is `failed` and is not put in the queue
+  again. Only a job that crashed, and so never finished, is run again. The tests therefore ask
+  for "at least three tries", never for an exact count.
+- `padpp.privacy.finder.PiiFinder.detectors` is the list of detectors, and `PiiFinder([d])` is a
+  finder that uses only the detector `d` (PII-1 asks each layer alone and with one left out).
+- The command `uv run padpp` writes the keys it makes to `.env` in the folder it was started in.
+- A rehydrate that is refused (no key, a viewer's key) is not logged as `event: rehydrate`. Only
+  a granted one is.
+- After invalid replies from one zone, the gateway does not fall back to the other zone.
+- The `model` in the trace's `llm` step and in the `llm_call` log line is the provider's `name`.
+- `DocType` lives in `padpp/models.py`, and the EXT-1 test inserts its new line after the first
+  indented `UNKNOWN` there. Its second line is an import at the end of `doctypes/__init__.py`.
+- `GET /metrics` needs no key.
+- An error reply is `{"error": "<code>"}`, the code being lower-case words joined by `_`, with
+  the status 404 for an unknown document, 403 for a role that may not, and 401 or 403 for no key
+  or a wrong one. A vault entry that its document's key cannot open gives an error reply too
+  (status 400 or above), never the value and never a 200.
+- Standard output is empty or JSON, as standard error is. Nothing is printed while starting up
+  either, apart from what `uv` itself says.
+- Tables that keep an erased document's ID are only the audit tables `access_log` and
+  `llm_calls`. Every other table is emptied of it, and a table about a document has a
+  `document_id` column (`documents` has `id`).
+- GW-1 bans importing a network library and starting another program in `src/padpp/` outside
+  `gateway/` and `setup_models.py`. It flags `subprocess`, `os.system`, `os.popen`,
+  `asyncio.create_subprocess_exec` and `_shell`, and a module imported by a name worked out at
+  run time. It is easy to get round (`multiprocessing`, `pty`, `ctypes`, a `__import__` kept in
+  a variable), so it catches slips, not an attack: the gateway is read by a person too.
+- If `Services` has a `close()`, it is called when a test is done with the service.
+- The data is in a SQLite file in the data folder, with a `vault` table that has a
+  `document_id` column.
+
 - [ ] **Step 1: Write the check on the list itself**
 
 ```python

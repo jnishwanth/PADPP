@@ -9,7 +9,7 @@ import pytest
 
 from synthetic.common import Truth, in_words
 from synthetic.generate import Sample, make
-from tests.acceptance.conftest import visible
+from tests.acceptance.conftest import squash, visible
 from tests.helpers import (
     assert_no_pii,
     digital,
@@ -278,8 +278,13 @@ def test_every_seller_and_buyer_is_found_with_their_details(deed):
 @pending("Task 16")
 def test_the_property_matches(deed):
     assert wrong_fields(deed.restored, deed.truth, "property") == {}
-    # Survey and plot number, area and village are hidden. Taluk and district cover thousands.
-    assert wrong_fields(deed.seen, deed.truth, "property.taluk", "property.district") == {}
+    # The assignment locks the whole property description (survey and plot number, extent,
+    # village, taluk and district), so a viewer sees a token, a mask or nothing for each part.
+    seen = flat_fields(deed.seen)
+    for name, written in deed.truth.fields.items():
+        if name.startswith("property.") and written is not None:
+            shown = seen[name]["value"] if name in seen else None
+            assert shown is None or squash(str(written)) not in squash(str(shown)), name
     assert_no_pii(visible(deed.seen), deed.truth)
 
 
@@ -371,6 +376,7 @@ def test_a_long_summary_from_the_llm_is_cut_to_sixty_words(service):
     service.external_llm.replies = [summary_reply(" ".join(["Offices shall act."] * 30))]
     summary = service.upload(make("notice_circular", 1))["extracted_fields"]["summary"]
     assert 0 < len(summary["value"].split()) <= 60
+    assert summary["source"] == "llm"  # cut, but still the model's, and marked so
 
 
 @req("PUB-2")

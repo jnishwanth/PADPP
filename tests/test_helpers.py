@@ -1,10 +1,13 @@
 """Tests for the test helpers. A helper that misses a mistake would hide it in every test."""
 
 import functools
+import hashlib
 import io
 import json
 import re
-from dataclasses import replace
+import sqlite3
+from contextlib import closing
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
@@ -15,6 +18,16 @@ from PIL import Image
 
 from synthetic.common import Truth, rupees
 from synthetic.generate import TEMPLATES, make
+from tests.acceptance.conftest import (
+    assert_error,
+    assert_not_on_disk,
+    blobs_of,
+    cut_out,
+    kept_values,
+    looks_like_a_secret,
+    pieces,
+    pieces_only_in,
+)
 from tests.helpers import (
     as_docx,
     as_image,
@@ -64,9 +77,32 @@ FLAT = "Flat B2, Vaigai Enclave, No. 106/2, Punnagai Street, Melur, Madurai - 62
             FLAT,
             [FLAT.upper(), FLAT.replace(", ", ",\n"), "Punnagai Street", "VaigaiEnclave"],
         ),
+        (
+            "ADDRESS",
+            "NO. 12/4, MANDOVI LANE, PANAJI - 403001",
+            ["Mandovi Lane", "MANDOVILANE", "on Mandovi\nLane, Goa"],
+        ),
         ("PLACE", "MELUR", ["Section Melur", "melur,"]),
         ("PINCODE", "625106", ["Madurai-625106", "Madurai625106", "625 106", "PIN 6-2-5-1-0-6"]),
-        ("AADHAAR", "3841 2753 5946", ["No.384127535946", "3841-2753-5946", "3841 2753 XXXX"]),
+        (
+            "AADHAAR",
+            "3841 2753 5946",
+            [
+                "No.384127535946",
+                "3841-2753-5946",
+                "3841 2753 XXXX",
+                "XXXX 2753 5946",
+                "XXXX-2753-5946",
+                "xx41 2753 5946",
+                # A mask that shows the wrong four digits: only the last four may show.
+                "XXXX 2753 XXXX",
+                "3841 XXXX XXXX",
+                "XXXX 2753 5XXX",
+                "XX41-XXXX-XXXX",
+                "XXXX-2753-XXXX.",
+                "XXXX27535XXX",
+            ],
+        ),
         ("PAN", "OSHDG8235O", ["oshdg 8235 o", "PANOSHDG8235O", "33OSHDG8235O1Z5"]),
         ("GSTIN", "33ODXDU0327H1ZO", ["GSTIN:33 ODXDU0327H 1ZO"]),
         ("IFSC", "ZZZZ0384512", ["zzzz 0384512"]),
@@ -106,8 +142,13 @@ def test_every_kind_of_leak_is_caught(kind, value, leaks):
         ("PERSON", "Navpreet Kaur Khangura", ["the Kauravas"]),
         ("PERSON", "G. Koteswara Rao", ["Rao"]),  # three letters: too short to search for alone
         ("ADDRESS", FLAT, ["<ADDRESS_1>", "Melur Taluk, Madurai District", "Flat 3, 2nd Street"]),
+        ("ADDRESS", "NO. 12/4, MANDOVI LANE, PANAJI - 403001", ["Panaji, Goa", "<ADDRESS_1>"]),
         ("PINCODE", "560066", ["5,600.66", "15600661", "56006", "Rs 56,00,660"]),
-        ("AADHAAR", "3841 2753 5946", ["XXXX-XXXX-5946", "<AADHAAR_1>"]),
+        (
+            "AADHAAR",
+            "3841 2753 5946",
+            ["XXXX-XXXX-5946", "XXXX XXXX 5946", "XXXXXXXX5946", "xxxx-xxxx-0000", "<AADHAAR_1>"],
+        ),
         ("PAN", "OSHDG8235O", ["XXXXX8235X", "<PAN_1>"]),
         ("PLOT_NO", "30-H", ["aged 30 hereinafter", "130-H", "30 Hours", "30-HJ"]),
         ("SURVEY_NO", "9780/15", ["9780/151", "19780/15"]),
@@ -329,3 +370,216 @@ def test_pdf_of_prints_its_lines():
     assert len(pypdfium2.PdfDocument(data)) == 1
     assert "Grahak Kramank" in page_texts(data)[0] and "7700112233" in page_texts(data)[0]
     assert rupees(1) == "1.00"
+
+
+# ---- pieces: what the erasure and encryption checks search for ----
+
+
+@pytest.mark.parametrize(
+    "length,count", [(31, 0), (32, 1), (33, 1), (1024, 1), (1055, 1), (1056, 2)]
+)
+def test_a_blob_of_exactly_one_piece_gives_one_piece(length, count):
+    """A raw key or an HMAC is 32 bytes. Leaving it out would leave it unchecked."""
+    data = bytes(range(256)) * 5
+    assert len(pieces(data[:length])) == count
+    assert all(len(piece) == 32 for piece in pieces(data[:length]))
+
+
+# ---- assert_not_on_disk: values that are stored in a changed form ----
+
+ADDRESS = "Flat B2, Vaigai Enclave, No. 106/2, Punnagai Street, Melur, Madurai - 625106"
+
+
+@pytest.mark.parametrize(
+    "kind,value,stored",
+    [
+        ("ADDRESS", ADDRESS, b"Flat B2, Vaigai Enclave,\nNo. 106/2, Punnagai\nStreet, Melur"),
+        ("ADDRESS", ADDRESS, b'{"building": "VAIGAI  ENCLAVE", "x": 1}'),
+        ("ADDRESS", ADDRESS, "No. 106/2, Punnagai Street".encode("utf-16-le")),
+        ("PERSON", "Murugan Selvaraj", b"owner=SELVARAJ;"),
+        ("PERSON", "Murugan Selvaraj", b"Selvaraj,\n  Murugan"),
+        ("PAN", "OSHDG8235O", b"OSHDG\n8235O"),
+        ("AADHAAR", "3841 2753 5946", b"3841\n2753\n5946"),
+    ],
+)
+def test_a_value_stored_in_a_changed_form_is_found_on_disk(tmp_path, kind, value, stored):
+    (tmp_path / "other.bin").write_bytes(bytes(range(256)) * 20)
+    (tmp_path / "one.txt").write_bytes(b"nothing here " + stored + b" or here")
+    with pytest.raises(AssertionError):
+        assert_not_on_disk(tmp_path, truth_with(kind, value))
+
+
+def test_nothing_is_found_on_disk_in_a_folder_without_the_values(tmp_path):
+    (tmp_path / "other.bin").write_bytes(bytes(range(256)) * 20)
+    (tmp_path / "one.txt").write_bytes(b"Melur Taluk, Madurai District. Ref 1234. Mugan")
+    for kind, value in [("ADDRESS", ADDRESS), ("PERSON", "Murugan Selvaraj")]:
+        assert_not_on_disk(tmp_path, truth_with(kind, value))
+
+
+# ---- cut_out: blinding a detector to one value and no more ----
+
+
+@dataclass
+class Found:
+    start: int
+    end: int
+
+
+def test_a_finding_is_cut_around_the_value_not_dropped():
+    text = "Pay Rajan Selvam of 12 Mill Road, 560066 today"
+    value = "Mill Road, 560066"
+    at = text.index(value)
+    wide = Found(text.index("Rajan"), len(text))  # holds the value, with words either side
+    inside, apart = Found(at, at + 4), Found(0, 3)
+    cut = cut_out([wide, inside, apart], text, [value])
+    assert [text[f.start : f.end] for f in cut] == ["Rajan Selvam of 12 ", " today", "Pay"]
+
+
+def test_the_value_is_cut_out_however_it_is_written():
+    text = "to MILL  road,\n560066 and"
+    cut = cut_out([Found(0, len(text))], text, ["Mill Road, 560066"])
+    assert [text[f.start : f.end] for f in cut] == ["to ", " and"]
+
+
+def test_a_finding_away_from_the_value_is_left_as_it_is():
+    text = "Rajan Selvam, 560066"
+    assert cut_out([Found(0, 12)], text, ["999999"]) == [Found(0, 12)]
+
+
+# ---- assert_error ----
+
+
+@dataclass
+class Reply:
+    status_code: int
+    text: str
+
+    def json(self):
+        return json.loads(self.text)
+
+
+def test_an_error_reply_is_a_status_and_one_code():
+    assert_error(Reply(404, '{"error": "not_found"}'), 404)
+    assert_error(Reply(403, '{"error": "forbidden"}'), 401, 403)
+
+
+@pytest.mark.parametrize(
+    "status,text",
+    [
+        (200, '{"error": "not_found"}'),  # the wrong status
+        (404, '{"error": "No such document: Murugan bill.pdf"}'),  # a sentence, not a code
+        (404, '{"error": null}'),
+        (404, '{"error": "not_found", "detail": "x"}'),  # another key
+        (404, "{}"),
+    ],
+)
+def test_an_error_reply_with_a_sentence_another_key_or_status_is_caught(status, text):
+    with pytest.raises(AssertionError):
+        assert_error(Reply(status, text), 404)
+
+
+# ---- what the erasure check takes for a trace ----
+
+
+@pytest.mark.parametrize(
+    "text,secret",
+    [
+        (hashlib.sha256(b"a").hexdigest(), True),  # hex, as a fingerprint
+        ("q83JHf0aP/+x9Zk2LmN7vB4cD5eR6tYu8wE1sA3dFg==", True),  # base64
+        ('{"document_type": "EB_BILL", "extracted_fields": {}}', False),  # JSON
+        ("The quick brown fox jumps over the lazy dog", False),
+        ("a" * 40, False),  # one character repeated is not a key
+        ("abc123", False),  # too short
+    ],
+)
+def test_only_hex_or_base64_text_counts_as_a_trace(text, secret):
+    assert looks_like_a_secret(text) is secret
+
+
+class Rows:
+    """The bit of the service that blobs_of and kept_values use."""
+
+    def __init__(self, tmp_path):
+        self.path = tmp_path / "x.db"
+
+    def sql(self, query, *values):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            return db.execute(query, values).fetchall()
+
+
+DIGEST = hashlib.sha256(b"gone").hexdigest()
+
+
+def result_json(owner: str) -> str:
+    """Two results that share long stretches, as any two documents' results do."""
+    fields = {
+        f"field_{n}": {"value": f"v{n}", "confidence": 0.9, "source": "deterministic"}
+        for n in range(60)
+    }
+    return json.dumps({"document_type": "EB_BILL", "owner": owner, **fields})
+
+
+def test_a_result_stored_as_text_is_no_trace_and_does_not_fail_a_kept_document(tmp_path):
+    service = Rows(tmp_path)
+    service.sql("CREATE TABLE results (document_id TEXT, body TEXT)")
+    service.sql("CREATE TABLE fingerprints (document_id TEXT, digest TEXT)")
+    for who in ("gone", "kept"):
+        service.sql("INSERT INTO results VALUES (?, ?)", who, result_json(who))
+    service.sql("INSERT INTO fingerprints VALUES (?, ?)", "gone", DIGEST)
+    service.sql(
+        "INSERT INTO fingerprints VALUES (?, ?)", "kept", hashlib.sha256(b"kept").hexdigest()
+    )
+
+    assert blobs_of(service, "gone") == [(DIGEST).encode()]  # the digest, not the result
+    # After erasing "gone", what is left is the kept document's rows. Slices of the result JSON
+    # all appear there, so a service that stores result JSON passes. The digest does not.
+    service.sql("DELETE FROM results WHERE document_id = 'gone'")
+    kept = kept_values(service, "gone")
+    assert pieces_only_in(result_json("gone").encode(), kept, every=1)  # slices that hold "gone"
+    shared = result_json("gone").encode().replace(b"gone", b"kept")
+    assert pieces_only_in(shared, kept, every=1) == []
+    assert pieces_only_in((DIGEST).encode(), kept) != []
+
+
+def test_the_documents_own_id_is_not_a_trace(tmp_path):
+    service = Rows(tmp_path)
+    service.sql("CREATE TABLE access_log (document_id TEXT, role TEXT)")
+    identifier = "0123456789abcdef0123456789abcdef"
+    service.sql("INSERT INTO access_log VALUES (?, ?)", identifier, "privileged")
+    assert blobs_of(service, identifier) == []
+
+
+# ---- assert_not_on_disk: numbers of ten or eleven digits ----
+
+
+@pytest.mark.parametrize(
+    "kind,value,stored",
+    [
+        ("PHONE", "98450 12345", b"98450-12345"),
+        ("PHONE", "98450 12345", b"9845\n012345"),
+        ("PHONE", "98450 12345", b'{"phone": ["98450", "12345"]}'),
+        ("PHONE", "98450 12345", b"9 8 4 5 0 1 2 3 4 5"),
+        ("CONSUMER_NO", "0000200432", b"0000 200432"),
+        ("CONSUMER_NO", "0000200432", b"consumer 00002-00432."),
+        ("CONSUMER_NO", "00-287-603-2709", b"0028 7603 2709"),
+        ("CONSUMER_NO", "00-287-603-2709", b"002876032\n709"),
+    ],
+)
+def test_a_number_stored_with_other_spacing_is_found_on_disk(tmp_path, kind, value, stored):
+    (tmp_path / "other.bin").write_bytes(bytes(range(256)) * 20)
+    (tmp_path / "one.txt").write_bytes(b"ref x " + stored + b" end")
+    with pytest.raises(AssertionError):
+        assert_not_on_disk(tmp_path, truth_with(kind, value))
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        # A timestamp's microseconds run on from its seconds: 09:00:00.000006 holds 9000000006.
+        b'{"at": "2026-12-15T09:00:00.000006+00:00"}',
+        b"2026-12-15 09:00:00.000006 and 1900000000.6",
+    ],
+)
+def test_digits_that_only_run_together_by_chance_are_not_a_number(tmp_path, stored):
+    (tmp_path / "one.txt").write_bytes(stored)
+    assert_not_on_disk(tmp_path, truth_with("PHONE", "90000 00006"))

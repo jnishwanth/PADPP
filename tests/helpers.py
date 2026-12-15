@@ -64,7 +64,9 @@ def assert_no_pii(words: str, truth: Truth) -> None:
 
     - A name: the whole name, or any part of four or more letters as a word by itself.
     - An address: the whole address, or its building or street.
-    - An Aadhaar number: the whole number, or its first eight digits. Only the last four may show.
+    - An Aadhaar number: the whole number, or any eight digits in a row from it, wherever the
+      masking Xs sit. Only the last four may show: a mask that shows any other digit of it,
+      in its place, such as XXXX-7736-XXXX, is a leak too.
     - An amount or an extent: its number, standing alone. The 872 in 1,872.00 is not a leak.
     - Anything else: the whole value. One under eight characters must not be part of a longer
       number or word, because six digits in a row can turn up by chance.
@@ -109,12 +111,35 @@ def _sightings(kind: str, value: str, words: str, squashed: str) -> Iterator[str
             if len(part) >= 4:
                 yield from _by_itself(part, words)
     elif kind == "ADDRESS":
-        # The last two parts are the town and the district, which a document may show elsewhere.
-        for part in value.split(",")[:-2]:
+        # The town and the district at the end may be shown elsewhere in a document. A short
+        # address ("NO. 12/4, MANDOVI LANE, PANAJI - 403001") has only a town, so its street counts.
+        parts = value.split(",")
+        for part in parts[: -2 if len(parts) >= 4 else -1]:
             if len(_squash(part)) >= LONG:
                 yield from _anywhere(part, squashed)
     elif kind == "AADHAAR":
-        yield from _anywhere(_squash(value)[:8], squashed)
+        # A mask that hides the wrong digits ("XXXX-7736-1094") must not pass for one that hides eight.
+        digits = _squash(value)
+        for start in range(len(digits) - 7):
+            yield from _anywhere(digits[start : start + 8], squashed)
+        yield from _wrong_mask(digits, words)
+
+
+# Twelve digits or X's, in groups or not: how a masked Aadhaar number looks.
+_MASKED = re.compile(r"(?<![\dx])([\dx]{4})[ -]*([\dx]{4})[ -]*([\dx]{4})(?![\dx])")
+
+
+def _wrong_mask(digits: str, words: str) -> Iterator[str]:
+    """A number that is part masked and still shows a digit of this one before the last four.
+    XXXX-XXXX-1094 is the only way to show it: any other four digits shown give it away."""
+    for found in _MASKED.finditer(words):
+        shape = "".join(found.groups())
+        if "x" not in shape:
+            continue  # a plain twelve-digit number is another number, or caught above
+        if any(
+            seen == real for seen, real in zip(shape[:8], digits[:8], strict=True) if seen != "x"
+        ):
+            yield _around(found, words)
 
 
 def _anywhere(value: str, squashed: str) -> Iterator[str]:

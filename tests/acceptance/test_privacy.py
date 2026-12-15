@@ -5,7 +5,7 @@ import re
 import pytest
 
 from synthetic.generate import make
-from tests.acceptance.conftest import MODELS, assert_not_on_disk, visible
+from tests.acceptance.conftest import MODELS, assert_error, assert_not_on_disk, visible
 from tests.helpers import assert_no_pii, each_sample, redraw
 from tests.plugin import pending, req
 
@@ -170,6 +170,7 @@ def test_one_documents_key_cannot_open_anothers_vault_entries(service):
     service.sql("UPDATE vault SET document_id = ? WHERE document_id = ?", first_id, second_id)
     assert service.sql("SELECT count(*) FROM vault WHERE document_id = ?", first_id)[0][0] > 0
     reply = service.get(f"/documents/{first_id}?rehydrate=true", "privileged")
+    assert_error(reply, *range(400, 600))  # refused, not a 200 holding something else
     assert_no_pii(reply.text, second.truth)
     assert_no_pii(reply.text, first.truth)
 

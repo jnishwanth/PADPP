@@ -4,6 +4,7 @@ import pytest
 
 from synthetic.common import Truth
 from synthetic.generate import Sample, make
+from tests.acceptance.conftest import assert_error
 from tests.helpers import (
     as_docx,
     as_image,
@@ -80,7 +81,7 @@ def test_upload_returns_an_id_at_once_and_the_work_happens_later(service):
 @pending("Task 9")
 def test_an_unknown_id_is_not_found(service):
     reply = service.get("/documents/no-such-document")
-    assert reply.status_code == 404 and set(reply.json()) == {"error"}
+    assert_error(reply, 404)
 
 
 def _first_and_last_page_fields(sample: Sample) -> dict[str, object]:

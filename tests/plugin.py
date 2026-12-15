@@ -52,6 +52,7 @@ class TaggedTest:
     nodeid: str
     requirement_ids: tuple[str, ...]
     task: int | None  # the task it is pending for
+    marked: bool = False  # carries an xfail mark, even one whose reason isn't "Task N"
 
 
 def tagged_tests(folder: Path, root: Path = REPO) -> list[TaggedTest]:
@@ -74,10 +75,11 @@ def tagged_tests(folder: Path, root: Path = REPO) -> list[TaggedTest]:
 
 def _tagged(item: pytest.Item) -> TaggedTest:
     ids = dict.fromkeys(i for mark in item.iter_markers("req") for i in mark.args)
-    tasks = [
-        int(mark.kwargs["reason"].removeprefix("Task ")) for mark in item.iter_markers("xfail")
-    ]
-    return TaggedTest(item.nodeid, tuple(ids), max(tasks, default=None))
+    marks = list(item.iter_markers("xfail"))
+    # A mark whose reason isn't "Task N" has no task, so the report can't call the test met.
+    reasons = [re.fullmatch(r"Task (\d+)", str(mark.kwargs.get("reason", ""))) for mark in marks]
+    tasks = [int(found[1]) for found in reasons if found]
+    return TaggedTest(item.nodeid, tuple(ids), max(tasks, default=None), bool(marks))
 
 
 # ---- The report ----
@@ -133,6 +135,10 @@ class RequirementReport:
             if ended == "pending":
                 # A test that gives up by itself, with no @pending mark, has not been checked.
                 ended = f"pending Task {test.task}" if test.task else "skipped"
+            elif ended == "passed" and test.marked:
+                # `--runxfail` switches the marks off. A test still marked pending that passes is
+                # as much a break as when the suite stops it (strict xfail), so never "met".
+                ended = "failed"
             for requirement in test.requirement_ids:
                 outcomes[requirement].append(ended)
 

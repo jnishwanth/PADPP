@@ -22,6 +22,34 @@ also rely on the following, which the plan doesn't spell out:
 - Each LLM call is logged as `event: llm_call`, and each use of real values as
   `event: rehydrate`. Log fields come from the list in test_operations.py.
 - Settings `PADPP_KEEP_ORIGINALS_HOURS` and `PADPP_KEEP_VAULT_DAYS` set how long things are kept.
+- An OCR error is tried again, three tries in all, inside the reading step, with growing
+  waits. A job that ends with a known error code is `failed` and is not put in the queue
+  again. Only a job that crashed, and so never finished, is run again. The tests therefore ask
+  for "at least three tries", never for an exact count.
+- `padpp.privacy.finder.PiiFinder.detectors` is the list of detectors, and `PiiFinder([d])` is a
+  finder that uses only the detector `d` (PII-1 asks each layer alone and with one left out).
+- The command `uv run padpp` writes the keys it makes to `.env` in the folder it was started in.
+- A rehydrate that is refused (no key, a viewer's key) is not logged as `event: rehydrate`. Only
+  a granted one is.
+- After invalid replies from one zone, the gateway does not fall back to the other zone.
+- The `model` in the trace's `llm` step and in the `llm_call` log line is the provider's `name`.
+- `DocType` lives in `padpp/models.py`, and the EXT-1 test inserts its new line after the first
+  indented `UNKNOWN` there. Its second line is an import at the end of `doctypes/__init__.py`.
+- `GET /metrics` needs no key.
+- An error reply is `{"error": "<code>"}`, the code being lower-case words joined by `_`, with
+  the status 404 for an unknown document, 403 for a role that may not, and 401 or 403 for no key
+  or a wrong one. A vault entry that its document's key cannot open gives an error reply too
+  (status 400 or above), never the value and never a 200.
+- Standard output is empty or JSON, as standard error is. Nothing is printed while starting up
+  either, apart from what `uv` itself says.
+- Tables that keep an erased document's ID are only the audit tables `access_log` and
+  `llm_calls`. Every other table is emptied of it, and a table about a document has a
+  `document_id` column (`documents` has `id`).
+- GW-1 bans importing a network library and starting another program in `src/padpp/` outside
+  `gateway/` and `setup_models.py`. It flags `subprocess`, `os.system`, `os.popen`,
+  `asyncio.create_subprocess_exec` and `_shell`, and a module imported by a name worked out at
+  run time. It is easy to get round (`multiprocessing`, `pty`, `ctypes`, a `__import__` kept in
+  a variable), so it catches slips, not an attack: the gateway is read by a person too.
 - If `Services` has a `close()`, it is called when a test is done with the service.
 - The data is in a SQLite file in the data folder, with a `vault` table that has a
   `document_id` column.
@@ -40,7 +68,7 @@ import shutil
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -257,8 +285,10 @@ class Service:
         return self.external_llm.prompts + self.local_llm.prompts
 
     def logs(self) -> list[dict]:
-        """Every line written to standard error so far, each read as JSON."""
-        self._stderr += self._capture.readouterr().err
+        """Every line written to standard output or standard error so far, each read as JSON.
+        Standard output may be empty, but nothing on it may be anything else."""
+        seen = self._capture.readouterr()
+        self._stderr += seen.out + seen.err
         lines = []
         for line in self._stderr.splitlines():
             try:
@@ -333,18 +363,15 @@ class Service:
         return calls
 
     def blind_detectors_to(self, *values: str) -> None:
-        """Make every detector miss these values, so that only the last check can stop them."""
+        """Make every detector miss these values, so that only the last check can stop them.
+        A finding is cut around the value, not dropped, so the text next to it stays found.
+        This needs a finding to be a dataclass with `start` and `end`."""
         from padpp.privacy.finder import PiiFinder
 
         find = PiiFinder.find
-        blind = [squash(value) for value in values]
 
         def half_blind(finder, text, *args, **kwargs):
-            def missed(found) -> bool:
-                seen = squash(text[found.start : found.end])
-                return any(seen and (seen in b or b in seen) for b in blind)
-
-            return [found for found in find(finder, text, *args, **kwargs) if not missed(found)]
+            return cut_out(find(finder, text, *args, **kwargs), text, values)
 
         self.patch.setattr(PiiFinder, "find", half_blind)
 
@@ -362,6 +389,27 @@ class Service:
 
         self.patch.setattr(engine, "read_words", flaky)
         return calls
+
+
+def cut_out(findings: list, text: str, values: tuple[str, ...] | list[str]) -> list:
+    """The findings, less whatever part of them lies on one of these values in the text, wherever
+    the value is written, in any case and with anything between its characters."""
+    spans = []
+    for value in values:
+        shape = r"[\W_]*".join(map(re.escape, squash(value)))
+        spans += [match.span() for match in re.finditer(shape, text, re.IGNORECASE)]
+    kept = []
+    for found in findings:
+        pieces = [(found.start, found.end)]
+        for start, end in spans:
+            pieces = [
+                part
+                for (a, b) in pieces
+                for part in ((a, min(b, start)), (max(a, end), b))
+                if part[0] < part[1]
+            ]
+        kept += [replace(found, start=a, end=b) for a, b in pieces]
+    return kept
 
 
 def without_timings(body: object) -> object:
@@ -382,14 +430,51 @@ def visible(body: object) -> str:
     return json.dumps(without_timings(body), ensure_ascii=False)
 
 
+def _decoded(data: bytes) -> list[str]:
+    """What a file says as text, in the two ways text is usually stored. Bytes that are not text
+    are dropped."""
+    return [data.decode(code, errors="ignore") for code in ("utf-8", "utf-16-le")]
+
+
+def _what_to_look_for(kind: str, value: str) -> tuple[set[str], set[str]]:
+    """What gives a value away in a file read as plain text with case, spaces, line breaks and
+    punctuation taken out: pieces to look for anywhere, and short numbers, which need more care."""
+    pieces = {squash(value)}
+    if kind == "ADDRESS":
+        # An address wrapped over lines, or stored in parts. The last two are town and district.
+        pieces |= {squash(part) for part in value.split(",")[:-2]}
+    if kind == "PERSON":  # not the file name: it also holds the board's name, which is no secret
+        pieces |= {part.casefold() for part in re.findall(r"[^\W\d_]{6,}", value)}
+    # Short pieces turn up by chance in any large file.
+    pieces = {piece for piece in pieces if len(piece) >= (6 if kind == "PERSON" else 8)}
+    # A number of eight to eleven digits (a phone, a consumer number) turns up by chance when
+    # squashing joins the digits of a timestamp, as in 09:00:00.000006. Twelve (an Aadhaar) is
+    # long enough to be looked for anywhere.
+    numbers = {piece for piece in pieces if piece.isdigit() and len(piece) < 12}
+    return pieces - numbers, numbers
+
+
+def _number_in(digits: str, text: str, squashed: str) -> bool:
+    """The digits as a run of their own: in the squashed text, with no other digit next to them,
+    or in the text itself with only spaces, hyphens, line breaks, quotes, commas and brackets
+    between them."""
+    alone = rf"(?<!\d){digits}(?!\d)"
+    spaced = r"(?<!\d)" + r"[\s\-\"',\[\]]*".join(digits) + r"(?!\d)"
+    return bool(re.search(alone, squashed) or re.search(spaced, text))
+
+
 def assert_not_on_disk(folder: Path, truth, *also: str) -> None:
     """No private value, and none of `also`, can be read in any file in the folder.
 
-    Each value is looked for as printed, in capitals and in small letters, and an ID also
-    without its spaces, in the two ways text is usually stored: UTF-8 and UTF-16.
+    Two searches. First, each value as printed, in capitals and in small letters, and an ID also
+    without its spaces, in the two ways text is usually stored: UTF-8 and UTF-16. Second, each
+    file read as plain text with case, spaces, line breaks and punctuation taken out, for the
+    value squashed the same way, for the parts of an address, and for every name part of six
+    letters or more. That finds a value stored with a line break where it wrapped, or in parts.
     """
     files = [(path, path.read_bytes()) for path in folder.rglob("*") if path.is_file()]
     assert files, f"nothing was saved in {folder}"
+    texts = [(path, [(text, squash(text)) for text in _decoded(data)]) for path, data in files]
     for kind, value in [*truth.pii, *[("given", value) for value in also]]:
         forms = {value, value.upper(), value.lower(), squash(value), squash(value).upper()}
         # Short values, and short numbers above all, turn up by chance in any large file.
@@ -398,6 +483,16 @@ def assert_not_on_disk(folder: Path, truth, *also: str) -> None:
             for stored in (form.encode(), form.encode("utf-16-le")):
                 for path, data in files:
                     assert stored not in data, f"the {kind} {value!r} can be read in {path.name}"
+        anywhere, numbers = _what_to_look_for(kind, value)
+        for path, seen in texts:
+            for piece in anywhere:
+                assert not any(piece in squashed for _, squashed in seen), (
+                    f"the {kind} {value!r} can be read in {path.name}, as {piece!r}"
+                )
+            for digits in numbers:
+                assert not any(_number_in(digits, text, squashed) for text, squashed in seen), (
+                    f"the {kind} {value!r} can be read in {path.name}, as {digits!r}"
+                )
 
 
 def stored_originals(folder: Path, sample) -> list[Path]:
@@ -411,6 +506,92 @@ def stored_originals(folder: Path, sample) -> list[Path]:
         and not _is_sqlite(path)
         and not path.name.endswith(("-wal", "-shm", "-journal"))
     ]
+
+
+def pieces(data: bytes, size: int = 32, every: int = 1024) -> list[bytes]:
+    """Short slices of `data`, at every `every` bytes. A blob of exactly `size` bytes (a raw key,
+    an HMAC) gives one slice: the whole of it."""
+    return [data[at : at + size] for at in range(0, len(data) - size + 1, every)]
+
+
+# Tables that only say that something happened, and may keep the ID of a document after it has
+# been erased. They hold no personal value.
+AUDIT_TABLES = ("access_log", "llm_calls")
+
+
+def looks_like_a_secret(text: str) -> bool:
+    """Text that is a key, a fingerprint or a ciphertext written out: hex or base64 of 32 or more
+    characters, with no spaces, braces or quotes, and a good mix of characters. A result stored
+    as JSON, or any sentence, is not one: two documents share long stretches of those."""
+    return bool(re.fullmatch(r"[A-Za-z0-9+/=_-]{32,}", text)) and len(set(text)) >= 10
+
+
+def _tables_with_rows(service: Service):
+    for (table,) in service.sql("SELECT name FROM sqlite_master WHERE type = 'table'"):
+        if table.startswith("sqlite_"):
+            continue
+        columns = [row[1] for row in service.sql(f"PRAGMA table_info('{table}')")]
+        yield table, columns, service.sql(f"SELECT * FROM '{table}'")
+
+
+def blobs_of(service: Service, *document_ids: str) -> list[bytes]:
+    """Every stored key, fingerprint or ciphertext that belongs to these documents, in any table:
+    bytes, and text that `looks_like_a_secret`. The document's own ID is not one: the audit
+    tables may keep it."""
+    found = []
+    for _, columns, rows in _tables_with_rows(service):
+        if "document_id" not in columns:
+            continue
+        for row in rows:
+            if row[columns.index("document_id")] not in document_ids:
+                continue
+            for value in row:
+                if isinstance(value, bytes) and len(value) >= 16:
+                    found.append(value)
+                elif (
+                    isinstance(value, str)
+                    and value not in document_ids
+                    and looks_like_a_secret(value)
+                ):
+                    found.append(value.encode())
+    return found
+
+
+def kept_values(service: Service, *erased_ids: str) -> list[bytes]:
+    """Every value stored in a row that has nothing to do with these documents. A slice of a trace
+    that is also here (say, the start of two result JSONs) shows nothing about what was erased."""
+    kept = []
+    for _, _, rows in _tables_with_rows(service):
+        for row in rows:
+            if not any(value in erased_ids for value in row):
+                kept += [
+                    v if isinstance(v, bytes) else str(v).encode() for v in row if v is not None
+                ]
+    return kept
+
+
+def pieces_only_in(trace: bytes, kept: list[bytes], every: int = 256) -> list[bytes]:
+    """The slices of a trace that no kept value holds."""
+    return [piece for piece in pieces(trace, every=every) if not any(piece in v for v in kept)]
+
+
+def rows_about(service: Service, *document_ids: str) -> list[str]:
+    """The tables, other than the audit log, with any value equal to one of these IDs."""
+    left = []
+    for (table,) in service.sql("SELECT name FROM sqlite_master WHERE type = 'table'"):
+        if table in AUDIT_TABLES or table.startswith("sqlite_"):
+            continue
+        if any(v in document_ids for row in service.sql(f"SELECT * FROM '{table}'") for v in row):
+            left.append(table)
+    return left
+
+
+def assert_error(reply, *statuses: int) -> None:
+    """An error reply: one of these statuses, and `{"error": "<code>"}` with nothing else, the code
+    being a short word like `not_found`, never a sentence that could hold a value."""
+    assert reply.status_code in statuses, (reply.status_code, reply.text[:200])
+    body = reply.json()
+    assert set(body) == {"error"} and re.fullmatch(r"[a-z_]+", str(body["error"])), reply.text[:200]
 
 
 def prompt_hash(prompt: str) -> str:

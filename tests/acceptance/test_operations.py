@@ -24,7 +24,13 @@ from synthetic.generate import Sample, make
 from tests.acceptance.conftest import (
     MODELS,
     Service,
+    assert_error,
     assert_not_on_disk,
+    blobs_of,
+    kept_values,
+    pieces,
+    pieces_only_in,
+    rows_about,
     stored_originals,
     visible,
     without_timings,
@@ -70,6 +76,11 @@ LOG_FIELDS = {
     "kind",
     "port",
 }
+# What `uv run` itself may say before the service starts. Nothing of ours looks like this.
+UV_OWN = re.compile(
+    r"(Using CPython|Creating virtual environment|Resolved|Prepared|Installed|Uninstalled"
+    r"|Audited|Building|Built|Downloading) "
+)
 # A value in a log is a number, true or false, or a short code with no spaces in it.
 CODE = re.compile(r"[\w.:+\-/{}]{0,100}")
 
@@ -118,18 +129,20 @@ class Started:
             "UV_OFFLINE": "1",
             "HF_HUB_OFFLINE": "1",
         }
+        # Both streams are kept from the first byte, so that what is printed while starting up
+        # is checked too.
+        self.stdout = folder / "stdout.log"
         self.stderr = folder / "stderr.log"
-        with self.stderr.open("wb") as errors:
+        with self.stdout.open("wb") as out, self.stderr.open("wb") as errors:
             self.process = subprocess.Popen(
                 ["uv", "run", "--quiet", "--project", str(REPO), "padpp"],
                 cwd=folder,
                 env=env,
-                stdout=subprocess.DEVNULL,
+                stdout=out,
                 stderr=errors,
                 start_new_session=True,  # so the API, the worker and uv can be stopped together
             )
         self._wait_for_health()
-        self.logged_before_ready = self.stderr.stat().st_size
 
     def _wait_for_health(self) -> None:
         deadline = time.monotonic() + 180
@@ -154,10 +167,13 @@ class Started:
         )
         return dict(pairs)
 
-    def log_lines_since_ready(self) -> list[str]:
-        with self.stderr.open("rb") as errors:
-            errors.seek(self.logged_before_ready)
-            return errors.read().decode().splitlines()
+    def log_size(self) -> int:
+        return self.stdout.stat().st_size + self.stderr.stat().st_size
+
+    def log_lines(self) -> list[str]:
+        """Every line either stream has had since the command started, less uv's own."""
+        text = self.stdout.read_text(errors="replace") + self.stderr.read_text(errors="replace")
+        return [line for line in text.splitlines() if line.strip() and not UV_OWN.match(line)]
 
     def stop(self) -> None:
         if self.process.poll() is None:
@@ -211,10 +227,17 @@ def test_the_same_command_starts_the_worker_and_makes_its_own_keys(started):
 def test_the_running_service_logs_only_json_without_personal_data(started):
     bill = make("bill_tangedco", 2)
     name = f"{bill.truth.fields['consumer_name']} bill.pdf"
+    before = started.log_size()
     upload_for_real(started, bill, name)
-    lines = started.log_lines_since_ready()
+    assert started.log_size() > before, "the upload was not logged at all"
+    lines = started.log_lines()
+    assert lines, "nothing was logged"
+    # From the first line, on both streams: starting up is where a stray print would be.
     for line in lines:
-        assert_lines_are_safe([json.loads(line)])
+        try:
+            assert_lines_are_safe([json.loads(line)])
+        except ValueError:
+            raise AssertionError(f"a line that isn't JSON: {line[:80]!r}") from None
     assert_no_pii("\n".join(lines), bill.truth)
 
 
@@ -301,10 +324,6 @@ def test_the_service_will_not_start_with_a_key_missing(tmp_path, key):
 
 def stored_files(folder: Path) -> list[Path]:
     return [path for path in folder.rglob("*") if path.is_file()]
-
-
-def pieces(data: bytes, size: int = 32, every: int = 1024) -> list[bytes]:
-    return [data[at : at + size] for at in range(0, len(data) - size, every)]
 
 
 @req("SEC-2")
@@ -397,20 +416,6 @@ def test_originals_are_deleted_once_their_time_is_up(service, hours):
 # ---- DPDP-1: erasing a person ----
 
 
-def blobs_of(service: Service, *document_ids: str) -> list[bytes]:
-    """Every stored blob that belongs to these documents, in any table."""
-    found = []
-    for (table,) in service.sql("SELECT name FROM sqlite_master WHERE type = 'table'"):
-        columns = [row[1] for row in service.sql(f"PRAGMA table_info('{table}')")]
-        if "document_id" in columns:
-            marks = ",".join("?" * len(document_ids))
-            rows = service.sql(
-                f"SELECT * FROM '{table}' WHERE document_id IN ({marks})", *document_ids
-            )
-            found += [v for row in rows for v in row if isinstance(v, bytes) and len(v) >= 16]
-    return found
-
-
 @req("DPDP-1")
 @pending("Task 19")
 def test_one_request_by_pan_erases_every_linked_document(service):
@@ -430,20 +435,20 @@ def test_one_request_by_pan_erases_every_linked_document(service):
     refused = service.http.post(
         "/erasure-requests", json=request, headers=service.headers("viewer")
     )
-    assert refused.status_code == 403
+    assert_error(refused, 403)
     reply = service.http.post("/erasure-requests", json=request, headers=service.headers("admin"))
     assert (reply.status_code, reply.json()) == (200, {"erased": 2})
 
     for document_id in (first_id, second_id):
-        assert service.get(f"/documents/{document_id}").status_code == 404
-        assert (
-            service.get(f"/documents/{document_id}?rehydrate=true", "privileged").status_code == 404
-        )
+        assert_error(service.get(f"/documents/{document_id}"), 404)
+        assert_error(service.get(f"/documents/{document_id}?rehydrate=true", "privileged"), 404)
     assert service.read(other_id)["status"] == "completed"
+    assert rows_about(service, first_id, second_id) == []
 
     left = [path.read_bytes() for path in stored_files(service.data)]
+    kept = kept_values(service, first_id, second_id)
     for trace in traces:
-        assert not any(piece in data for piece in pieces(trace, every=256) for data in left)
+        assert not any(piece in data for piece in pieces_only_in(trace, kept) for data in left)
     assert_not_on_disk(service.data, first.truth)
     assert service.upload(first)["document_id"] != first_id  # a new upload is a new document
 
@@ -499,13 +504,23 @@ def test_a_failing_llm_is_tried_three_times_with_longer_waits(service, failure):
     assert len(service.waits) >= 2 and 0 < service.waits[0] < service.waits[1]
 
 
+def assert_waits_grow(service: Service) -> None:
+    assert len(service.waits) >= 2, service.waits
+    assert 0 < service.waits[0] < service.waits[1], service.waits
+
+
+# An OCR error is tried again three times inside the reading step, with longer waits. A job that
+# ends with an error code is not queued again: only a crashed, unfinished job is. So these ask
+# for "at least three", never for the exact count a design that also re-queues would break.
+
+
 @req("REL-2")
 @pending("Task 15")
 def test_a_failing_ocr_engine_is_tried_again_with_longer_waits(service):
     calls = service.break_ocr(times=2)
     body = service.upload(make("bill_tangedco_scan", 1))
-    assert body["status"] == "completed" and len(calls) == 3
-    assert len(service.waits) == 2 and 0 < service.waits[0] < service.waits[1]
+    assert body["status"] == "completed" and len(calls) >= 3
+    assert_waits_grow(service)
 
 
 @req("REL-2")
@@ -514,7 +529,15 @@ def test_an_ocr_engine_that_keeps_failing_is_given_up_after_three_tries(service)
     calls = service.break_ocr(times=99)
     body = service.upload(make("bill_tangedco_scan", 1))
     assert body["status"] == "failed" and re.fullmatch(r"[a-z_]+", body["error"])
-    assert len(calls) == 3
+    assert len(calls) >= 3
+    assert_waits_grow(service)
+
+    # It has been given up, not parked: nothing is queued again, however long the wait.
+    tried = len(calls)
+    service.clock.add(days=1)
+    assert service.running[2].run_once() is False
+    assert len(calls) == tried
+    assert service.read(body["document_id"])["status"] == "failed"
 
 
 # ---- REL-3: working without the LLM ----

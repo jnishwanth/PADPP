@@ -24,7 +24,7 @@ uv run python scripts/prove_fix.py --change <commit> --tests <test ids>
 
 1. Put a real person's document or details in this repo, a test, a benchmark or a sample. Real documents may be looked at only to copy their layout, and only if they belong to an organisation or have the personal details removed. Use the sources in `docs/test-data.md`.
 2. Put a personal value, file name or exception message in a log, warning, error reply or temp file.
-3. Import a network library outside `src/padpp/gateway/`. The one exception is `src/padpp/setup_models.py`.
+3. Import a network library in `src/padpp/` outside `src/padpp/gateway/`. The one exception is `src/padpp/setup_models.py`.
 4. Give the gateway raw text. It accepts only `CleanText`, and only `privacy/` makes that.
 5. Import `privacy`, `gateway`, `storage` or `api` from `src/padpp/doctypes/`.
 6. Commit a secret or the `.env` file.
