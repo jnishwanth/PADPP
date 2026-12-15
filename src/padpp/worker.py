@@ -11,12 +11,14 @@ import signal
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 
 from padpp.logs import log_event, setup
 from padpp.pipeline import Pipeline, StepFailed
 from padpp.readers.base import ReadError
 from padpp.services import Services, build_services
 from padpp.settings import Settings
+from padpp.storage.retention import sweep
 
 MAX_TRIES = 3
 # After a crash, the wait before the next try: 30 seconds, then a minute (a third crash gives up).
@@ -24,6 +26,8 @@ FIRST_WAIT_SECONDS = 30
 # A job still "running" this long after its time limit belongs to a worker that has died.
 STALE_GRACE_SECONDS = 60
 IDLE_SECONDS = 0.5
+# Expired originals and vaults are removed when the worker starts and this often after.
+SWEEP_MINUTES = 10
 
 
 class JobTimeout(BaseException):
@@ -127,11 +131,28 @@ class Worker:
         except Exception as crash:  # noqa: BLE001 - say what kind, never what it said
             log_event("worker_error", "error", error=type(crash).__name__)
 
+    def _sweep(self) -> None:
+        sweep(self.services, self.services.clock())
+
+    def _sweep_if_due(self, due: datetime | None) -> datetime:
+        """Sweep if `due` has come (or never was set), and return when the next one is due. That
+        is set first, so a sweep that crashes is tried again in ten minutes, not at once."""
+        now = self.services.clock()
+        if due is not None and now < due:
+            return due
+        try:
+            self._sweep()
+        except Exception as crash:  # noqa: BLE001 - say what kind, never what it said
+            log_event("worker_error", "error", error=type(crash).__name__)
+        return now + timedelta(minutes=SWEEP_MINUTES)
+
     def run_forever(self, parent: int | None = None) -> None:
         """Until the process that started this one is gone (it cannot kill us if it was killed)."""
         self.services.documents.requeue_running()
         self._load_the_finder()
+        due = None
         while parent is None or os.getppid() == parent:
+            due = self._sweep_if_due(due)
             try:
                 if self.run_once():
                     continue

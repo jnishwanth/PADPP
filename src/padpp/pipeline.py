@@ -17,6 +17,7 @@ from padpp.classify.classifier import classify
 from padpp.confidence import after_checks, gaps
 from padpp.models import DocType, Field, Issue, Sensitivity
 from padpp.privacy.cleaner import DetectionUnavailable, clean
+from padpp.privacy.crypto import KeyGone
 from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
 from padpp.privacy.fingerprints import id_fingerprints
 from padpp.privacy.searched import search
@@ -48,7 +49,8 @@ class Pipeline:
         with self._step(trace, "read") as record:
             try:
                 data, _name = services.files.load(document_id)
-            except OriginalGone:
+            except (OriginalGone, KeyGone):
+                # Deleted on time, or erased, before the worker came to it.
                 raise ReadError("original_gone") from None
             doc = read_document(data, services.tools)
             record["pages"] = len(doc.pages)
