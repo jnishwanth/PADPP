@@ -82,7 +82,6 @@ def test_a_smudged_field_comes_back_empty_or_flagged_never_confidently_wrong(ser
 
 
 @req("EDGE-3")
-@pending("Task 16")
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_two_sellers_and_three_buyers_stay_apart_with_their_own_details(read_once, seed):
     deed = read_once(digital("deed_multi_scan", seed))
@@ -92,7 +91,6 @@ def test_two_sellers_and_three_buyers_stay_apart_with_their_own_details(read_onc
 
 
 @req("EDGE-3")
-@pending("Task 16")
 def test_on_the_scan_nobody_gets_someone_elses_details(read_once):
     """OCR may misread a letter, but a value must never move to another person."""
     deed = read_once(make("deed_multi_scan", 1))
@@ -115,7 +113,6 @@ def test_on_the_scan_nobody_gets_someone_elses_details(read_once):
 
 
 @req("EDGE-4")
-@pending("Task 16")
 def test_indian_figures_and_words_give_the_same_amount(service):
     deed = digital("deed_simple", 1)
     price = deed.truth.fields["sale_consideration"]

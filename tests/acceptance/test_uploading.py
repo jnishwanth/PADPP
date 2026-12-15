@@ -100,7 +100,6 @@ def _first_and_last_page_fields(sample: Sample) -> dict[str, object]:
 
 
 @req("ING-3")
-@pending("Task 16")
 def test_a_five_page_scan_gives_fields_from_its_first_and_last_pages(read_once):
     reading = read_once(make("deed_multi_scan", 1))
     wanted = _first_and_last_page_fields(reading.sample)
@@ -110,7 +109,6 @@ def test_a_five_page_scan_gives_fields_from_its_first_and_last_pages(read_once):
 
 
 @req("ING-3")
-@pending("Task 16")
 def test_a_pdf_whose_last_page_is_scanned_is_read_to_the_end(service):
     """Four digital pages, then one scanned page. Neither kind may be skipped."""
     scan, typed = make("deed_multi_scan", 1), digital("deed_multi_scan", 1)

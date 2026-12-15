@@ -145,7 +145,6 @@ def test_one_bill_shows_a_token_a_mask_and_a_removal_and_the_file_decides(servic
 
 
 @req("PII-3")
-@pending("Task 16")
 def test_a_name_written_two_ways_has_one_token_and_two_people_have_two(service):
     deed = redraw(
         "deed_simple",
