@@ -12,5 +12,8 @@ class Limits:
     max_page_objects: int = 5_000
     max_page_bytes: int = 2 * 1024 * 1024  # of content, once decompressed, forms included
     max_page_chars: int = 20_000
+    # The process that reads a PDF: how long it may run, and how much memory it may hold.
+    max_seconds: float = 30.0
+    max_memory_bytes: int = 1024 * 1024 * 1024
     # What a Word file may unpack to. Far above any real one.
     max_unpacked_bytes: int = 100 * 1024 * 1024

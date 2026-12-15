@@ -332,6 +332,7 @@ source = { editable = "." }
 default-groups = ["dev", "synthetic"]
 dependencies = [
     { name = "pdfplumber" },
+    { name = "psutil" },
     { name = "pypdfium2" },
     { name = "python-docx" },
     { name = "pyyaml" },
@@ -359,6 +360,7 @@ synthetic = [
 [package.metadata]
 requires-dist = [
     { name = "pdfplumber", specifier = ">=0.11.11" },
+    { name = "psutil", specifier = ">=7.2.2" },
     { name = "pypdfium2", specifier = ">=5.15.2" },
     { name = "python-docx", specifier = ">=1.2.0" },
     { name = "pyyaml", specifier = ">=6.0.4" },
