@@ -1,0 +1,39 @@
+{
+  "name": "pdf_readers",
+  "date": "2026-12-15",
+  "machine": "macOS-27.2.1-arm64-arm-64bit-Mach-O, arm64, Python 3.13.14",
+  "rule": "1. The reader with the highest share of values found wins.\n2. If other readers are within 1 point of it, the one with the most permissive licence wins\n   (MIT, BSD and Apache beat AGPL or paid).\n3. If they are still tied, the fastest one (milliseconds per page) wins.\n\nPyMuPDF is AGPL or paid, so under rule 2 it wins only if it finds more than 1 point above every\nreader with a permissive licence.\n\n\"Share of values found\": for every value in `truth.fields` and `truth.pii` of every document,\nthe value counts as found if its letters and digits appear, in order, in the text that\n`build_page` makes from the reader's words. Spaces, punctuation and line breaks may differ\nand case may not. Values with fewer than four letters and digits are left out, because\n\"0.00\" turns up by chance. So are a missing value and the two values the documents never print\nas such: the price in words (printed as words, not as the number) and `other_charges` (the sum of\ntwo printed lines on the BESCOM bill). A date is looked for as day-month-year, the way all three templates print it.\n\n\"Label and value on the same line\": for each label in the list below, the field's value\nmust appear after the label on the same line, or on the line below it and overlapping\nthe label's horizontal span. The share is the pairs that pass out of all pairs.\n\nMilliseconds per page is the best of three runs of `read_words` over every document.",
+  "rows": [
+    {
+      "reader": "pdfplumber",
+      "licence": "MIT",
+      "values found": "97.4%",
+      "label and value on the same line": "98.9%",
+      "ms per page": "13.1",
+      "(not in the rule) all words of the value present": "100.0%",
+      "(not in the rule) median word box height, points": "9.0",
+      "counts": "987/1013 values, 267/270 pairs, 50 pages"
+    },
+    {
+      "reader": "pypdfium2",
+      "licence": "Apache-2.0 or BSD-3-Clause",
+      "values found": "96.1%",
+      "label and value on the same line": "98.9%",
+      "ms per page": "2.9",
+      "(not in the rule) all words of the value present": "100.0%",
+      "(not in the rule) median word box height, points": "12.2",
+      "counts": "973/1013 values, 267/270 pairs, 50 pages"
+    },
+    {
+      "reader": "PyMuPDF",
+      "licence": "AGPL-3.0 or paid",
+      "values found": "96.1%",
+      "label and value on the same line": "98.9%",
+      "ms per page": "2.5",
+      "(not in the rule) all words of the value present": "100.0%",
+      "(not in the rule) median word box height, points": "12.3",
+      "counts": "973/1013 values, 267/270 pairs, 50 pages"
+    }
+  ],
+  "note": "**Winner: pdfplumber.** Versions: pdfplumber 0.11.11, pypdfium2 5.15.2, pymupdf 2.2.\n\nThe two columns marked 'not in the rule' were added after the first run, to explain why the readers differ, and take no part in the choice. Every reader has every word of every value; the readers differ only in how well `build_page` groups their words into lines, which depends on how tall each reader draws a word's box."
+}

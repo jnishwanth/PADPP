@@ -534,3 +534,127 @@ A review of Task 6 found one critical problem, three important ones and some sma
 **Known limit**: "Murugan Selvaraj" and "Selvaraj Murugan" share a token, as the briefed rule says (same parts, any order). In Tamil naming they could be a father and a son. Nothing in the text can tell them apart. The cost of the wrong choice is a wrong merge, so a later task may want to treat a reordering as a new token when both orders appear in one document.
 
 **Fixes proved**: the four above. No test was deleted or loosened.
+
+## Task 7: Read digital PDFs and DOCX, after a benchmark
+
+**Added**
+- `models.py`: `Word`, `Page`, `Table`, `RawDocument` (with `.text`). Existing types unchanged.
+- `src/padpp/readers/`: `base.py` (`RawWord`, `PageWords`, `PdfReader`, `OcrEngine`, `ReadError`), `layout.py` (`build_page`), `sniff.py`, `docx.py`, `document.py` (`Limits`, `Tools`, `load_tools`, `read_document`), `pdf_pdfplumber.py`.
+- `benchmarks/common.py` (`save_table`), `benchmarks/pdf_readers.py`, `benchmarks/candidates/pdf_{pdfplumber,pypdfium2,pymupdf}.py`, results in `benchmarks/results/pdf_readers.{md,json}`.
+- `config/tools.yaml`: `pdf_reader: pdfplumber`, `ocr_engine: null`.
+- Guide: `docs/guide/03-one-bill-end-to-end.md`, a section on reading documents.
+
+**Benchmark** (rule written and committed before the run, in `fe4700c`; 30 documents, 50 pages)
+
+| Reader | Licence | Values found | Label and value on same line | ms per page |
+|---|---|---|---|---|
+| pdfplumber | MIT | 97.4% | 98.9% | 13.0 |
+| pypdfium2 | Apache-2.0 or BSD-3-Clause | 96.1% | 98.9% | 3.0 |
+| PyMuPDF | AGPL-3.0 or paid | 96.1% | 98.9% | 2.3 |
+
+Winner by rule 1: pdfplumber. PyMuPDF was not better, so its licence did not need weighing. Weak numbers, as they are: every value missed (26 for pdfplumber, 40 for the other two) is a service address, which wraps inside a box with another column beside it, so words of that column fall between its lines. Pairs: 267 of 270 for all three; the 3 failures are the deed's PAN wrapping to the next line in running text. `other_charges` is left out of the measure, because the BESCOM bill prints it only as two lines that add up, and so is the price in words (both stated in the rule).
+
+**Tests added**: `tests/readers/test_layout.py` (13), `tests/readers/test_document.py` (33). Seen to fail first with `NotImplementedError` from stubs (layout: 13 of 13; document: 6 failures and 26 errors), then pass. The two page-limit checks (in the pdfplumber reader and in `read_document`) overlap on purpose, so each has its own test. I checked each by turning only that check off: only its own test failed.
+
+**Decisions**
+- Gap rule: a gap under 3 character widths becomes `round(gap)` spaces (at least one). A wider gap is padded to where the word sat on the page, counted from the start of the line, at least three spaces.
+- The pypdfium2 candidate gives characters, not words, so it cuts words itself, using pdfium's "loose" boxes. With tight boxes a "1" looked like a gap.
+- `too_large` is an extra code (for over 20 MB) beside the five in the brief.
+- `sniff` returns `"zip"` for a file that begins `PK\x03\x04` but is not a valid zip, so `read_document` can say `damaged_file`. Any other zip is not a type we know.
+- Word files: one line per paragraph, one line per table row with cells separated by three spaces, merged cells once. Headers and footers included. Words get an empty box `(0,0,0,0)`.
+- python-docx moved from the dev group to the main dependencies; pdfplumber added there. pypdfium2 and PyMuPDF are in the `benchmarks` group only (pypdfium2 is also in `synthetic`).
+- Limits sit in one `Limits` dataclass; `load_tools` takes optional limits so settings can override.
+- A scan page (under 20 letters and digits) is `is_scan=True`, empty text, no words. Task 15 fills it.
+
+**Fixes proved**: none this task.
+
+**No test was deleted or loosened.**
+
+**Open**
+- Wrapped addresses: the bill and deed rules (Tasks 8 and 16) must join an address across lines. A line of the next column can fall between two lines of an address. Task 10 (the detectors) must allow for this too: the leak risk is there, because an address cut in two by another column's words may not be found whole, and part of a person's address could reach the LLM.
+- DOCX text boxes, footnotes and content controls are not read yet.
+- `uv run ruff check` still reports the import-order error in `tests/acceptance/conftest.py` (not ours).
+- Task 15 must remove the `ocr_engine is not available` check in `load_tools`.
+
+## Task 7, fix round 1
+
+One fix per commit, each with its test written first (seen failing for the expected reason).
+
+| Fix | Commit | Tests | Proof |
+|---|---|---|---|
+| A line keeps its indent: the first word of a line is padded by its distance from the page's left edge, and later words are placed from that edge too. Before, "Reading Date Status" on the Tamil Nadu bill sat at column 0 and no longer over its values, and a right-hand address line looked like part of the left box. | 2eac34f | `test_layout.py::test_a_heading_with_no_word_at_the_left_stays_above_its_values`, `::test_a_line_in_the_right_hand_box_keeps_its_indent` | proved |
+| A PDF page over 20,000 characters is refused with `too_large` before the full reader runs. pypdfium2 counts characters cheaply (`pdf_guard.py`), also checks the page count first, and is now a main dependency. The reviewer's crafted page (4 KB, 20,000 lines) took 12 s and 2.4 GB. My test page is 32 KB with 5,000 lines (about 94,000 characters): read in full it took 0.7 s and peaked at 263 MB; refused by the guard it takes 0.02 s and peaks at 90 MB, which includes the imports (about 58 MB). Both are measured in a separate process. I first used 20,000 lines, whose guarded peak was 191 MB because pdfium builds the text page before counting, too close to the 200 MB bar, so I made the page smaller. | b4b2e19 | `test_document.py::test_a_small_pdf_with_far_too_much_text_is_refused_quickly_and_cheaply`, `::test_the_text_limit_is_counted_by_the_guard_not_only_by_the_reader` | proved with `prove_fix.py` on the first version of the test. After the test was made smaller (982941b), `prove_fix.py` could not undo b4b2e19 because the later commit f816434 edits the next lines in `document.py`, so I did it by hand in a scratch copy: `document.py` put back as before b4b2e19 and `pdf_guard.py` removed. Both tests fail again (`'read' == 'too_large'`, and no `max_page_chars` limit) |
+| A page is a scan when it has fewer than 20 letters and digits, as the guide says. It counted any non-space character, so a scan with a digital footer would never reach OCR. | f816434 | `test_document.py::test_a_footer_of_punctuation_does_not_stop_a_scan_being_a_scan` | proved |
+
+Changes to existing tests: `test_read_document_counts_pages_even_if_the_reader_does_not` passed the bytes `%PDF-1.7 anything` to a careless reader. The new guard rightly calls those bytes damaged, so it now passes a real one-page PDF. Its assertion is unchanged. The guard's own checks got their own file, `tests/readers/test_pdf_guard.py`, so that each overlapping check (the guard, `read_document` and the pdfplumber reader) has a test that fails when only that check is removed.
+
+**Benchmark re-run (item 3)**, commit c8f0b70, same rule (the rule text is unchanged), after the indent fix: the numbers did not change (pdfplumber 97.4%, the others 96.1%, pairs 267 of 270 for all). pdfplumber still wins under the frozen rule, so it stays the default.
+
+The reviewer's point was that the lead is an artefact. I checked it, and it is. All three readers have every word of every value (1013 of 1013). Median word box height is 9.0 pt for pdfplumber and 12.2 to 12.3 for pypdfium2 and PyMuPDF. `build_page` groups words into a line when their middles are within half a line height, so the box height changes the grouping, and pdfplumber's shorter boxes happen to keep more addresses in one run. The measure is of the pair (reader, `build_page`). I added two columns marked "not in the rule" to the benchmark output to show this. They take no part in the choice. If a measure only asked whether the words are there, the three would tie, and the rule's second step (permissive licence) would leave pdfplumber and pypdfium2, with speed then favouring pypdfium2 (about 4 times faster). I kept pdfplumber because the rule says so and the ruling was to follow the frozen rule; swapping is one file and one line of config.
+
+**Fixes proved**: the three above.
+
+## Task 7, fix round 2
+
+The memory guard from round 1 was not enough. pdfium's `count_chars` drops text drawn on top of other text and text off the page, but pdfminer keeps it, so 200,000 lines of `(a b) Tj` drawn on one spot (66 KB) read as 9 characters to the guard and then took 9.3 s and 1.5 GB to read (1,000,000 lines: 44 s and 7 GB). And `get_textpage()` builds the whole text page before it counts, so one string of 400 million characters in a 389 KB file cost about 2 GB even though it was refused.
+
+**Fix, commit 0023243**: three cheap checks in `pdf_guard.py`, any of which gives `too_large`, run in this order, none of them building a text page or running pdfminer's layout:
+1. Decompressed content per page, at most 2 MB. Content streams and the forms the page draws (and the forms inside them, to 8 levels deep) are measured with pdfminer's parser, a chunk at a time with `zlib.decompressobj().decompress(chunk, max_length)`, stopping when the limit is passed, so memory stays near the limit. ASCII85 and hex are decoded first (they never grow the data, and reportlab writes ASCII85 over Flate, so every one of our own samples has it). Any other filter, or a chain it does not know, counts as too large. An encrypted file is decrypted before it is measured. A damaged deflate stream counts what could be read, as pdfminer does.
+2. Objects per page, at most 5,000 (`FPDFPage_CountObjects`): each overlapping text object and each drawn form counts.
+3. Characters per page, at most 20,000, which now costs little because it runs last.
+The limits are in `readers/limits.py` (moved out of `document.py`, which still exports `Limits`). The samples have at most 143 objects and 10 KB of content per page.
+
+**Tests (written first)**: `tests/readers/test_pdf_bombs.py` runs each of the reviewer's kinds of file in a process of its own (200,000 and 1,000,000 overlapping lines, 200,000 lines each a little lower, one string of 400 million characters, a form holding 400 million characters) and asks for `too_large`, in under 2 s and under 300 MB. `tests/readers/test_pdf_checks.py` tests each check with the other two set out of the way, and each was seen to fail when only its own check (or decryption, or the ASCII filters) was taken out. `tests/readers/crafted.py` writes the files by hand. The digital samples all pass.
+RED, before the fix, measured with `/usr/bin/time -l`: the overlapping 200,000 file was read in full, 8.5 s and 1.48 GB; the 400 million string was refused but after 1.55 s and 2.1 GB.
+GREEN, after: every crafted file, mine and the reviewer's, is refused in at most 0.04 s with at most 120 MB peak (about 60 MB is the imports). Most are refused by the first check in about 0 s and 60 MB.
+
+**Proof**: `scripts/prove_fix.py --change 0023243 --tests tests/readers/test_pdf_bombs.py tests/readers/test_pdf_checks.py`: proved.
+
+**Changes to existing tests**: `check_pdf` now takes a `Limits` instead of two numbers, so `test_pdf_guard.py` calls it as `check_pdf(data, Limits(max_pages=2))` and `check_pdf(data, Limits())`. The assertions are unchanged. One bug of mine, found by the new tests: my builder first wrote the wrong filter name, so every crafted page looked unmeasurable and the end-to-end tests passed for the wrong reason; fixed before the commit.
+
+**Known risk**: a page can still be expensive in ways these checks miss. For example a small form drawn up to 5,000 times, each time reading as up to 2 MB of content, or very many small objects at the cap, or heavy vector graphics. Task 9's worker should put a time limit on each job, and kill the job if it runs over.
+
+## Task 7, fix round 3
+
+Round 2 was still open in three ways (files in the re-review folder, 2 KB or less each):
+- A. `tc.pdf`: negative character spacing stacks 1.9 million letters on one spot. One object, under 2 MB, and pdfium sees almost no characters. Read in full: 19.5 s, 4.3 GB.
+- B. A 100,000-character form drawn 4,000 times (938 bytes), also 1,000 characters 5,000 times and seven nested forms of 10: the content check counted a form once, and `get_textpage().count_chars()` itself then took 25 s and 22.9 GB.
+- C. (regression from round 2) A resource that is the reference `6 0 R` to itself made `_forms` loop for ever in `resolve1`.
+
+Ruling: stop adding size checks; run the PDF in a child process with hard ceilings, and keep cheap checks in front.
+
+**Commit 69e6fa8, the guard** (`pdf_guard.py`): (C) objects are resolved with our own `_resolve`: a seen set and a hop count, so a loop is `damaged_file` at once; (B) the cost of a page is its own content plus each form it draws, times the number of `Do` operators that draw it, forms inside forms by multiplying (memoised, so 10 million draws are one multiplication), refused over 2 MB; a form that draws itself is `too_large`; `count_chars` is no longer called on a page that draws forms. A name in `Do` may use `#41` escapes, and is decoded.
+Proof: `prove_fix.py --change 69e6fa8 --tests tests/readers/test_pdf_checks.py`: proved.
+
+**Commit f03830d, the sandbox** (`sandbox.py`, `Limits.max_seconds = 30`, `Limits.max_memory_bytes = 1 GiB`, `psutil` in the main dependencies): the guard and `read_words` both run in a child started with multiprocessing's `spawn`; words come back through a pipe; the parent polls the child's resident memory every 0.1 s and the clock, kills it at a limit and raises `too_large`; a child that dies gives `damaged_file`; only a code comes back from the child, never exception text. It uses `multiprocessing`, not `subprocess`, so GW-1 (which flags `subprocess`, `os.system` and asyncio subprocesses outside the gateway) is not touched.
+Proof: `prove_fix.py` said "can't tell" (undoing the commit removes `sandbox.py`, so the test file cannot even be imported). By hand in a scratch copy I put back only `document.py` as it was before the commit (so it reads in-process) and ran the negative-spacing test: it reads the file (code `read`) in more than 6 s and with a parent over 300 MB, so it fails. Each of the sandbox's parts was also seen to fail its own test when only it was removed: the time limit, the memory ceiling, the `damaged_file` code for a dead child, the reference-loop check, counting a form each time, and skipping the text page on pages with forms.
+
+**Tests** (written first, seen failing: guard tests timed out or counted wrongly; sandbox tests raised NotImplementedError from a stub): `test_pdf_sandbox.py` (the sandbox with fake readers that sleep, hog memory, crash, raise with a name in the message, and refuse; the eight tricks run end to end in a separate process with a 3 s and 400 MB limit, where the test measures both the parent and the largest child with `getrusage`; and the digital samples give exactly the same pages as reading them directly), `test_pdf_checks.py` (more checks), `crafted.py` (new builders), `fakes.py`.
+
+**Measured with the reviewer's 29 files** (limits 3 s and 400 MB): every one gives `read`, `too_large` or `damaged_file` in at most 2.1 s; the parent peaks at 49 MB and the largest child at 449 MB. Most are refused by the guard in 0.1 s. `tc.pdf` (1.2 s, 449 MB) and `nest_d3_f200.pdf` / `nest_d8_f4.pdf` (about 2 s, 430 MB) are stopped by the sandbox, which is what it is for. Files that read normally: `inline.pdf`, `manystreams.pdf`, `repeatstream.pdf`, `type3.pdf`, `unused_forms.pdf`, `xref_self.pdf`, `selfref_unused.pdf` (a reference nobody follows).
+**Cost**: starting the child takes 76 ms per document (measured, 3 documents).
+
+**Changes to existing tests**: the two readers defined inside tests (`Careless`, `Trusting`) moved to `tests/readers/fakes.py`, because the sandbox sends the reader to a new process by name; `Trusting` is replaced by `Fine`, which does the same job for that test. `test_a_pdf_that_breaks_the_reader_gives_no_detail_of_it` checked `__suppress_context__`; the error is now made in the parent from a code, so it has no context at all. The assertion became "no cause, and no context or a suppressed one": the same promise (nothing chained), written so that it holds for both. Nothing else was weakened.
+
+**Known risks**: the ceiling is polled every 0.1 s, so a child that takes memory very fast can pass it before it is stopped. On Linux a hard limit (`RLIMIT_AS`) in the child would close that, and is worth adding if the service runs there. Task 9's worker should still run every job with its own time limit, as the sandbox covers only the PDF step (not DOCX, and not what comes later). A script that starts the service must have `if __name__ == "__main__":`.
+
+## Task 7, fix round 4
+
+Four things found in the sandbox of round 3. One fix per commit, tests first, each proved with `scripts/prove_fix.py`.
+
+| Fix | Commit | Tests | Proof |
+|---|---|---|---|
+| The child was orphaned and unbounded when its parent was killed (SIGKILL or SIGTERM during a spinning read left it at 99% CPU with no limits). The child now watches `os.getppid()` from a thread and exits when the parent changes. As a backstop it has `RLIMIT_CPU` of the time limit plus 5 s. | b917bbb | `test_pdf_orphan.py::test_a_child_stops_when_its_parent_is_killed` (a helper process starts a spinning read; the test SIGKILLs the helper and asks that the child is gone within 6 s) | proved |
+| pdfminer warnings quote the document (`Cannot set non-stroke color: /'Lakshmikanth' is an invalid float value`, printed by `logging.lastResort`, in the child and in-process). The child calls `logging.disable(CRITICAL)` and points fd 1, fd 2 and `sys.stdout` and `sys.stderr` at the null device. In the parent, and in the guard and the pdfplumber reader on import, the `pdfminer`, `pdfplumber` and `pypdfium2` loggers are raised above CRITICAL, so in-process reads are quiet too (`quiet.py`). | 7e021de | `test_pdf_quiet.py`: a crafted file (`crafted.warning_pdf`) read in-process and through `read_document` prints nothing to stdout or stderr; a reader that prints from inside the child prints nothing | proved |
+| Memory reading failed open: `_memory` returned 0 on a `psutil` error, so a hog ran until the clock stopped it. Now two failed looks in a row are `too_large`, one is forgiven. On Linux the child also gets `RLIMIT_AS` (4 times the ceiling plus 2 GiB, since address space is more than memory in use), and a `MemoryError` there is `too_large`. | a65111e | `test_pdf_memory_reading.py` (two failures refuse within 3 s instead of waiting for the clock; one is forgiven) | proved |
+| The answer was unpickled in the parent, so a compromised child could run code there, and a wrong shape escaped as `AttributeError`. The child sends JSON with `send_bytes`; the parent reads it with `recv_bytes` (at most 128 MiB), checks every field (numbers are not booleans and are finite, a box has four numbers, text is text), takes an error code only if it is one of ours, and turns anything else into `damaged_file`. | 912141e | `test_pdf_answer.py` (a pickle, empty, not JSON, and 12 wrong shapes, each `damaged_file`; a reader that returns the wrong thing) | proved |
+
+Mutation checks: with only the parent watch taken out the orphan test fails; with only the logger silencing taken out of the reader the in-process test fails; with only the child's silencing taken out the chatty-reader test fails; with the two-in-a-row rule taken out, or changed so that it never reaches two, the memory test fails.
+
+**Not tested here, said plainly**: the `RLIMIT_AS` cap and the `RLIMIT_CPU` backstop. I am on macOS, which does not keep `RLIMIT_AS`. The test for it is skipped off Linux, so it has not run. The CPU backstop is set but the parent's clock always stops the child first, so no test can show it working on its own. `test_pdf_orphan.py` shows the parent watch, which is the main fix.
+
+**Notes for later tasks**
+- Concurrent reads multiply the ceiling. Each read has its own child with a ceiling of 1 GiB, so ten at once may use ten times that. Task 9's worker must limit how many PDFs it reads at once (or lower `max_memory_bytes`).
+- The service entry point needs `if __name__ == "__main__":`, because the spawned child imports the starting script again. The `padpp` command is a function in a module, so it is fine; a plain script that calls `read_document` at the top level is not.
+
+No existing test was changed or loosened this round.
