@@ -256,6 +256,7 @@ def table_rows(rows: list[dict]) -> list[dict]:
 
 
 def main() -> None:
+    print(f"started {time.strftime('%Y-%m-%d %H:%M:%S')}", flush=True)
     docs = documents()
     rows = []
     for engine in ENGINES:
@@ -272,7 +273,17 @@ def main() -> None:
         f"**Winner: {winner['engine'] if winner else 'none'}. "
         f"Image clean-up: {'on' if clean_up else 'off'}.** Versions: {versions}.\n\n"
         f"Pages: {len(TEMPLATES)} templates x {len(SEEDS)} seeds x {len(LEVELS)} levels, rendered "
-        f"at {DPI} dpi. The 'values read' columns pool both levels."
+        f"at {DPI} dpi. The 'values read' columns pool both levels.\n\n"
+        "RapidOCR ran with the settings the service ships (benchmarks/candidates/ocr_rapidocr.py "
+        "imports them from the service): no line classifier, the detector shown 2,000 dots, one "
+        "line recognised at a time. docTR and Tesseract ran with their own defaults.\n\n"
+        "Tesseract was not run: it needs a system install, and none was made. Its adapter runs "
+        "when a `tesseract` program is found, and then it is ranked like the others.\n\n"
+        "Languages are measured on three short generic lines each, in a macOS system font. The "
+        "Indian-language models RapidOCR used here were downloaded for this test and are not "
+        "the ones the service ships (English only).\n\n"
+        "Nothing in this file or in the .json was edited by hand. Both are written by this "
+        "program, and the full output of the run is in ocr_engines.raw.txt."
     )
     save_table("ocr_engines", RULE, table_rows(rows), note)
     print(note)

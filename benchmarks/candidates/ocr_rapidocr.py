@@ -10,6 +10,11 @@ from rapidocr import EngineType, LangDet, LangRec, ModelType, OCRVersion, RapidO
 
 from padpp.readers.base import PageWords, RawWord, ReadError
 
+# The same settings as the service (readers/ocr_rapidocr.py), so that the benchmark measures what
+# ships: no line classifier, a detector shown 2,000 dots, one line recognised at a time. Benchmark
+# pages are A4 at 300 dpi, the size the service shrinks larger pages to, so no shrinking is needed.
+from padpp.readers.ocr_rapidocr import MAX_SIDE, REC_BATCH
+
 # language code -> (recognition model language, the PaddleOCR version that has it)
 MODELS = {
     "hi": (LangRec.DEVANAGARI, OCRVersion.PPOCRV5),
@@ -48,12 +53,12 @@ class Engine:
 
 
 def _params(language: str) -> dict:
-    # max_side_len: a page at 300 dots per inch is 3508 dots tall, and the default of 2000 would
-    # shrink it.
     params = {
         "Global.log_level": "critical",
         "Global.return_word_box": True,
-        "Global.max_side_len": 4000,
+        "Global.max_side_len": MAX_SIDE,
+        "Global.use_cls": False,
+        "Rec.rec_batch_num": REC_BATCH,
         "Det.engine_type": EngineType.ONNXRUNTIME,
     }
     if language in MODELS:
