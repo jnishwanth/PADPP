@@ -20,6 +20,19 @@ layer finds. So the Presidio rows are computed from the spans of the detectors t
 test in tests/privacy checks that the live Presidio engine hides the same characters.
 """
 
+import importlib.metadata
+import json
+import multiprocessing
+import os
+import resource
+import sys
+import time
+from pathlib import Path
+
+from benchmarks.common import save_table
+from benchmarks.pii_corpus import Score, build_documents
+from padpp.values.ids import find_ids
+
 RULE = """
 Documents: all eight templates in synthetic/ (two bills, a scanned bill, three deeds, a
 spreadsheet and a notice), seeds 1 to 10. Every document is used twice: as the text of the
@@ -59,3 +72,143 @@ every text (the sum, for a candidate made of several). Seconds per page are repo
 part in the choice, nor do the shares per kind, the share of address words, or any figure measured
 on the clean text alone.
 """.strip()
+
+
+# ---- Everything below was written after the rule above was committed ----
+
+CACHE = Path(__file__).parent / ".cache"
+MODELS = Path(os.environ.get("PADPP_MODELS_FOLDER", Path(__file__).parents[1] / "models"))
+
+# The detectors that are run on their own. Every candidate is some of these, plus the ID shapes.
+SINGLE = ["spacy", "gliner", "chitragupta"]
+CANDIDATES = {
+    "spaCy only": ["spacy"],
+    "GLiNER only": ["gliner"],
+    "Presidio with spaCy and GLiNER": ["spacy", "gliner"],
+    "Chitragupta only": ["chitragupta"],
+    "GLiNER with Chitragupta": ["gliner", "chitragupta"],
+    "All three": ["spacy", "gliner", "chitragupta"],
+}
+NO_MODEL = "ID shapes alone (for reference, not a candidate)"
+
+
+def run_detector(name: str, texts: list[str], queue) -> None:
+    """In a process of its own, so that its peak memory is its own. Puts back the spans of
+    every text, the seconds the reading took and the peak memory in MB."""
+    if name == "spacy":
+        from padpp.privacy.detectors.spacy_names import SpacyNames, load_spacy
+
+        detector = SpacyNames(load_spacy(MODELS))
+        find = lambda text: [(f.start, f.end) for f in detector.find(text, "en")]
+    elif name == "gliner":
+        from padpp.privacy.detectors.gliner_names import GlinerNames, load_gliner
+
+        detector = GlinerNames(load_gliner(MODELS))
+        find = lambda text: [(f.start, f.end) for f in detector.find(text, "en")]
+    else:
+        from benchmarks.candidates.chitragupta import Chitragupta
+
+        find = Chitragupta(MODELS).find
+    find("Warm up Ravi Kumar, Chennai.")  # the first call is slow in every library
+    start = time.perf_counter()
+    spans = [find(text) for text in texts]
+    seconds = time.perf_counter() - start
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # macOS counts bytes and Linux kilobytes.
+    queue.put((spans, seconds, peak / (1 if sys.platform == "darwin" else 1024) / 2**20))
+
+
+def spans_of(name: str, texts: list[str], fresh: bool) -> dict:
+    """One detector over every text, from the cache if it is there."""
+    CACHE.mkdir(exist_ok=True)
+    path = CACHE / f"pii_{name}.json"
+    key = [len(texts), sum(map(len, texts))]
+    if path.exists() and not fresh:
+        cached = json.loads(path.read_text("utf-8"))
+        if cached["key"] == key:
+            return cached
+    context = multiprocessing.get_context("spawn")
+    queue = context.Queue()
+    child = context.Process(target=run_detector, args=(name, texts, queue))
+    child.start()
+    spans, seconds, megabytes = queue.get(timeout=7200)
+    child.join()
+    result = {"key": key, "spans": spans, "seconds": seconds, "megabytes": megabytes}
+    path.write_text(json.dumps(result), "utf-8")
+    return result
+
+
+def measure(label: str, documents, ids, runs: list[dict] | None) -> dict:
+    score, clean_score = Score(), Score()
+    for n, doc in enumerate(documents):
+        hidden = bytearray(len(doc.text))
+        for start, end in ids[n]:
+            hidden[start:end] = b"\1" * (end - start)
+        for run in runs or []:
+            for start, end in run["spans"][n]:
+                hidden[start:end] = b"\1" * (end - start)
+        score.add(doc, hidden)
+        if not doc.noisy:
+            clean_score.add(doc, hidden)
+    missed, total = score.missed()
+    pages = sum(doc.pages for doc in documents)
+    return {
+        "candidate": label,
+        "values missed": f"{missed} of {total} ({100 * missed / total:.1f}%)",
+        "names hidden": f"{100 * score.share('names'):.1f}%",
+        "addresses hidden": f"{100 * score.share('addresses'):.1f}%",
+        "IDs hidden": f"{100 * score.share('ids'):.1f}%",
+        "other words wrongly hidden": f"{100 * score.others[0] / score.others[1]:.2f}%",
+        "seconds per page": f"{sum(r['seconds'] for r in runs or []) / pages:.2f}",
+        "peak memory, MB": f"{sum(r['megabytes'] for r in runs or []):.0f}",
+        "(not in the rule) address words hidden": f"{100 * score.address_words[0] / score.address_words[1]:.1f}%",
+        "(not in the rule) values missed, clean text only": (
+            f"{100 * clean_score.missed()[0] / clean_score.missed()[1]:.1f}%"
+        ),
+        "_missed": missed / total,
+        "_over": score.others[0] / score.others[1],
+        "_memory": sum(r["megabytes"] for r in runs or []),
+        "_counts": f"{total} values, {score.others[1]} other words",
+    }
+
+
+def choose(rows: list[dict]) -> dict:
+    """The rule above."""
+    best = min(row["_missed"] for row in rows)
+    close = [r for r in rows if r["_missed"] <= best + 0.01]
+    lowest = min(r["_over"] for r in close)
+    tied = [r for r in close if r["_over"] <= lowest + 0.005]
+    return min(tied, key=lambda r: r["_memory"])
+
+
+def main(fresh: bool = False) -> None:
+    documents = build_documents()
+    texts = [doc.text for doc in documents]
+    ids = [[(f.start, f.end) for f in find_ids(text)] for text in texts]
+    runs = {name: spans_of(name, texts, fresh) for name in SINGLE}
+    rows = [
+        measure(label, documents, ids, [runs[n] for n in names])
+        for label, names in CANDIDATES.items()
+    ]
+    reference = measure(NO_MODEL, documents, ids, None)
+    winner = choose(rows)
+    versions = ", ".join(
+        f"{p} {importlib.metadata.version(p)}"
+        for p in ("presidio-analyzer", "spacy", "gliner", "torch", "transformers")
+    )
+    unfound = sum(doc.unfound for doc in documents)
+    shown = [{k: v for k, v in row.items() if not k.startswith("_")} for row in [*rows, reference]]
+    note = (
+        f"**Winner: {winner['candidate']}.** Versions: {versions}. Models: en_core_web_lg 3.8.0, "
+        "knowledgator/gliner-pii-large-v1.0 at f847f54, LatentAILabs/chitragupta-pii-indic at "
+        f"ad42bda. {len(documents)} texts. {rows[0]['_counts']}. {unfound} scored values were "
+        "printed nowhere in the text (for example, split across two columns) and are in no total."
+    )
+    save_table("pii_detectors", RULE, shown, note)
+    print(note)
+    for row in shown:
+        print(row)
+
+
+if __name__ == "__main__":
+    main(fresh="--fresh" in sys.argv)
