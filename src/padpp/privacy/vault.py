@@ -32,9 +32,12 @@ class Vault:
                 value = self._rules.mask(kind, value)
             sealed = seal(key, value.encode("utf-8"), self._context(document_id, token))
             rows.append((document_id, token, kind.value, sealed))
+        # One transaction: the document's old entries go and the new ones arrive together, so
+        # a rerun that finds fewer values cannot leave the earlier run's values behind.
         with closing(self._db.connect()) as conn, conn:
+            conn.execute("DELETE FROM vault WHERE document_id = ?", (document_id,))
             conn.executemany(
-                "INSERT OR REPLACE INTO vault (document_id, token, kind, sealed_value) "
+                "INSERT INTO vault (document_id, token, kind, sealed_value) "
                 "VALUES (?, ?, ?, ?)",
                 rows,
             )

@@ -154,3 +154,23 @@ def test_a_failed_save_leaves_nothing_half_written(db, keys, vault):
     with pytest.raises(KeyGone):
         vault.save(b, Sensitivity.CONFIDENTIAL)
     assert len(stored(db, "d1")) == 1  # the old row; nothing new and nothing lost
+
+
+def test_saving_a_smaller_book_drops_what_the_earlier_run_kept(setup, vault):
+    first = TokenBook("d1")
+    first.token_for(Kind.PERSON, "Lakshmi")
+    first.token_for(Kind.PERSON, "Basavaraj")
+    vault.save(first, Sensitivity.CONFIDENTIAL)
+    second = TokenBook("d1")
+    kept = second.token_for(Kind.PERSON, "Basavaraj")
+    vault.save(second, Sensitivity.CONFIDENTIAL)
+    assert vault.load("d1") == {kept: "Basavaraj"}
+
+
+def test_saving_for_one_document_leaves_the_others_alone(setup, vault):
+    a, b = TokenBook("d1"), TokenBook("d2")
+    a.token_for(Kind.PERSON, "Lakshmi")
+    tb = b.token_for(Kind.PERSON, "Basavaraj")
+    vault.save(b, Sensitivity.CONFIDENTIAL)
+    vault.save(a, Sensitivity.CONFIDENTIAL)
+    assert vault.load("d2") == {tb: "Basavaraj"}
