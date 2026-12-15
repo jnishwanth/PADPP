@@ -75,3 +75,21 @@ def test_figures_and_words_give_the_same_amount():
     figures = parse_amount("₹12,34,567.00")
     words = words_to_number("Twelve Lakh Thirty-Four Thousand Five Hundred Sixty Seven")
     assert words is not None and figures == words
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        pytest.param("x" * 60_000, id="no_known_word"),
+        pytest.param("one" * 20_000, id="many_known_words"),
+        pytest.param("Lakh" * 15_000, id="many_scale_words"),
+    ],
+)
+def test_a_very_long_token_is_answered_quickly(token):
+    # A scan can produce a long run of letters with no gaps. Splitting it must not take
+    # time that grows with the square of its length.
+    import time
+
+    started = time.perf_counter()
+    assert words_to_number(token) is None
+    assert time.perf_counter() - started < 1.0

@@ -34,18 +34,29 @@ def _known_words(lang: Language) -> frozenset[str]:
     return frozenset(lang.number_words) | lang.filler_words
 
 
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=256)
 def _split_known(token: str, known: frozenset[str]) -> list[str] | None:
-    # best[i] is the fewest pieces that spell token[:i]. Fewest pieces keeps "ten" whole.
-    best: list[list[str] | None] = [[]] + [None] * len(token)
+    # best[i] is the fewest pieces that spell token[:i], kept as a chain of "which piece ended
+    # here" so nothing is copied. Only the longest known word is looked back at, so the work
+    # grows in step with the token's length, not its square. Fewest pieces keeps "ten" whole.
+    longest = max(map(len, known), default=0)
+    pieces = [0] + [-1] * len(token)  # pieces[i]: how many pieces spell token[:i], -1 if none
+    last = [0] * (len(token) + 1)  # last[i]: where the final piece of token[:i] starts
     for end in range(1, len(token) + 1):
-        for start in range(end):
-            before = best[start]
-            if before is not None and token[start:end] in known:
-                candidate = [*before, token[start:end]]
-                if best[end] is None or len(candidate) < len(best[end]):
-                    best[end] = candidate
-    return best[len(token)]
+        for start in range(max(0, end - longest), end):
+            if pieces[start] < 0 or token[start:end] not in known:
+                continue
+            if pieces[end] < 0 or pieces[start] + 1 < pieces[end]:
+                pieces[end] = pieces[start] + 1
+                last[end] = start
+    if pieces[-1] < 0:
+        return None
+    result = []
+    end = len(token)
+    while end > 0:
+        result.append(token[last[end] : end])
+        end = last[end]
+    return result[::-1]
 
 
 def _add_up(values: list[int]) -> int | None:
