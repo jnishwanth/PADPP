@@ -70,6 +70,11 @@ LOG_FIELDS = {
     "kind",
     "port",
 }
+# What `uv run` itself may say before the service starts. Nothing of ours looks like this.
+UV_OWN = re.compile(
+    r"(Using CPython|Creating virtual environment|Resolved|Prepared|Installed|Uninstalled"
+    r"|Audited|Building|Built|Downloading) "
+)
 # A value in a log is a number, true or false, or a short code with no spaces in it.
 CODE = re.compile(r"[\w.:+\-/{}]{0,100}")
 
@@ -118,18 +123,20 @@ class Started:
             "UV_OFFLINE": "1",
             "HF_HUB_OFFLINE": "1",
         }
+        # Both streams are kept from the first byte, so that what is printed while starting up
+        # is checked too.
+        self.stdout = folder / "stdout.log"
         self.stderr = folder / "stderr.log"
-        with self.stderr.open("wb") as errors:
+        with self.stdout.open("wb") as out, self.stderr.open("wb") as errors:
             self.process = subprocess.Popen(
                 ["uv", "run", "--quiet", "--project", str(REPO), "padpp"],
                 cwd=folder,
                 env=env,
-                stdout=subprocess.DEVNULL,
+                stdout=out,
                 stderr=errors,
                 start_new_session=True,  # so the API, the worker and uv can be stopped together
             )
         self._wait_for_health()
-        self.logged_before_ready = self.stderr.stat().st_size
 
     def _wait_for_health(self) -> None:
         deadline = time.monotonic() + 180
@@ -154,10 +161,13 @@ class Started:
         )
         return dict(pairs)
 
-    def log_lines_since_ready(self) -> list[str]:
-        with self.stderr.open("rb") as errors:
-            errors.seek(self.logged_before_ready)
-            return errors.read().decode().splitlines()
+    def log_size(self) -> int:
+        return self.stdout.stat().st_size + self.stderr.stat().st_size
+
+    def log_lines(self) -> list[str]:
+        """Every line either stream has had since the command started, less uv's own."""
+        text = self.stdout.read_text(errors="replace") + self.stderr.read_text(errors="replace")
+        return [line for line in text.splitlines() if line.strip() and not UV_OWN.match(line)]
 
     def stop(self) -> None:
         if self.process.poll() is None:
@@ -211,10 +221,17 @@ def test_the_same_command_starts_the_worker_and_makes_its_own_keys(started):
 def test_the_running_service_logs_only_json_without_personal_data(started):
     bill = make("bill_tangedco", 2)
     name = f"{bill.truth.fields['consumer_name']} bill.pdf"
+    before = started.log_size()
     upload_for_real(started, bill, name)
-    lines = started.log_lines_since_ready()
+    assert started.log_size() > before, "the upload was not logged at all"
+    lines = started.log_lines()
+    assert lines, "nothing was logged"
+    # From the first line, on both streams: starting up is where a stray print would be.
     for line in lines:
-        assert_lines_are_safe([json.loads(line)])
+        try:
+            assert_lines_are_safe([json.loads(line)])
+        except ValueError:
+            raise AssertionError(f"a line that isn't JSON: {line[:80]!r}") from None
     assert_no_pii("\n".join(lines), bill.truth)
 
 

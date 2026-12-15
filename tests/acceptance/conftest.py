@@ -257,8 +257,10 @@ class Service:
         return self.external_llm.prompts + self.local_llm.prompts
 
     def logs(self) -> list[dict]:
-        """Every line written to standard error so far, each read as JSON."""
-        self._stderr += self._capture.readouterr().err
+        """Every line written to standard output or standard error so far, each read as JSON.
+        Standard output may be empty, but nothing on it may be anything else."""
+        seen = self._capture.readouterr()
+        self._stderr += seen.out + seen.err
         lines = []
         for line in self._stderr.splitlines():
             try:
@@ -297,6 +299,7 @@ class Service:
         """Make every document type's rules find nothing, or only forget the fields named, so
         that the LLM is asked as much as possible."""
         from padpp.doctypes import HANDLERS
+
         from padpp.models import Field, Source
 
         # Each class once: two types may share one, and patching it twice would stack.
