@@ -395,7 +395,9 @@ def tools_with(tmp_path, names: str):
 
     config = tmp_path / "config"
     config.mkdir()
-    (config / "tools.yaml").write_text(f"pii_detectors: {names}\n")
+    # The real file's id_kind_order, with this test's list of models.
+    order = (DEFAULT_CONFIG / "tools.yaml").read_text().split("id_kind_order:")[1]
+    (config / "tools.yaml").write_text(f"pii_detectors: {names}\nid_kind_order:{order}")
     shutil.copytree(DEFAULT_CONFIG / "languages", config / "languages")
     return config
 
@@ -537,3 +539,41 @@ def test_the_finder_reads_its_words_from_the_config_folder_it_is_given(fake_mode
     text = "zzkundennummer: 4821"
     assert hidden(text, build_finder(models, config)) == ["4821"]
     assert hidden(text, build_finder(models, DEFAULT_CONFIG)) == []
+
+
+# ---- When ID pieces merge, the most sensitive kind gives the stretch its kind ----
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mobile/Aadhaar: +91-90000-00012/3841-2753-5946",
+        "Mail: kala@example.com/384127535946 end",
+    ],
+)
+def test_an_aadhaar_joined_to_another_id_gives_the_whole_stretch_its_kind(text):
+    found = PiiFinder([IdShapes()]).find(text)
+    assert [f.kind for f in found] == [Kind.AADHAAR]
+
+
+def test_the_order_of_sensitivity_is_kept_in_config_not_in_code(tmp_path):
+    from padpp.privacy.finder import PiiFinder as Finder
+
+    text = "Mobile/Aadhaar: +91-90000-00012/3841-2753-5946"
+    # A file that ranks PHONE above AADHAAR gives the other answer, so the order is read from it.
+    reordered = Finder([IdShapes()], id_order=[Kind.PHONE, Kind.AADHAAR])
+    assert [f.kind for f in reordered.find(text)] == [Kind.PHONE]
+
+
+def test_the_configured_order_starts_with_aadhaar_and_lists_every_id_kind():
+    from padpp.privacy.finder import DEFAULT_CONFIG, read_id_order
+
+    order = read_id_order(DEFAULT_CONFIG)
+    assert order[0] is Kind.AADHAAR and order.index(Kind.PAN) < order.index(Kind.PHONE)
+    assert {Kind.AADHAAR, Kind.PAN, Kind.GSTIN, Kind.IFSC, Kind.PHONE, Kind.EMAIL} <= set(order)
+
+
+def test_ids_still_give_way_to_nothing_else_a_longer_name_piece_does_not_win():
+    text = "xx Kala 3841-2753-5946 yy"
+    name = Fixed("n", Rank.NAME, (Kind.PERSON, 0, 22, 0.99))
+    assert kinds(text, PiiFinder([IdShapes(), name]))[0][0] is Kind.AADHAAR
