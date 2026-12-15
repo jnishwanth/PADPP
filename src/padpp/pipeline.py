@@ -1,9 +1,13 @@
 """Runs one document through the steps and records each in the trace.
 
-read -> classify -> rules -> check -> clean. `clean` is where privacy happens: the text is made
-safe against fake tokens, every detector looks through it, the level is decided from what they
-find, and the fields and the whole text are cleaned. The cleaned text goes out on the result for
-the gateway. Asking an LLM comes later.
+read -> classify -> rules -> check -> clean -> llm. `clean` is where privacy happens: the text is
+made safe against fake tokens, every detector looks through it, the level is decided from what
+they find, and the fields and the whole text are cleaned. `llm` asks the gateway, with the
+cleaned text only, for the required fields the rules missed or doubt (below 0.6), and only when
+there are some: a bill the rules read well costs no LLM call. The answers join the rules'
+results as filling.py says, and the checks run again. When the LLM is down, the rules' results
+go out with the warning `llm_unavailable`. When the text could not be fully searched there is
+no cleaned text, and so no LLM call.
 
 An error inside a step leaves as `StepFailed`, which holds the step and the error's type and
 nothing else. The error's own message may quote the document.
@@ -15,7 +19,9 @@ from contextlib import contextmanager
 
 from padpp.classify.classifier import classify
 from padpp.confidence import after_checks, gaps
-from padpp.models import DocType, Field, Issue, Sensitivity
+from padpp.filling import filled, merge_answers, resolve_tokens
+from padpp.gateway.gateway import GapRequest, Outcome
+from padpp.models import DocType, Field, Issue, Sensitivity, Source
 from padpp.privacy.cleaner import DetectionUnavailable, clean
 from padpp.privacy.crypto import KeyGone
 from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
@@ -72,8 +78,8 @@ class Pipeline:
 
         with self._step(trace, "check") as record:
             issues = handler.check(fields)
-            fields = after_checks(fields, issues)
-            missing = [name for name in gaps(fields, handler) if fields[name].value is None]
+            checked = after_checks(fields, issues)
+            wanted = gaps(checked, handler)
             record["issues"] = len(issues)
 
         with self._step(trace, "clean") as record:
@@ -81,20 +87,22 @@ class Pipeline:
             # one of ours, and `clean` accepts only what `search` made from this very text.
             text = doc.text
             language = doc.pages[0].language if doc.pages else "en"
-            allowed = allowed_of(fields)
-            searched = search(services.finder, text, language, known_of(fields), allowed)
+            allowed = allowed_of(checked)
+            searched = search(services.finder, text, language, known_of(checked), allowed)
             found = searched.findings
-            kinds = {f.kind for f in found} | kinds_of(fields)
+            kinds = {f.kind for f in found} | kinds_of(checked)
             level = max(
                 handler.base_sensitivity,
                 decide_sensitivity(found_type, kinds, handler.base_sensitivity),
             )
             book = TokenBook(document_id)
-            shown = self._shown(book, fields, level)
+            shown = self._shown(book, checked, level)
             record["tokens"] = sum(1 for field in shown.values() if field.token)
             clean_text, problems = None, []
+            # Only the parts of the text that can hold the missing values go to an LLM.
+            spans = handler.sections(doc, wanted) if wanted else None
             try:
-                clean_text = clean(text, searched, book, services.rules, level, allowed)
+                clean_text = clean(text, searched, book, services.rules, level, allowed, spans)
             except DetectionUnavailable:
                 # A detector is missing, so the text was not fully searched. Nothing is made
                 # from it: no CleanText, so nothing can be sent to an LLM.
@@ -107,6 +115,36 @@ class Pipeline:
                 id_fingerprints(services.settings.fingerprint_key, book.originals()),
             )
 
+        with self._step(trace, "llm") as record:
+            record["used"] = False
+            if wanted and handler.uses_llm and clean_text is None:
+                record["skipped"] = "pii_detection_unavailable"
+            elif wanted and handler.uses_llm:
+                specs = {spec.name: spec for spec in handler.fields}
+                answer = services.gateway.ask(
+                    GapRequest(document_id, level, tuple(specs[n] for n in wanted), clean_text)
+                )
+                # A blocked call sent nothing. Any other outcome means a model was sent the text.
+                record["used"] = not answer.outcome.startswith("blocked")
+                record["model"] = answer.provider
+                record["policy"] = answer.policy
+                record["outcome"] = str(answer.outcome)
+                record["asked"] = wanted
+                if answer.outcome == Outcome.unavailable:
+                    problems.append(Issue("llm_unavailable", tuple(wanted)))
+                source = Source.local_model if answer.zone == "local" else Source.llm
+                answers = resolve_tokens(answer.values, specs, clean_text)
+                merged = merge_answers(fields, answers, handler, source, language)
+                record["filled"] = filled(fields, merged)
+                if record["filled"]:
+                    # The checks run again, from the rules' own confidence.
+                    issues = handler.check(merged)
+                    checked = after_checks(merged, issues)
+                    # A filled personal value is one the cleaning hid, so it has its token
+                    # already, and the vault holds it.
+                    shown = self._shown(book, checked, level)
+
+        missing = [name for name in gaps(checked, handler) if checked[name].value is None]
         warnings = [*issues, *problems]
         errors = [Issue("required_field_missing", tuple(missing))] if missing else []
         return Result(document_id, found_type, level, shown, warnings, errors, trace, clean_text)
