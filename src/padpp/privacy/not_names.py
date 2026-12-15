@@ -3,9 +3,13 @@
 The name models tag some ordinary words as people: "Vendor" and "Purchaser" in a deed, the board
 "BESCOM" on a bill, "Governor of Karnataka" in a notice. Such a word is hidden where the model
 found it and printed again elsewhere, so the gateway's last scan sees a hidden "person" in the
-prompt and blocks it. A model's person is therefore dropped when every word of it is one of
-these: the language file's `not_name_words`, a state, or a word of a board's name. A finding
-with any other word ("Vendor Ramesh") is kept, and so is anything another layer found.
+prompt and blocks it. The model also takes a label into a name ("Owner Nagarathna Shetty"),
+and the part "owner" then matches the field name owner_name in the prompt.
+
+So these words are cut off both ends of a model's person: the language file's `not_name_words`,
+a state, or a word of a board's name. "Owner Nagarathna Shetty" becomes "Nagarathna Shetty", and
+a person with nothing else left ("Governor of Karnataka") is dropped. A digit is never cut off:
+the cut stops before one. Anything another layer found is left as it is.
 """
 
 import unicodedata
@@ -14,6 +18,23 @@ from pathlib import Path
 import yaml
 
 from padpp.languages import get_language
+
+
+def _word_spans(phrase: str) -> list[tuple[int, int]]:
+    """Where each word of the phrase starts and ends: runs of letters and marks."""
+    spans, start = [], None
+    for at, c in enumerate(phrase + " "):
+        letter = unicodedata.category(c)[0] in "LM"
+        if letter and start is None:
+            start = at
+        elif not letter and start is not None:
+            spans.append((start, at))
+            start = None
+    return spans
+
+
+def _has_digit(words: str) -> bool:
+    return any(c.isdigit() for c in words)
 
 
 def words_of(phrase: str) -> list[str]:
@@ -44,10 +65,30 @@ class NotNames:
         self._boards = boards
         self._by_language: dict[str, frozenset[str]] = {}
 
-    def only_these(self, phrase: str, language: str) -> bool:
-        """True if the phrase has words and every one of them is never a name."""
-        found = words_of(phrase)
-        return bool(found) and all(word in self._words(language) for word in found)
+    def trim(self, phrase: str, language: str) -> tuple[int, int] | None:
+        """Where the phrase starts and ends once these words are cut off both ends, or None if
+        nothing is left. A phrase with no words is kept whole."""
+        words = self._words(language)
+        spans = _word_spans(phrase)
+        if not spans:
+            return 0, len(phrase)
+
+        def never_a_name(span: tuple[int, int]) -> bool:
+            return unicodedata.normalize("NFKC", phrase[span[0] : span[1]]).casefold() in words
+
+        start, end = 0, len(phrase)
+        while spans and never_a_name(spans[0]) and not _has_digit(phrase[start : spans[0][0]]):
+            start = spans.pop(0)[1]
+        while spans and never_a_name(spans[-1]) and not _has_digit(phrase[spans[-1][1] : end]):
+            end = spans.pop()[0]
+        if not spans:
+            return (start, end) if _has_digit(phrase[start:end]) else None
+        # Up to the first and last word left, unless a digit sits before or after them.
+        if not _has_digit(phrase[start : spans[0][0]]):
+            start = spans[0][0]
+        if not _has_digit(phrase[spans[-1][1] : end]):
+            end = spans[-1][1]
+        return start, end
 
     def _words(self, language: str) -> frozenset[str]:
         if language not in self._by_language:

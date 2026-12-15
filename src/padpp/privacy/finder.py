@@ -112,11 +112,15 @@ class PiiFinder:
             raise
         except Exception:  # noqa: BLE001  Presidio's own message may quote the text
             raise DetectorFailed("the Presidio engine failed") from None
-        pieces = [
-            _Piece(kind, s, e, score, ranks[name])
-            for name, kind, s, e, score in results
-            if not self._not_a_person(kind, ranks[name], text[s:e], language)
-        ]
+        pieces = []
+        for name, kind, start, end, score in results:
+            if kind is Kind.PERSON and ranks[name] is Rank.NAME:
+                # A model's guess at a person, without the labels and roles at its ends.
+                cut = self._not_names.trim(text[start:end], language)
+                if cut is None:
+                    continue
+                start, end = start + cut[0], start + cut[1]
+            pieces.append(_Piece(kind, start, end, score, ranks[name]))
         covered = bytearray(len(text))
         for piece in pieces:
             covered[piece.start : piece.end] = b"\1" * (piece.end - piece.start)
@@ -125,15 +129,6 @@ class PiiFinder:
             for f in find_leftovers(text, covered, allowed)
         ]
         return _settle(pieces, self._id_order)
-
-    def _not_a_person(self, kind: Kind, rank: Rank, words: str, language: str) -> bool:
-        """A model's guess at a person that is only role, office, state or board words. Any
-        other layer, and any other kind, is believed."""
-        return (
-            kind is Kind.PERSON
-            and rank is Rank.NAME
-            and self._not_names.only_these(words, language)
-        )
 
 
 def _kind_order(piece: _Piece, id_order: dict[Kind, int]) -> tuple:

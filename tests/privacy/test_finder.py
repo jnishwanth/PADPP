@@ -783,10 +783,17 @@ def test_a_model_person_made_only_of_role_office_and_state_words_is_not_hidden()
     assert hidden(ROLES_AND_OFFICES, PiiFinder([model])) == []
 
 
-@pytest.mark.parametrize("name", ["Vendor Ramesh Kumar", "Governor Iyer", "Karnataka Sharma"])
-def test_a_model_person_with_any_other_word_in_it_is_still_hidden(name):
-    text = f"Signed: {name}, on the date below."
-    assert hidden(text, PiiFinder([Phrases(name)])) == [name]
+@pytest.mark.parametrize(
+    "found,name",
+    [
+        ("Vendor Ramesh Kumar", "Ramesh Kumar"),
+        ("Governor Iyer", "Iyer"),
+        ("Karnataka Sharma", "Sharma"),
+    ],
+)
+def test_a_model_person_with_any_other_word_in_it_still_has_that_word_hidden(found, name):
+    text = f"Signed: {found}, on the date below."
+    assert hidden(text, PiiFinder([Phrases(found)])) == [name]
 
 
 def test_only_a_models_person_is_let_go_never_another_layer_or_kind():
@@ -812,3 +819,24 @@ def test_the_built_finder_knows_every_board_name_from_the_config_folder(fake_mod
         "board_name: ZZPOWERCO\nstate: Goa\nrecognise: [ZZPOWERCO]\n", "utf-8"
     )
     assert hidden(text, build_finder(models, config)) == ["Ramesh Kumar"]
+
+
+# ---- A label at the edge of a model's person is left out of it ----
+# The model took in the label: "Owner Nagarathna Shetty". Its part "owner" then matched the field
+# name owner_name in the prompt's field list, and the last scan blocked the call.
+
+
+def test_a_label_the_model_took_into_a_name_is_left_out_and_the_name_is_hidden():
+    text = "Owner Nagarathna Shetty"
+    assert hidden(text, PiiFinder([Phrases(text)])) == ["Nagarathna Shetty"]
+
+
+def test_a_role_after_a_name_is_left_out_too():
+    text = "Signed by Ramesh Kumar, Vendor, today."
+    assert hidden(text, PiiFinder([Phrases("Ramesh Kumar, Vendor")])) == ["Ramesh Kumar"]
+
+
+def test_digits_beside_a_label_stay_hidden_when_the_label_is_left_out():
+    text = "Vendor 99887766 Ramesh Kumar"
+    [shown] = hidden(text, PiiFinder([Phrases(text)]))
+    assert "99887766 Ramesh Kumar" in shown and "Vendor" not in shown

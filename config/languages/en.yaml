@@ -413,8 +413,10 @@ titles:
   - kumari
 
 # Words that are never a person's name on our documents. The name models sometimes tag "Vendor"
-# or "Governor of Karnataka" as a person. Such a finding is let go only when every word of it is
-# here, in `states`, or in a board's name (config/boards/): "Vendor Ramesh" is still hidden.
+# or "Governor of Karnataka" as a person, or take a label into a name ("Owner Nagarathna
+# Shetty"). These words, the `states` and the words of a board's name (config/boards/) are cut
+# off both ends of a model's person; one with nothing left is let go. "Vendor Ramesh" becomes
+# "Ramesh", still hidden.
 not_name_words:
   # The small words between them: "Secretary to Government".
   - of
@@ -441,6 +443,9 @@ not_name_words:
   - consumer
   - customer
   - applicant
+  - owner
+  - tenant
+  - occupant
   # Offices that sign a notice or register a deed.
   - governor
   - government

@@ -1420,3 +1420,26 @@ scan is unchanged. Tests: four in tests/privacy/test_finder.py. Two failed first
 (the words were hidden); two guard against dropping too much and passed from the start.
 After the fix, the group A tests went from 37 failing to 12. Of those 12, 7 are the extent leak
 (fix 2), 1 is the notice's level (fix 3), and 4 have causes of their own (below).
+Fix 1 proved: `scripts/prove_fix.py --change ffd14f4` with two finder tests and two acceptance
+tests (GW-3, CLS-3); with that commit undone they fail again.
+
+**Fix 1b: labels and roles are cut off the ends of a model's person.** The new-type test
+(EXT-1) was blocked by a name part matching our own field list, as first guessed: the model took
+the label into the name ("Owner <name>"). Scanning only the document part was rejected because
+`tests/gateway/test_gateway.py::test_the_finished_prompt_is_scanned_not_only_the_text` requires
+field names to be scanned. Instead `NotNames.trim` cuts not-name words off both ends of a model's
+PERSON finding and never cuts past a digit. Added owner, tenant and occupant to `not_name_words`.
+Tests: three new ones in tests/privacy/test_finder.py, seen failing first. **Test changed:**
+fix 1's `test_a_model_person_with_any_other_word_in_it_is_still_hidden` asserted the whole
+finding ("Vendor Ramesh Kumar") stays hidden; it now asserts the name in it ("Ramesh Kumar")
+does. The privacy property is the same; the role word is no longer hidden.
+
+**Left as known limits (Nish's decision), all fail-safe:**
+- EXT-1 still fails: the model's person also runs over a line break into the next label
+  ("<name> Ward"), and "ward" is the field's name. "Ward" can be a surname, so it is not cut.
+- BESCOM: both models tag a three-line address across the page's columns that takes in the
+  tariff cell, so the LLM cannot see "LT-1" (test_a_good_reply_after_a_broken_one_is_used,
+  test_the_same_bill_works_with_the_mock_and_with_an_openai_style_server).
+- BESCOM seeds 4 and 6: Chitragupta tags the start of a meter-reading date as a date of birth;
+  the rest of the date is an unexplained number and the scan blocks
+  (test_a_complete_bill_makes_no_llm_call[bill_bescom]).

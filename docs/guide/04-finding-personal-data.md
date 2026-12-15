@@ -194,7 +194,7 @@ The cause was not the scan. The two name models (GLiNER and Chitragupta) sometim
 - the `states` list in the same file,
 - every word of each board's name and its `recognise` phrases in `config/boards/`, so a new board needs no extra step.
 
-The finder drops a model's PERSON finding only when **every** word of it is one of these. "Vendor Ramesh Kumar" is still hidden, because "Ramesh" and "Kumar" are not on the list. Findings from the other layers (ID shapes, context words, values the rules read) are never dropped, and nor are a model's other kinds, such as an address.
+These words are cut off both ends of a model's PERSON finding. "Owner Nagarathna Shetty" becomes "Nagarathna Shetty": the label stays readable, the name is hidden. A finding with nothing left ("Governor of Karnataka") is dropped. The cut never passes a digit, so a number next to a label stays hidden. "Vendor Ramesh Kumar" still has "Ramesh Kumar" hidden, because those words are not on the list. Findings from the other layers (ID shapes, context words, values the rules read) are never dropped, and nor are a model's other kinds, such as an address.
 
 The scan itself was not changed.
 
@@ -209,3 +209,12 @@ The scan itself was not changed.
 - **Could a real name slip through?** Only a name made entirely of words like "Vendor", "Governor" or "Karnataka". No person in our samples has such a name. A name after "S/o" or "Thiru" is found by the context layer, which this never touches. The last scan still checks for every value the rules read.
 - **Why not hide every copy of whatever a model tags?** Then "Karnataka", "Government" and "BESCOM" would become tokens all through the text. The notice could never be PUBLIC, and its authority field would be lost.
 - **Why not just scan less?** Because the scan is what catches a real name hidden in one place and missed in another. It was right to block.
+- **Why not cut "Ward" off "Nagarathna Shetty Ward" too?** "Ward" is also a surname. Cutting it off "Sarah Ward" would show part of a name. So only words that are never a name are cut.
+
+## Known limits, found on the Mac (left fail-safe on purpose)
+
+Each of these hides too much or blocks a call. None lets a value through.
+
+- A model's person can run over a line break into the next label ("Ward"). If that label is also a field's name, the scan blocks the call (the new-type test, EXT-1).
+- On BESCOM bills both models tag a three-line "address" that crosses the page's columns and takes in the tariff cell, so the LLM cannot see "LT-1".
+- Chitragupta sometimes tags the start of a meter-reading date as a date of birth. The rest of that date then looks like an unexplained number, and the scan blocks the call.
