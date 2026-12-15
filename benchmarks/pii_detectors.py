@@ -139,7 +139,7 @@ def spans_of(name: str, texts: list[str], fresh: bool) -> dict:
 
 
 def measure(label: str, documents, ids, runs: list[dict] | None) -> dict:
-    score, clean_score = Score(), Score()
+    score, clean_score, no_table = Score(), Score(), Score()
     for n, doc in enumerate(documents):
         hidden = bytearray(len(doc.text))
         for start, end in ids[n]:
@@ -150,6 +150,8 @@ def measure(label: str, documents, ids, runs: list[dict] | None) -> dict:
         score.add(doc, hidden)
         if not doc.noisy:
             clean_score.add(doc, hidden)
+        if not doc.template.startswith("table"):
+            no_table.add(doc, hidden)
     missed, total = score.missed()
     pages = sum(doc.pages for doc in documents)
     return {
@@ -164,6 +166,9 @@ def measure(label: str, documents, ids, runs: list[dict] | None) -> dict:
         "(not in the rule) address words hidden": f"{100 * score.address_words[0] / score.address_words[1]:.1f}%",
         "(not in the rule) values missed, clean text only": (
             f"{100 * clean_score.missed()[0] / clean_score.missed()[1]:.1f}%"
+        ),
+        "(not in the rule) values missed, without the spreadsheet": (
+            f"{100 * no_table.missed()[0] / no_table.missed()[1]:.1f}%"
         ),
         "_missed": missed / total,
         "_over": score.others[0] / score.others[1],
