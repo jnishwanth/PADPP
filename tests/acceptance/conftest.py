@@ -425,28 +425,37 @@ def visible(body: object) -> str:
     return json.dumps(without_timings(body), ensure_ascii=False)
 
 
-def _squashed_texts(data: bytes) -> list[str]:
-    """What a file says as plain text however it is spaced: UTF-8 and UTF-16, undecodable bytes
-    dropped, case, spaces, line breaks and punctuation removed."""
-    return [squash(data.decode(code, errors="ignore")) for code in ("utf-8", "utf-16-le")]
+def _decoded(data: bytes) -> list[str]:
+    """What a file says as text, in the two ways text is usually stored. Bytes that are not text
+    are dropped."""
+    return [data.decode(code, errors="ignore") for code in ("utf-8", "utf-16-le")]
 
 
-def _what_to_look_for(kind: str, value: str) -> set[str]:
-    """Pieces of a value that give it away, as they would be after squashing."""
+def _what_to_look_for(kind: str, value: str) -> tuple[set[str], set[str]]:
+    """What gives a value away in a file read as plain text with case, spaces, line breaks and
+    punctuation taken out: pieces to look for anywhere, and short numbers, which need more care."""
     pieces = {squash(value)}
     if kind == "ADDRESS":
         # An address wrapped over lines, or stored in parts. The last two are town and district.
         pieces |= {squash(part) for part in value.split(",")[:-2]}
     if kind == "PERSON":  # not the file name: it also holds the board's name, which is no secret
         pieces |= {part.casefold() for part in re.findall(r"[^\W\d_]{6,}", value)}
-    # Short pieces turn up by chance in any large file. Numbers more so: squashing joins the
-    # digits of a timestamp's parts, so a ten-digit phone number can appear that way (the
-    # exact search above still covers it). Twelve digits, an Aadhaar, is long enough.
-    return {
-        piece
-        for piece in pieces
-        if len(piece) >= (12 if piece.isdigit() else 6 if kind == "PERSON" else 8)
-    }
+    # Short pieces turn up by chance in any large file.
+    pieces = {piece for piece in pieces if len(piece) >= (6 if kind == "PERSON" else 8)}
+    # A number of eight to eleven digits (a phone, a consumer number) turns up by chance when
+    # squashing joins the digits of a timestamp, as in 09:00:00.000006. Twelve (an Aadhaar) is
+    # long enough to be looked for anywhere.
+    numbers = {piece for piece in pieces if piece.isdigit() and len(piece) < 12}
+    return pieces - numbers, numbers
+
+
+def _number_in(digits: str, text: str, squashed: str) -> bool:
+    """The digits as a run of their own: in the squashed text, with no other digit next to them,
+    or in the text itself with only spaces, hyphens, line breaks, quotes, commas and brackets
+    between them."""
+    alone = rf"(?<!\d){digits}(?!\d)"
+    spaced = r"(?<!\d)" + r"[\s\-\"',\[\]]*".join(digits) + r"(?!\d)"
+    return bool(re.search(alone, squashed) or re.search(spaced, text))
 
 
 def assert_not_on_disk(folder: Path, truth, *also: str) -> None:
@@ -460,7 +469,7 @@ def assert_not_on_disk(folder: Path, truth, *also: str) -> None:
     """
     files = [(path, path.read_bytes()) for path in folder.rglob("*") if path.is_file()]
     assert files, f"nothing was saved in {folder}"
-    texts = [(path, _squashed_texts(data)) for path, data in files]
+    texts = [(path, [(text, squash(text)) for text in _decoded(data)]) for path, data in files]
     for kind, value in [*truth.pii, *[("given", value) for value in also]]:
         forms = {value, value.upper(), value.lower(), squash(value), squash(value).upper()}
         # Short values, and short numbers above all, turn up by chance in any large file.
@@ -469,10 +478,15 @@ def assert_not_on_disk(folder: Path, truth, *also: str) -> None:
             for stored in (form.encode(), form.encode("utf-16-le")):
                 for path, data in files:
                     assert stored not in data, f"the {kind} {value!r} can be read in {path.name}"
-        for piece in _what_to_look_for(kind, value):
-            for path, seen in texts:
-                assert not any(piece in text for text in seen), (
+        anywhere, numbers = _what_to_look_for(kind, value)
+        for path, seen in texts:
+            for piece in anywhere:
+                assert not any(piece in squashed for _, squashed in seen), (
                     f"the {kind} {value!r} can be read in {path.name}, as {piece!r}"
+                )
+            for digits in numbers:
+                assert not any(_number_in(digits, text, squashed) for text, squashed in seen), (
+                    f"the {kind} {value!r} can be read in {path.name}, as {digits!r}"
                 )
 
 

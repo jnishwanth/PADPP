@@ -536,3 +536,39 @@ def test_the_documents_own_id_is_not_a_trace(tmp_path):
     identifier = "0123456789abcdef0123456789abcdef"
     service.sql("INSERT INTO access_log VALUES (?, ?)", identifier, "privileged")
     assert blobs_of(service, identifier) == []
+
+
+# ---- assert_not_on_disk: numbers of ten or eleven digits ----
+
+
+@pytest.mark.parametrize(
+    "kind,value,stored",
+    [
+        ("PHONE", "98450 12345", b"98450-12345"),
+        ("PHONE", "98450 12345", b"9845\n012345"),
+        ("PHONE", "98450 12345", b'{"phone": ["98450", "12345"]}'),
+        ("PHONE", "98450 12345", b"9 8 4 5 0 1 2 3 4 5"),
+        ("CONSUMER_NO", "0000200432", b"0000 200432"),
+        ("CONSUMER_NO", "0000200432", b"consumer 00002-00432."),
+        ("CONSUMER_NO", "00-287-603-2709", b"0028 7603 2709"),
+        ("CONSUMER_NO", "00-287-603-2709", b"002876032\n709"),
+    ],
+)
+def test_a_number_stored_with_other_spacing_is_found_on_disk(tmp_path, kind, value, stored):
+    (tmp_path / "other.bin").write_bytes(bytes(range(256)) * 20)
+    (tmp_path / "one.txt").write_bytes(b"ref x " + stored + b" end")
+    with pytest.raises(AssertionError):
+        assert_not_on_disk(tmp_path, truth_with(kind, value))
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        # A timestamp's microseconds run on from its seconds: 09:00:00.000006 holds 9000000006.
+        b'{"at": "2026-12-15T09:00:00.000006+00:00"}',
+        b"2026-12-15 09:00:00.000006 and 1900000000.6",
+    ],
+)
+def test_digits_that_only_run_together_by_chance_are_not_a_number(tmp_path, stored):
+    (tmp_path / "one.txt").write_bytes(stored)
+    assert_not_on_disk(tmp_path, truth_with("PHONE", "90000 00006"))
