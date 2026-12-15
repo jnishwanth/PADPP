@@ -13,12 +13,27 @@ class DocType(StrEnum):
 
 
 class Sensitivity(IntEnum):
-    """Ordered, so `max()` of two levels is the stricter one. JSON shows the name, not the number."""
+    """Ordered, so `max()` of two levels is the stricter one. Write it with `str(level)`, which gives the name, not the number."""
 
     PUBLIC = 0
     INTERNAL = 1
     CONFIDENTIAL = 2
     RESTRICTED = 3
+
+    def __str__(self) -> str:
+        # An IntEnum prints as its number. The reply and the database show the name.
+        return self.name
+
+    def __format__(self, spec: str) -> str:
+        return format(self.name, spec)
+
+    @classmethod
+    def from_name(cls, name: str) -> "Sensitivity":
+        """The level written by `str()`. An unknown name raises ValueError."""
+        try:
+            return cls[name]
+        except KeyError:
+            raise ValueError("unknown sensitivity level") from None
 
 
 class Kind(StrEnum):
