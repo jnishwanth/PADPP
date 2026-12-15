@@ -651,3 +651,14 @@ def test_assert_processed_wants_the_warnings_it_is_told_about():
 
     with pytest.raises(AssertionError):
         assert_processed(_body(), Truth("EB_BILL", {}, [], []), warnings=["possible_injection"])
+
+
+def test_needs_ocr_is_false_for_a_text_pdf_and_a_damaged_one_and_true_for_a_picture():
+    """The OBS-2 test uploads a deliberately damaged PDF. Asking whether it needs OCR must give
+    an answer, not crash on the file."""
+    from tests.ocr_models import needs_ocr
+
+    bill = make("bill_bescom", 1)
+    assert needs_ocr(bill.data) is False
+    assert needs_ocr(bill.data[: len(bill.data) // 2]) is False
+    assert needs_ocr(as_image(bill).data) is True

@@ -25,14 +25,18 @@ def skip_without_ocr_models() -> None:
 
 def needs_ocr(data: bytes) -> bool:
     """Whether the service has to read this file with OCR: a picture, or a PDF with a page that
-    has no text of its own."""
+    has no text of its own. A file that is not a readable PDF needs none."""
     if data.startswith(_PICTURES):
         return True
     if not data.lstrip().startswith(b"%PDF"):
         return False
     import pypdfium2
 
-    pages = pypdfium2.PdfDocument(data)
+    try:
+        pages = pypdfium2.PdfDocument(data)
+    except pypdfium2.PdfiumError:
+        # A damaged PDF cannot be read at all, with OCR or without: the service fails it at once.
+        return False
     return any(
         sum(c.isalnum() for c in page.get_textpage().get_text_range()) < 20 for page in pages
     )
