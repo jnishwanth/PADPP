@@ -1018,4 +1018,4 @@ PROVED      no progress bar on fetch
 PROVED      models fetched at startup
 ```
 
-**Full suite after the last fix** (`PADPP_MODELS_FOLDER` set to the models): see the report. The earlier run, before the ID-order commit and the progress-bar test fix, was 2246 passed, 1 skipped, 163 xfailed.
+**Full suite after the last fix** (`PADPP_MODELS_FOLDER` set to the models): 2252 passed, 1 skipped, 163 xfailed, no XPASS.
