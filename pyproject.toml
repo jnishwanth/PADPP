@@ -6,12 +6,17 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "cryptography>=51.0.1",
     "fastapi>=0.168.1",
+    "gliner==0.2.30",
+    "huggingface-hub",
     "pdfplumber>=0.11.11",
+    "presidio-analyzer==2.2.366",
     "psutil>=7.2.2",
     "pypdfium2>=5.15.2",
     "python-docx>=1.2.0",
     "python-multipart>=0.0.34",
     "pyyaml>=6.0.4",
+    "spacy==3.8.21",
+    "torch",
     "uvicorn>=0.57.0",
 ]
 
@@ -44,3 +49,12 @@ filterwarnings = ["error"]
 line-length = 100
 # Ruff would also reformat the python examples inside the markdown documents.
 extend-exclude = ["docs", ".superpowers", ".claude"]
+
+# On Linux the default torch wheel carries a large GPU runtime we never use. Take the CPU-only build.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
