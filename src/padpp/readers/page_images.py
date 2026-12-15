@@ -83,6 +83,7 @@ def render_pages(
 
 def _collect(watch: Watch, pipe: Connection, limits: Limits) -> list[Rendered]:
     pages: list[Rendered] = []
+    held = 0  # bytes of the packed pages so far
     while True:
         # A packed page is at most as large as its dots, with a little for zlib's own wrapping.
         message = watch.message(pipe, limits.max_page_pixels + 1024)
@@ -91,6 +92,9 @@ def _collect(watch: Watch, pipe: Connection, limits: Limits) -> list[Rendered]:
             return pages
         if kind != _PAGE or len(pages) >= limits.max_pages:
             raise ReadError(_error_code(message) if kind == _ERROR else "damaged_file")
+        held += len(body)
+        if held > limits.max_drawn_bytes:
+            raise ReadError("too_large")
         pages.append(_page(body, limits))
 
 

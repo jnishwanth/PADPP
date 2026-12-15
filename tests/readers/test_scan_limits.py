@@ -158,3 +158,19 @@ def test_a_pdf_page_over_the_pixel_limit_is_refused_by_its_size_before_it_is_dra
     with pytest.raises(ReadError) as error:
         render_pages(make("bill_tangedco_scan", 1).data, "pdf", Limits(max_page_pixels=1_000_000))
     assert error.value.code == "too_large"
+
+
+def test_the_pages_held_at_once_have_a_total_budget():
+    """Each page is within the size limit, and thirty of them together are not."""
+    deed = make("deed_multi_scan", 1).data  # five pages of about 4.5 MB each, packed
+    pages = render_pages(deed, "pdf", Limits(max_drawn_bytes=30_000_000))
+    assert len(pages) == 5
+    with pytest.raises(ReadError) as error:
+        render_pages(deed, "pdf", Limits(max_drawn_bytes=10_000_000))
+    assert error.value.code == "too_large"
+
+
+def test_the_default_budget_holds_thirty_ordinary_pages_and_is_far_below_a_memory_problem():
+    limits = Limits()
+    one_scan_page = len(render_pages(make("bill_tangedco_scan", 1).data, "pdf", limits)[0].packed)
+    assert 30 * one_scan_page < limits.max_drawn_bytes < 400 * 2**20
