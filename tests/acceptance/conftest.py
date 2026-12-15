@@ -299,8 +299,9 @@ class Service:
         from padpp.doctypes import HANDLERS
         from padpp.models import Field, Source
 
-        for handler in HANDLERS.values():
-            rules = type(handler).extract
+        # Each class once: two types may share one, and patching it twice would stack.
+        for kind in {type(handler) for handler in HANDLERS.values()}:
+            rules = kind.extract
 
             def forgetful(this, doc, rules=rules):
                 empty = {
@@ -311,15 +312,15 @@ class Service:
                     return empty
                 return rules(this, doc) | {name: empty[name] for name in names if name in empty}
 
-            self.patch.setattr(type(handler), "extract", forgetful)
+            self.patch.setattr(kind, "extract", forgetful)
 
     def break_rules(self, times: int, message: str) -> list[int]:
         """Make the rules crash the next few times, with a message that may hold a value."""
         from padpp.doctypes import HANDLERS
 
         calls: list[int] = []
-        for handler in HANDLERS.values():
-            rules = type(handler).extract
+        for kind in {type(handler) for handler in HANDLERS.values()}:
+            rules = kind.extract
 
             def crashing(this, doc, rules=rules):
                 calls.append(1)
@@ -327,7 +328,7 @@ class Service:
                     raise ValueError(message)
                 return rules(this, doc)
 
-            self.patch.setattr(type(handler), "extract", crashing)
+            self.patch.setattr(kind, "extract", crashing)
         return calls
 
     def blind_detectors_to(self, *values: str) -> None:
