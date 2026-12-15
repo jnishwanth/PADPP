@@ -16,6 +16,8 @@ This uses `multiprocessing`, not `subprocess`: it starts our own code, not a pro
 """
 
 import multiprocessing
+import os
+import threading
 import time
 from multiprocessing.connection import Connection
 
@@ -27,13 +29,19 @@ from padpp.readers.limits import Limits
 # How often the parent looks at the child's memory. A child can take a few hundred megabytes
 # in that time, so the ceiling is set well under what the machine can spare.
 POLL_SECONDS = 0.1
+# How often the child looks to see that its parent is still there.
+PARENT_WATCH_SECONDS = 0.5
+# Processor time beyond the time limit that the child is given before the system stops it.
+CPU_GRACE_SECONDS = 5
 
 
 def read_pdf_words(reader: PdfReader, data: bytes, limits: Limits) -> list[PageWords]:
     """The words of every page, or ReadError. Runs the guard and the reader in a child."""
     context = multiprocessing.get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
-    child = context.Process(target=_work, args=(sender, reader, data, limits), daemon=True)
+    child = context.Process(
+        target=_work, args=(sender, reader, data, limits, os.getpid()), daemon=True
+    )
     child.start()
     sender.close()  # the parent's copy, so that a dead child shows as a closed pipe
     try:
@@ -43,8 +51,39 @@ def read_pdf_words(reader: PdfReader, data: bytes, limits: Limits) -> list[PageW
         receiver.close()
 
 
-def _work(pipe: Connection, reader: PdfReader, data: bytes, limits: Limits) -> None:
+def cpu_limit(limits: Limits) -> int:
+    """Seconds of processor time the child may use: the time limit and a little more."""
+    return int(limits.max_seconds) + CPU_GRACE_SECONDS
+
+
+def _stop_with_parent(parent: int) -> None:
+    """Exit when the parent is gone. A killed parent cannot kill its child, and the child
+    would run on, with nothing watching its time or its memory."""
+
+    def watch() -> None:
+        while os.getppid() == parent:
+            time.sleep(PARENT_WATCH_SECONDS)
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def _limit_the_child(parent: int, limits: Limits) -> None:
+    _stop_with_parent(parent)
+    # A backstop if the parent is alive but not watching: the system ends a process that has
+    # used this much processor time.
+    try:
+        import resource
+
+        seconds = cpu_limit(limits)
+        resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds + 1))
+    except (ImportError, ValueError, OSError):
+        pass  # not every platform has it, and the parent's clock still runs
+
+
+def _work(pipe: Connection, reader: PdfReader, data: bytes, limits: Limits, parent: int) -> None:
     """Runs in the child. Sends ("ok", words) or ("error", code), and nothing else."""
+    _limit_the_child(parent, limits)
     from padpp.readers.pdf_guard import check_pdf
 
     try:

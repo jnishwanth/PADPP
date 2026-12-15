@@ -61,3 +61,43 @@ class ThirtyOnePages:
 
     def read_words(self, data):
         return [PageWords(600, 800, [])] * 31
+
+
+class Spinner:
+    """Busy, not asleep, so that it uses the processor until something stops it."""
+
+    name = "spinner"
+
+    def read_words(self, data):
+        while True:
+            pass
+
+
+class Garbage:
+    name = "garbage"
+
+    def read_words(self, data):
+        return ["not", "pages"]
+
+
+class Chatty:
+    """Prints, as a library may, about what it reads."""
+
+    name = "chatty"
+
+    def read_words(self, data):
+        import sys
+
+        print("Murugan Selvaraj")
+        print("Murugan Selvaraj", file=sys.stderr)
+        return ONE_PAGE
+
+
+class Slow:
+    """Takes about a second, so that the parent looks at its memory a few times."""
+
+    name = "slow"
+
+    def read_words(self, data):
+        time.sleep(1)
+        return ONE_PAGE
