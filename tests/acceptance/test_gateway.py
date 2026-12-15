@@ -255,12 +255,8 @@ def notice_naming_an_officer():
 
 # Level, the zone allowed for it, the form of text, and a document at that level.
 LEVELS = [
-    pytest.param(
-        "PUBLIC", "external", "raw", lambda: make("notice_circular", 1), marks=pending("Task 18")
-    ),
-    pytest.param(
-        "INTERNAL", "external", "cleaned", notice_naming_an_officer, marks=pending("Task 18")
-    ),
+    pytest.param("PUBLIC", "external", "raw", lambda: make("notice_circular", 1)),
+    pytest.param("INTERNAL", "external", "cleaned", notice_naming_an_officer),
     pytest.param(
         "CONFIDENTIAL",
         "external",

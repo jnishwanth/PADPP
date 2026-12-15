@@ -69,6 +69,22 @@ def process(notice_services):
     return run
 
 
+@pytest.fixture
+def forget(monkeypatch):
+    """Make the notice rules find nothing, as the acceptance tests do to make an LLM work harder."""
+    from padpp.doctypes.public_notice import PublicNotice
+    from padpp.models import Field
+
+    def nothing():
+        monkeypatch.setattr(
+            PublicNotice,
+            "extract",
+            lambda self, doc: {s.name: Field(None, 0.0, Source.deterministic) for s in self.fields},
+        )
+
+    return nothing
+
+
 def llm_step(result):
     [step] = [step for step in result.trace if step["step"] == "llm"]
     return step
@@ -170,6 +186,23 @@ def test_a_stray_code_keeps_the_notice_from_going_out_raw(process, spies):
     [prompt] = spies["external"].prompts
     assert "ZX98765432" not in prompt
     assert llm_step(result)["policy"] == "public_cleaned_text"
+
+
+def test_the_notice_goes_out_raw_even_when_the_rules_read_nothing(process, spies, forget):
+    forget()
+    sample = make("notice_circular", 1)
+    result = process(sample)
+    [prompt] = spies["external"].prompts
+    assert sample.truth.fields["reference_number"] in prompt
+    assert llm_step(result)["policy"] == "public_raw_text"
+
+
+def test_the_named_officer_is_hidden_even_when_the_rules_read_nothing(process, spies, forget):
+    forget()
+    result = process(redraw("notice_circular", 1, WITH_OFFICER))
+    [prompt] = spies["external"].prompts
+    assert "Hiremath" not in prompt
+    assert llm_step(result)["policy"] == "internal_cleaned_text"
 
 
 def test_the_notices_own_references_are_not_hidden(process, spies):

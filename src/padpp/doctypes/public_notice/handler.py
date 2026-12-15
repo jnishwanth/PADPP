@@ -99,12 +99,22 @@ class PublicNotice:
         found = _first_paragraph(text, self._labelled_line)
         return self.cap_summary(text[found[0] : found[1]]) if found else None
 
-    def public_codes(self, text: str) -> set[str]:
-        """The references a notice prints, which are public: a code with a slash in it, after a
-        reference label ("No:", "Notification No."). Anything else, a bare number included, is
-        left for the privacy steps to hide, which only makes the notice less public."""
-        pattern = self._label_pattern("reference_number", "en", rf"{_AFTER_LABEL}({_CODE})")
-        return {m[1] for m in pattern.finditer(text)} if pattern else set()
+    def public_values(self, text: str) -> set[str]:
+        """What a notice prints that is public although the safety net would hide it: a reference
+        (a code with a slash in it, after a reference label such as "No:" or "Notification No."),
+        and a date after a date label ("dated: 07-10-2026"). Each is given as it is printed,
+        and a number with separators also as its bare digits. Anything else, a bare number
+        included, is left for the privacy steps to hide, which only makes the notice less public.
+
+        This reads the text, not the fields, so it holds when the rules found nothing."""
+        found: set[str] = set()
+        if pattern := self._label_pattern("reference_number", "en", rf"{_AFTER_LABEL}({_CODE})"):
+            found |= {m[1] for m in pattern.finditer(text)}
+        if pattern := self._label_pattern("date", "en", rf"{_AFTER_LABEL}([^\n]+)"):
+            for hit in pattern.finditer(text):
+                if printed := _printed_date(hit[1]):
+                    found |= {printed, "".join(c for c in printed if c.isdigit())}
+        return found
 
     # ---- fields ----
 
@@ -151,11 +161,9 @@ class PublicNotice:
             code = page.language
             pattern = self._label_pattern("date", code, rf"{_AFTER_LABEL}([^\n]+)")
             for hit in pattern.finditer(page.text) if pattern else ():
-                words = hit[1].split()
-                for count in range(min(4, len(words)), 0, -1):
-                    if value := parse_date(" ".join(words[:count]), code):
-                        start = hit.start(1)
-                        return _field(page, value, start, start + len(" ".join(words[:count])))
+                if printed := _printed_date(hit[1], code):
+                    start = hit.start(1)
+                    return _field(page, parse_date(printed, code), start, start + len(printed))
         return None
 
     def _summary(self, pages) -> Field | None:
@@ -164,6 +172,15 @@ class PublicNotice:
                 text = self.cap_summary(page.text[found[0] : found[1]])
                 return _field(page, text, *found)
         return None
+
+
+def _printed_date(after_label: str, language: str = "en") -> str | None:
+    """The date at the start of the text after a date label, as printed ("07-10-2026")."""
+    words = after_label.split()
+    for count in range(min(4, len(words)), 0, -1):
+        if parse_date(" ".join(words[:count]), language):
+            return " ".join(words[:count])
+    return None
 
 
 def _first_paragraph(text: str, is_label) -> tuple[int, int] | None:

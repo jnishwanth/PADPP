@@ -69,14 +69,24 @@ def test_a_notice_is_told_from_a_bill_and_a_bill_from_a_notice(read):
 
 
 @pytest.mark.parametrize("seed", SEEDS)
-def test_every_reference_the_notice_prints_is_public_not_only_its_own(seed, read):
+def test_every_reference_and_the_date_the_notice_prints_are_public(seed, read):
     sample = make("notice_circular", seed)
-    assert NOTICE.public_codes(read(sample).text) == set(sample.truth.lookalikes)
+    printed = sample.truth.fields["date"].strftime("%d-%m-%Y")
+    public = NOTICE.public_values(read(sample).text)
+    assert public == {*sample.truth.lookalikes, printed, printed.replace("-", "")}
 
 
-def test_only_a_code_with_a_slash_after_a_reference_label_is_public(read_text):
-    text = "No: RD/12/ABCD/2026\nReference: Notification No. RD/1/XY/2024\nPAN No. ABCDE1234F\nNo: 998877665544"
-    assert NOTICE.public_codes(read_text(text).text) == {"RD/12/ABCD/2026", "RD/1/XY/2024"}
+def test_only_a_labelled_code_with_a_slash_or_a_labelled_date_is_public(read_text):
+    text = (
+        "No: RD/12/ABCD/2026\nReference: Notification No. RD/1/XY/2024\nPAN No. ABCDE1234F\n"
+        "No: 998877665544\nDated: 3 March 2026\nBorn on 01-01-1990\nDate: tomorrow"
+    )
+    assert NOTICE.public_values(read_text(text).text) == {
+        "RD/12/ABCD/2026",
+        "RD/1/XY/2024",
+        "3 March 2026",
+        "32026",
+    }
 
 
 def test_the_handler_reads_the_config_folder_it_is_given():

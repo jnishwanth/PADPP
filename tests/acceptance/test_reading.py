@@ -347,7 +347,6 @@ NOTICE_FIELDS = ("title", "issuing_authority", "date", "reference_number")
 
 
 @req("PUB-1")
-@pending("Task 18")
 @pytest.mark.parametrize("seed", range(1, 4))
 def test_notice_details_match_and_a_short_summary_is_written(read_once, seed):
     """The spy LLMs give no answer here, so the summary comes from the notice itself."""
@@ -363,7 +362,6 @@ def summary_reply(words: str):
 
 
 @req("PUB-1")
-@pending("Task 18")
 def test_a_summary_from_the_llm_is_kept_and_marked(service):
     written = "Every registration office must keep a clean waiting room and drinking water."
     service.external_llm.replies = [summary_reply(written)]
@@ -372,7 +370,6 @@ def test_a_summary_from_the_llm_is_kept_and_marked(service):
 
 
 @req("PUB-1")
-@pending("Task 18")
 def test_a_long_summary_from_the_llm_is_cut_to_sixty_words(service):
     service.external_llm.replies = [summary_reply(" ".join(["Offices shall act."] * 30))]
     summary = service.upload(make("notice_circular", 1))["extracted_fields"]["summary"]
@@ -381,7 +378,6 @@ def test_a_long_summary_from_the_llm_is_cut_to_sixty_words(service):
 
 
 @req("PUB-2")
-@pending("Task 18")
 def test_a_notice_with_nothing_personal_goes_out_as_written(service):
     notice = make("notice_circular", 1)
     assert service.upload(notice)["sensitivity_level"] == "PUBLIC"
@@ -394,7 +390,6 @@ def test_a_notice_with_nothing_personal_goes_out_as_written(service):
 
 
 @req("PUB-2")
-@pending("Task 18")
 def test_a_notice_naming_an_officer_goes_out_with_the_name_hidden(service):
     officer = "Sri. Basavaraj Hiremath, Under Secretary"
     notice = redraw(

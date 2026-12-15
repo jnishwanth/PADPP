@@ -84,7 +84,7 @@ class Pipeline:
             text = doc.text
             language = doc.pages[0].language if doc.pages else "en"
             # Dates and amounts the rules read, and the references a notice prints.
-            allowed = allowed_of(fields) | getattr(handler, "public_codes", _none)(text)
+            allowed = allowed_of(fields) | getattr(handler, "public_values", _none)(text)
             searched = search(services.finder, text, language, known_of(fields), allowed)
             found = searched.findings
             kinds = {f.kind for f in found} | kinds_of(fields)
