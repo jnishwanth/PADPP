@@ -60,6 +60,11 @@ def time_limit(seconds: float):
         signal.signal(signal.SIGALRM, previous)
 
 
+def _hidden_in(trace: list[dict]) -> int:
+    """How many personal values the clean step hid, from its record of them by kind."""
+    return sum(sum(step.get("hidden", {}).values()) for step in trace)
+
+
 class Worker:
     def __init__(self, services: Services, pipeline: Pipeline | None = None):
         self.services = services
@@ -74,6 +79,7 @@ class Worker:
             return False
         document_id, attempt = claim.document_id, claim.attempt
         if claim.exhausted:
+            documents.count("documents_failed")
             log_event("job_failed", "error", document_id=document_id, error="processing_failed")
             return True
         started = time.monotonic()
@@ -86,6 +92,8 @@ class Worker:
                 str(result.document_type),
                 str(result.sensitivity),
             )
+            documents.count("documents_completed")
+            documents.count("redactions", _hidden_in(result.trace))
             log_event(
                 "job_done",
                 document_id=document_id,
@@ -107,6 +115,7 @@ class Worker:
 
     def _give_up(self, document_id: str, code: str, step: str, attempt: int) -> None:
         self.services.documents.fail(document_id, code)
+        self.services.documents.count("documents_failed")
         log_event(
             "job_failed", "error", document_id=document_id, step=step, error=code, attempt=attempt
         )

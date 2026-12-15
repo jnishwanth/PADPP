@@ -239,6 +239,10 @@ class Documents:
         with closing(self._db.connect()) as conn:
             return dict(conn.execute("SELECT name, value FROM counters").fetchall())
 
+    def llm_calls(self) -> int:
+        with closing(self._db.connect()) as conn:
+            return conn.execute("SELECT count(*) FROM llm_calls").fetchone()[0]
+
     # ---- Who saw real values ----
 
     def log_access(self, role: str, action: str, document_id: str) -> None:
