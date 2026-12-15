@@ -7,7 +7,7 @@ import pytest
 
 from synthetic.common import rupees
 from synthetic.generate import make
-from tests.acceptance.conftest import visible
+from tests.acceptance.conftest import assert_error, visible
 from tests.helpers import assert_no_pii, digital, each_sample, flat_fields, redraw, wrong_fields
 from tests.plugin import pending, req
 
@@ -195,10 +195,10 @@ def test_only_a_privileged_user_gets_real_values_and_each_use_is_logged(service)
     url = f"/documents/{document_id}?rehydrate=true"
 
     refused = service.get(url, "viewer")
-    assert refused.status_code == 403 and set(refused.json()) == {"error"}
+    assert_error(refused, 403)
     assert_no_pii(refused.text, bill.truth)
-    assert service.get(url, None).status_code in (401, 403)
-    assert service.http.get(url, headers={"X-API-Key": "not-a-key"}).status_code in (401, 403)
+    assert_error(service.get(url, None), 401, 403)
+    assert_error(service.http.get(url, headers={"X-API-Key": "not-a-key"}), 401, 403)
 
     restored = service.restore(document_id)
     wanted = ("consumer_name", "consumer_number", "service_address")

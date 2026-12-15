@@ -24,6 +24,7 @@ from synthetic.generate import Sample, make
 from tests.acceptance.conftest import (
     MODELS,
     Service,
+    assert_error,
     assert_not_on_disk,
     blobs_of,
     pieces,
@@ -432,15 +433,13 @@ def test_one_request_by_pan_erases_every_linked_document(service):
     refused = service.http.post(
         "/erasure-requests", json=request, headers=service.headers("viewer")
     )
-    assert refused.status_code == 403
+    assert_error(refused, 403)
     reply = service.http.post("/erasure-requests", json=request, headers=service.headers("admin"))
     assert (reply.status_code, reply.json()) == (200, {"erased": 2})
 
     for document_id in (first_id, second_id):
-        assert service.get(f"/documents/{document_id}").status_code == 404
-        assert (
-            service.get(f"/documents/{document_id}?rehydrate=true", "privileged").status_code == 404
-        )
+        assert_error(service.get(f"/documents/{document_id}"), 404)
+        assert_error(service.get(f"/documents/{document_id}?rehydrate=true", "privileged"), 404)
     assert service.read(other_id)["status"] == "completed"
     assert rows_about(service, first_id, second_id) == []
 

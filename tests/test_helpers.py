@@ -15,7 +15,7 @@ from PIL import Image
 
 from synthetic.common import Truth, rupees
 from synthetic.generate import TEMPLATES, make
-from tests.acceptance.conftest import assert_not_on_disk, cut_out, pieces
+from tests.acceptance.conftest import assert_error, assert_not_on_disk, cut_out, pieces
 from tests.helpers import (
     as_docx,
     as_image,
@@ -421,3 +421,35 @@ def test_the_value_is_cut_out_however_it_is_written():
 def test_a_finding_away_from_the_value_is_left_as_it_is():
     text = "Rajan Selvam, 560066"
     assert cut_out([Found(0, 12)], text, ["999999"]) == [Found(0, 12)]
+
+
+# ---- assert_error ----
+
+
+@dataclass
+class Reply:
+    status_code: int
+    text: str
+
+    def json(self):
+        return json.loads(self.text)
+
+
+def test_an_error_reply_is_a_status_and_one_code():
+    assert_error(Reply(404, '{"error": "not_found"}'), 404)
+    assert_error(Reply(403, '{"error": "forbidden"}'), 401, 403)
+
+
+@pytest.mark.parametrize(
+    "status,text",
+    [
+        (200, '{"error": "not_found"}'),  # the wrong status
+        (404, '{"error": "No such document: Murugan bill.pdf"}'),  # a sentence, not a code
+        (404, '{"error": null}'),
+        (404, '{"error": "not_found", "detail": "x"}'),  # another key
+        (404, "{}"),
+    ],
+)
+def test_an_error_reply_with_a_sentence_another_key_or_status_is_caught(status, text):
+    with pytest.raises(AssertionError):
+        assert_error(Reply(status, text), 404)

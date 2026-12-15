@@ -376,6 +376,7 @@ def test_a_long_summary_from_the_llm_is_cut_to_sixty_words(service):
     service.external_llm.replies = [summary_reply(" ".join(["Offices shall act."] * 30))]
     summary = service.upload(make("notice_circular", 1))["extracted_fields"]["summary"]
     assert 0 < len(summary["value"].split()) <= 60
+    assert summary["source"] == "llm"  # cut, but still the model's, and marked so
 
 
 @req("PUB-2")

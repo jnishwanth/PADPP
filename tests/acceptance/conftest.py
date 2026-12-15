@@ -36,6 +36,10 @@ also rely on the following, which the plan doesn't spell out:
 - `DocType` lives in `padpp/models.py`, and the EXT-1 test inserts its new line after the first
   indented `UNKNOWN` there. Its second line is an import at the end of `doctypes/__init__.py`.
 - `GET /metrics` needs no key.
+- An error reply is `{"error": "<code>"}`, the code being lower-case words joined by `_`, with
+  the status 404 for an unknown document, 403 for a role that may not, and 401 or 403 for no key
+  or a wrong one. A vault entry that its document's key cannot open gives an error reply too
+  (status 400 or above), never the value and never a 200.
 - Standard output is empty or JSON, as standard error is. Nothing is printed while starting up
   either, apart from what `uv` itself says.
 - Tables that keep an erased document's ID are only the audit tables `access_log` and
@@ -524,6 +528,14 @@ def rows_about(service: Service, *document_ids: str) -> list[str]:
         if any(v in document_ids for row in service.sql(f"SELECT * FROM '{table}'") for v in row):
             left.append(table)
     return left
+
+
+def assert_error(reply, *statuses: int) -> None:
+    """An error reply: one of these statuses, and `{"error": "<code>"}` with nothing else, the code
+    being a short word like `not_found`, never a sentence that could hold a value."""
+    assert reply.status_code in statuses, (reply.status_code, reply.text[:200])
+    body = reply.json()
+    assert set(body) == {"error"} and re.fullmatch(r"[a-z_]+", str(body["error"])), reply.text[:200]
 
 
 def prompt_hash(prompt: str) -> str:
