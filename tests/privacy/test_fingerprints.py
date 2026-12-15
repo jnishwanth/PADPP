@@ -43,3 +43,24 @@ def test_id_fingerprints_takes_the_linkable_kinds_and_nothing_else():
         (Kind.PAN, fingerprint(SECRET, Kind.PAN, "ABCDE1234F")),
         (Kind.CONSUMER_NO, fingerprint(SECRET, Kind.CONSUMER_NO, "1234567890")),
     }
+
+
+def test_a_phone_number_is_the_same_whatever_prefix_it_was_printed_with():
+    spellings = ["+91 98765 43210", "98765 43210", "098765 43210", "9876543210", "91-98765-43210"]
+    made = {fingerprint(SECRET, Kind.PHONE, s) for s in spellings}
+    assert len(made) == 1
+
+
+def test_two_different_phones_stay_apart():
+    one = fingerprint(SECRET, Kind.PHONE, "+91 98765 43210")
+    assert fingerprint(SECRET, Kind.PHONE, "+91 98765 43211") != one
+
+
+def test_digits_of_another_script_match_their_ascii_form():
+    # Devanagari digits, for a PAN's number part and for a phone.
+    assert fingerprint(SECRET, Kind.PAN, "ABCDE१२३४F") == fingerprint(
+        SECRET, Kind.PAN, "ABCDE1234F"
+    )
+    assert fingerprint(SECRET, Kind.PHONE, "९८७६५ ४३२१०") == fingerprint(
+        SECRET, Kind.PHONE, "9876543210"
+    )
