@@ -7,6 +7,7 @@ joins an address when its first word starts at the same left edge as the address
 below the last line joined. Words of other columns are stepped over.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from statistics import median
 
@@ -52,12 +53,17 @@ def lines_below(
     end: int,
     left_only: bool = False,
     column_from: float | None = None,
+    stop: Callable[[str], bool] | None = None,
 ) -> list[Segment]:
     """The lines that continue the text at [start, end), top to bottom.
 
     `left_only` joins by the left edge alone. `column_from` is for a value that sits right of
     its label: a line is not joined if another cell starts between that left edge and its own,
     because that cell is the label of the next row.
+
+    `stop` says whether some text begins with a label. A line that begins with one is not part
+    of the block and ends it. A line with one in the middle is cut there, because in a tight
+    layout a label set close beside the text lands in the same cell, and then the block ends.
     """
     anchor = span_box(page, start, end)
     if anchor is None:
@@ -92,7 +98,23 @@ def lines_below(
             break
         if candidate[0].box[1] - bottom > MAX_GAP * height:
             break
+        ends_here = False
+        if stop is not None:
+            cut = next(
+                (
+                    i
+                    for i in range(len(candidate))
+                    if stop(page.text[candidate[i].start : candidate[-1].end])
+                ),
+                None,
+            )
+            if cut == 0:
+                break
+            if cut is not None:
+                candidate, ends_here = candidate[:cut], True
         joined.append(_segment(page, candidate))
+        if ends_here:
+            break
         bottom = max(w.box[3] for w in candidate)
     return joined
 

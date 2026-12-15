@@ -23,6 +23,8 @@ from padpp.values.dates import parse_date
 DEFAULT_BOARDS = Path(__file__).resolve().parents[4] / "config" / "boards"
 _PERIOD = "billing_period"
 _ANY_LETTER = r".*[^\W\d_].*"
+# What a name line looks like when the name stands alone under a label: no digit, no comma.
+_NAME = re.compile(r"[^\d,]*[^\W\d_][^\d,]*")
 
 FIELDS = (
     FieldSpec("board_name", "text", required=False),
@@ -66,6 +68,12 @@ class EbBill:
         self.boards = load_boards(boards, set(_SPECS))
         self._by_name = {board.board_name: board for board in self.boards}
         self.keywords = dict(get_language("en").keywords.get("eb_bill", {}))
+        self._board_labels = tuple(
+            _words_of(label)
+            for board in self.boards
+            for labels in (*board.labels.values(), *board.sums.values(), board.name_and_address)
+            for label in labels
+        )
         self._board_headings = frozenset(
             _plain_text(label)
             for board in self.boards
@@ -146,6 +154,18 @@ class EbBill:
         heading, so it is never the value of a neighbouring label."""
         common = language.labels.get("eb_bill", {}).values()
         return self._board_headings | {_plain_text(label) for labels in common for label in labels}
+
+    def _starts_label(self, page: Page):
+        """A test of whether some text begins with a label, word for word."""
+        common = _language(page).labels.get("eb_bill", {}).values()
+        known = {*self._board_labels, *(_words_of(l) for ls in common for l in ls)}
+        known.discard(())
+
+        def starts(text: str) -> bool:
+            words = _words_of(text)
+            return any(words[: len(label)] == label for label in known)
+
+        return starts
 
     def _accepts(self, read, page: Page):
         """The test find_labelled uses to decide whether a cell can be the value."""
@@ -235,29 +255,41 @@ class EbBill:
                 "\n", 0, hit.label_end
             )
             column = label_box[0] if label_box and same_line else None
-            more = lines_below(page, *first, column_from=column) if box else []
+            starts = self._starts_label(page)
+            raw, cut = _cut_at_label(hit.raw, starts)
+            more = (
+                [] if cut or not box else lines_below(page, *first, column_from=column, stop=starts)
+            )
             return _joined(
-                [hit.raw, *(s.text for s in more)],
+                [raw, *(s.text for s in more)],
                 [hit.confidence, *(s.confidence for s in more)],
                 page,
             )
         return None
 
     def _stacked(self, pages: list[Page], board: Board):
-        """The name on the line below a label, and the address on the lines after it."""
+        """The name on the line below a label, and the address on the lines after it.
+
+        The first line is the name only if it looks like one: no digits and no comma. If the
+        bill has no name line, that line is the address, and the name is left empty.
+        """
         for page in pages:
+            starts = self._starts_label(page)
             for label in board.name_and_address:
                 for start, end, _ in label_spans(page, label):
-                    lines = lines_below(page, start, end, left_only=True)
-                    if lines:
-                        name = _joined([lines[0].text], [lines[0].confidence], page)
-                        rest = lines[1:]
-                        address = (
-                            _joined([s.text for s in rest], [s.confidence for s in rest], page)
-                            if rest
-                            else None
-                        )
-                        return name, address
+                    lines = lines_below(page, start, end, left_only=True, stop=starts)
+                    if not lines:
+                        continue
+                    first = lines[0].text
+                    named = _NAME.fullmatch(first) is not None
+                    name = _joined([first], [lines[0].confidence], page) if named else None
+                    rest = lines[1:] if named else lines
+                    address = (
+                        _joined([s.text for s in rest], [s.confidence for s in rest], page)
+                        if rest
+                        else None
+                    )
+                    return name, address
         return None
 
 
@@ -279,9 +311,22 @@ class _DateRange:
         return (start, end) if start and end else None
 
 
+def _words_of(text: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"[^\W_]+", text.casefold()))
+
+
 def _plain_text(text: str) -> str:
     """Letters and digits only, in lower case, so that "Bill Date:" and "BILL DATE" are one."""
     return re.sub(r"[\W_]+", "", text.casefold())
+
+
+def _cut_at_label(text: str, starts) -> tuple[str, bool]:
+    """The text up to the first word that begins a label, and whether it was cut."""
+    words = text.split(" ")
+    for i in range(1, len(words)):
+        if starts(" ".join(words[i:])):
+            return " ".join(words[:i]), True
+    return text, False
 
 
 def _joined(texts: list[str], confidences: list[float], page: Page) -> _Found:

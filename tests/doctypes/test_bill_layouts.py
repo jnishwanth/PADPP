@@ -151,3 +151,59 @@ def test_a_box_beside_the_charge_is_not_part_of_its_row():
     )
     assert got["energy_charges"] == Decimal("2152.90")
     assert got["fixed_charges"] == Decimal("0.00")
+
+
+# ---- 4. A block that runs into the rows below it ----
+
+BESCOM = (50, "Bangalore Electricity Supply Company")
+HEAD = (50, "Name & Address:")
+
+
+def test_the_address_stops_at_a_row_that_starts_with_a_label():
+    got = read(
+        [BESCOM],
+        [HEAD],
+        [(50, "ASHA RAO")],
+        [(50, "12 MG ROAD, BENGALURU - 560001")],
+        [(50, "Tariff"), (250, "LT-1")],
+        [(50, "Due Date"), (250, "03-07-2026")],
+    )
+    assert got["consumer_name"] == "ASHA RAO"
+    assert got["service_address"] == "12 MG ROAD, BENGALURU - 560001"
+
+
+def test_labels_set_close_beside_the_address_are_not_part_of_it():
+    got = read(
+        [BESCOM],
+        [HEAD],
+        [(50, "ASHA RAO")],
+        [(50, "12 MG ROAD, BENGALURU - 560001 Tariff Due Date 03-07-2026")],
+    )
+    assert got["service_address"] == "12 MG ROAD, BENGALURU - 560001"
+
+
+def test_a_row_below_with_a_label_inside_a_cell_ends_the_address_there():
+    got = read(
+        [BESCOM],
+        [HEAD],
+        [(50, "ASHA RAO")],
+        [(50, "FLAT 4, GREEN APARTMENTS")],
+        [(50, "BENGALURU - 560001 Tariff Due Date 03-07-2026")],
+    )
+    assert got["service_address"] == "FLAT 4, GREEN APARTMENTS BENGALURU - 560001"
+
+
+def test_if_the_name_line_is_missing_the_first_address_line_is_not_the_name():
+    got = read(
+        [BESCOM],
+        [HEAD],
+        [(50, "12 MG ROAD, BENGALURU - 560001")],
+        [(50, "WHITEFIELD")],
+    )
+    assert got["consumer_name"] is None
+    assert got["service_address"] == "12 MG ROAD, BENGALURU - 560001 WHITEFIELD"
+
+
+def test_a_name_with_no_address_under_it_gives_the_name_and_no_address():
+    got = read([BESCOM], [HEAD], [(50, "ASHA RAO")], [(50, "Tariff"), (250, "LT-1")])
+    assert got["consumer_name"] == "ASHA RAO" and got["service_address"] is None
