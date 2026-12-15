@@ -658,3 +658,135 @@ Mutation checks: with only the parent watch taken out the orphan test fails; wit
 - The service entry point needs `if __name__ == "__main__":`, because the spawned child imports the starting script again. The `padpp` command is a function in a module, so it is fine; a plain script that calls `read_document` at the top level is not.
 
 No existing test was changed or loosened this round.
+
+## Task 8: Bill rules
+
+**Added**
+- `models.py`: `Field(value, confidence, source, kind=None, needs_review=False)` and `Issue(code, fields)`.
+- `src/padpp/doctypes/base.py`: `FieldSpec` (with an optional `shape`, and `read`), `parse_value`, the `DocTypeHandler` protocol.
+- `src/padpp/doctypes/labels.py`: `find_labelled`, `label_spans`, `span_confidence`. `src/padpp/doctypes/blocks.py`: `lines_below`, `span_box` (joins wrapped lines by word boxes).
+- `src/padpp/doctypes/eb_bill/`: `handler.py` (`EbBill`), `boards.py` (reads `config/boards/*.yaml`), `checks.py`. `HANDLERS` in `doctypes/__init__.py`.
+- `src/padpp/confidence.py`: `base_confidence`, `after_checks`, `gaps`, `ASK_LLM`, `REVIEW`, `LLM_CAP`.
+- `config/boards/bescom.yaml`, `config/boards/tangedco.yaml`. Bill labels, keywords and the "less" and period words in `config/languages/en.yaml`; `languages.py` reads three new keys (`deduction_words`, `range_words`, `keywords`).
+- Guide: a section on bills in `docs/guide/03-one-bill-end-to-end.md`.
+
+**Accuracy** (own fake bills): seeds 1 to 10, every field: BESCOM 200/200, Tamil Nadu 200/200. Seeds 11 to 100: 1,800/1,800 each. Every ADDRESS in `truth.pii` comes out as one value with single spaces. No check raised an issue on any of these 200 bills. This is the generator's layout, which I read while writing the rules, so it is a weak measure; see "Open".
+
+**Tests added**: `tests/doctypes/` (`test_eb_bill.py`, `test_labels.py`, `test_blocks.py`, `test_base.py`) and `tests/test_confidence.py`: the brief's nine tests, plus the field-by-field truth test for seeds 1 to 10 on both boards, the joined address test, label edge cases (case, missing spaces, cell start, longer words, below a heading, "Less"), board file errors that must not quote the file, sums, `not_charged`, rounding limits, the date checks, the made-up board of BILL-2 read by its one file, no board name or label in the code, and no forbidden imports in `doctypes/`. Seen failing first: 169 failed and 13 passed against stubs that raise `NotImplementedError` (commit `613be9d`), then green.
+
+**Decisions**
+- A label counts only at the start of a cell (line start, or after two or more spaces). The brief says labels allow missing spaces and ignore case; it did not say this, but without it "Tax" matched "Interest on Tax" and a sentence.
+- Wrapped addresses are joined by box position, with two rules: same left edge, or same right edge (the Tamil Nadu address is set against the right). The brief and the lead said "the same left edge". The Tamil Nadu box is right-aligned, so the left edge alone joins nothing. The right-edge rule needed a second guard, because the next row's value ("Invoice No") has the same right edge: a line is not joined if another cell starts between the label's left edge and the line's own.
+- `parse_value` takes a `FieldSpec.shape` for text so that a neighbouring label is not read as a value.
+- `board_name` and `state` are optional (not "required"), so an unknown board is not a gap an LLM is asked about. `other_charges`, `subsidy` and `arrears` are optional, as the brief says.
+- `gaps()` leaves out fields that `handler.not_charged(fields)` lists. `EbBill.not_charged` reads the board from the `board_name` field.
+- Warnings (`meter_went_backwards`) flag `needs_review` but do not lower confidence. Failed checks multiply by 0.55 once per field, however many checks name it.
+- `base_confidence` for an LLM source is the word figure capped at 0.7.
+- The meter multiplying factor (MF) is ignored: the bills here have 1.
+
+**Changed existing test**: `tests/test_languages.py::test_english_has_the_words_later_tasks_rely_on` asserted `en.labels == {}` (written for the time before bills). It now asserts the labels are for `eb_bill` only. Not loosened: the file now holds labels, as the test's own comment in `en.yaml` said it would. Nothing else was changed or deleted.
+
+**Checks that each have their own test** (turned off one at a time by hand, 14 changes, each caught by a test written for that check): the vertical gap and the column guard, the right-edge rule and the left-edge rule in `blocks.py`; the cell-start rule, the longer-word rule and the column overlap below a heading in `labels.py`; the `not_charged` skip (separately from the dash not being a number), the "less" sign, the all-or-nothing sum; the 1.00 limit in both directions; the 0.55; the backwards meter.
+
+**Fixes proved**: none this task (new code, not a fix).
+
+**Merged Task 7's branch twice** (the second time for its PDF guard fix, `ceeb13d`). The first merge needed the conflict in `uv.lock`, `pyproject.toml`, `docs/build-log.md` and the guide settled by hand (both sides kept).
+
+**Open**
+- The acceptance tests BILL-1 and BILL-2 stay `@pending("Task 9")`. I could not run them (no service yet); the made-up Demo Vidyut board is read correctly by the rules alone (`test_the_made_up_board_of_the_acceptance_test_is_read_from_its_one_file`), and BILL-1's comparison (restored values equal truth) holds field by field in `test_reads_every_field`.
+- Only two layouts were seen, both made by our generator. A real bill will differ. The held-out board of the design is the real test.
+- English labels only. Another language is another file under `config/languages/` (and board files that may need labels per language).
+- Scans (Task 15): the rules read scan text with `Source.ocr_rule` and 0.9 times word confidence, tested with a made-up scan page, but not on real OCR output.
+- A sum of lines is all or nothing: if one of BESCOM's two "other charges" lines is lost, the field is `None`, not a partial figure.
+
+## Task 8, fix round 1
+
+A review found that the rules were perfect on our two generated layouts but gave wrong values, at 0.95, on layouts the generator never makes. The check on the totals could agree with a wrong value (when every charge flips sign together, the sum still matches). Each fix has its test written first (seen failing) and its own commit. New file: `tests/doctypes/test_bill_layouts.py`, with pages built from words by `build_page`.
+
+| Commit | What was wrong | Tests (failing before) | Proved with `scripts/prove_fix.py` |
+|---|---|---|---|
+| `89360d4` | `Consumer No - 6049318275` gave `- 6049318275`, and `Fixed Charges - 300.00` gave -300.00 (every charge flipped, and the total still passed). Now a stand-alone `-`, `–`, `—`, `=` or `:` before a value is a separator; a dash glued to digits (`-1,020.89`) is a minus. | 6 failed | Proved |
+| `a656e84` | A text field took a neighbouring heading as its value (`consumer_name` = "Bill Date"). A cell that is a label of any field, common or any board's, is never a value; the finder then looks below. | 3 failed | Proved |
+| `84da914` | `Fixed Charges 2 150 300.00` gave 2. For an amount, the value is the last cell of the first run of accepted cells. A cell that is not accepted ends the run, so a box beside the row (`Balance as of ... 3,200.00`) is not reached. | 2 failed (a third test, the box beside the row, passed before and guards the run rule) | Proved |
+| `40104e8` | A stacked block ran into the rows below (`... 560001 Tariff Due Date 03-07-2026`). A line that begins with a label ends the block; a label in the middle of a cell cuts it there. A first line with a digit or a comma is not a name, so a missing name line no longer makes the first address line the name. | 5 failed | Proved |
+| `63ef136` | With a 14-point line pitch and a 9-point box the address stopped after line one at 0.95. The allowed gap is now the larger of half a line height and 0.6 of the page's usual line pitch. A wrapped address read from a page with no word boxes (a Word file) is flagged: confidence 0.7, `needs_review`. | 8 failed | Proved |
+| `7941188` | A missing boards folder gave zero boards silently. Now `ValueError("the boards folder is missing")`, with no path in it. `EbBill(boards, languages)` and `EbBill.from_config(folder)` read both folders from the one config folder; a missing language folder or a language file without bill labels is also an error. | 1 failed, and the changed test below | Proved |
+| `6a41e5f` | Minors: `104 kWh` in a units cell (a new `unit_words` list in the language file), `300.00 Rs`, and the bare `Total Amount` label matching `Total Amount Before Tax` (the bare label was removed from `en.yaml`; `Total Amount Payable` and `Total Amount Due` stay). | 4 failed | Proved |
+| `65fe94c` | Not a fix: 40 more crafted cases that were already safe (case, dots, spaces and colons in labels, glued labels, five date styles, seven amount styles, one-, two- and four-line addresses, value below the label, a value under another column, `Cr`/`Dr`, nonsense values). They pass, and guard against going wrong later. | | n/a |
+
+**Existing test changed**: `test_a_missing_board_folder_means_no_boards` asserted the old behaviour (a missing folder gives no boards). The review asked for an error, so it is now `test_a_missing_board_folder_is_an_error_not_an_empty_list`, and a new test says an existing but empty folder is allowed. Nothing else was deleted or loosened.
+
+**Checked after the round**: full suite 1,616 passed, 224 xfailed; ruff clean; seeds 1 to 100 of both bills still 4,000 of 4,000 fields.
+
+**Decisions**
+- I did not adopt "stop at a line with a value cell further right on the same row". BESCOM's own address line 2 has `Sanctioned Load (kW) 2.00` to its right, and a label with a value can sit on an address row too. Stopping there would cut real addresses. The known-label rule and the label-column guard cover the review's cases.
+- The label-at-start rule can cut an address whose line really starts with a label word (a street called "Tax Office Road"). The result is a short address, not a wrong value, and a rare one. Open: a way to flag it.
+- Dates and numbers are still read with the packaged `config/languages` (`values/`); only the labels, the "less" word, the unit words and the keywords follow the config folder given to `EbBill`.
+
+**Open**
+- The meter factor (MF) is not applied: units = current - previous, as the bill's own check does. A bill with MF above 1 would raise `units_mismatch`, which is a safe failure (it asks the LLM).
+- Two board files with the same `board_name` are not refused; the later one wins in `not_charged`. Should be an error.
+- `HANDLERS` builds the handler from the packaged config at import. Task 9 should use `EbBill.from_config(settings.config_folder)`.
+
+## Task 8, fix round 2
+
+One principle replaces more layout rules: **when a rule is unsure, it says so.** The field keeps its best value, but `needs_review` is set and confidence drops to 0.5 (below `ASK_LLM`, 0.6), so it is a gap, an LLM is asked, and a person sees it. It can never come back confidently wrong. In code: `_Found.doubtful` and `DOUBTFUL = 0.5` in `handler.py`. Tests are in `tests/doctypes/test_bill_layouts.py` (`settled(field, *right)`: right, empty, or flagged below 0.6). Seeds 1 to 100 of both bills: 4,000 of 4,000 right, and none flagged.
+
+| Commit | Problem | Fix | Tests (failing before) | prove_fix |
+|---|---|---|---|---|
+| `0996ea5` | `Tax Colony, Phase 2`, `Units Layout`, `Tariff Road`, `Name Plate Street`, `Consumption Rd` as line 2 and `12 Tariff Road, Mysuru` were cut at 0.95 with no flag. | A word counts as a label start only when a gap, a colon, the end of the cell, a value (a word with a digit) or another label follows it. `Tariff Road` keeps going. When a stop or a cut still shortens a block, the address is flagged. `blocks.block_below` reports `shortened`. | 14 failed | Proved |
+| `3dc6bb4` | Tight rows whose first cell is not a field label (`Sanctioned Load (kW) 2.00`, `Meter ID ZZ123`, `GSTIN ...`, `RR No. ...`, `Bill No. ...`, `Phone ...`) were swallowed into the address. | A line whose first cell is followed at once by a lone number or ID is a label and its value, and ends the block (flagged). A block longer than `max_address_lines` (board file key, default 4, 1 to 20) keeps its first lines and is flagged. | 9 failed | Proved |
+| `510029b` | `Consumer Name` with `Phone No`, `Billing Cycle` or `Mobile` beside it gave the heading as the name at 0.95. | For the name, if the cell under the label is a known heading the two columns are labels and values, and the cell beside is the value. Otherwise, if the cell beside has a cell under it, the cell under the label is preferred and the hit is flagged. A name with nothing below it is clean. | 4 failed | Proved |
+| `2ea4015` | `Fixed Charges 300.00 280.00` gave 280.00 at 0.95. | A cell of only numbers and rate or unit words (`@`, `at`, `kWh`, `Rs 5.80 per unit`) is a connector and is stepped over (new `rate_words` in `en.yaml`). Two cells with two decimals before the amount are flagged unless a connector stands beside the earlier one. A whole number followed by a two-decimal cell after anything that is not a label (`2 - 300.00`) is flagged. A box beside the row (`Balance as of ... 3,200.00`) still is not reached. | 6 failed | Proved |
+| `b8d6216` | Spaced minus. | Test only: `Net Payable Amount - 250.00` gives 250.00, and the total check flags the bill when another charge is present (`total_mismatch` lowers the fields below `ASK_LLM`). | passes at once | n/a |
+
+**Known limit (recorded on purpose)**: a bill that really prints a credit as `- 250.00` loses its sign, because round 1 made a stand-alone dash a separator. It is not silent: with any other charge on the bill the total no longer adds up. With no other charge it is not caught.
+
+**Changed tests**: none deleted or loosened. `test_an_integer_before_text_before_the_amount_is_not_the_charge` was rewritten in this round (before its commit) to use a dash, since `Rs 5.80 per unit` is now a connector and the amount is read cleanly.
+
+**Decisions**
+- A stop by a label row, which is the normal end of an address, is flagged too, as asked. In the 200 generated bills it never fires (the block ends by distance), so none of them is flagged. On a real bill where a label row follows an address closely, the address will be flagged and sent to the LLM. That is the price of not guessing.
+- Two-column layouts with a label we do not know (`Consumer Name | ASHA RAO` over `Phone No | 9000000001`) are flagged. They look the same as headings over values.
+
+**Open** (from round 1, unchanged): meter factor not applied; two board files with the same `board_name` are not refused; dates and numbers use the packaged language file.
+
+## Task 8, fix round 3
+
+Same bar: right value, `None`, or flagged below 0.6, never wrong at 0.6 or above. Seeds 1 to 100 of both bills: 4,000 of 4,000 right, none flagged. Tests are in `tests/doctypes/test_bill_layouts.py`, section "Round 3".
+
+| Commit | Problem | Fix | Tests (failing before) | prove_fix |
+|---|---|---|---|---|
+| `5d5a2bb` | `Consumer Name | Category` with `RAVI KUMAR` under the label and nothing under `Category` returned `Category` at 0.95. | If the cell under the label is not a heading and the field accepts it, it is preferred and the hit is flagged, whether or not anything stands under the cell beside the label. A heading under the label still means two columns of labels and values (clean). | 2 failed | Proved |
+| `30ccb72` | A colon list (`Consumer Name: RAVI KUMAR` over `Service Address: 12 MG ROAD,`) was flagged at 0.5. | A cell that starts with a known label and a colon counts as a heading. | 3 failed | Proved |
+| `ea2e08e` | `Phase | Single`, `Billing Cycle | Monthly`, `Supply Voltage 230V Single Phase` and `Meter Readings for Meter ID ZZ2243598` were joined into a stacked or labelled address. | `block_below(foreign=...)`: a line with no comma and no 6-digit PIN code ends the block (flagged) if it has 3 words or fewer with another cell beside it, or holds a word from the new `block_words` list (`meter`, `voltage`, `phase`, ...). The name line under a name label is not asked. | 9 failed | Proved |
+| `9fda1fe` | `Net Payable Amount - 250.00` alone gave +250.00 at 0.95. | Any amount field whose value follows a dash with a space after it (or a dash cell of its own) is flagged. A colon, `=`, a glued minus and a text label with a dash (`Consumer No - 6049318275`) are not. | 5 failed | Proved |
+| `39dd2e3` | `104  5.80  603.20` was always flagged. | If the two numbers before the amount multiply to it within 0.01, the row is not flagged. | 4 failed | Proved |
+
+**Decisions**
+- I did not add "a line much shorter than the line above is another kind". It conflicts with round 2, which requires `Tariff Road` and `Units Layout` to stay in an address as a last line. `tariff` is not in `block_words` for the same reason.
+- The rule for item 3 asks every line after the first of a stacked block, and every continuation of a labelled address.
+
+**Known limits (left on purpose)**
+- A spaced dash before an amount flags every bill whose board prints `Label - value`. Cost: those bills go to the LLM. A board that does this should be given a `labels` entry that includes the dash, once the flag proves too noisy.
+- A line of an address with no comma and no PIN code, 3 words or fewer, with a cell beside it (`PHASE 2   Supply ...`) is cut and flagged.
+- A two-column list with a label we do not know is still flagged, since it looks the same as headings over values.
+- Items from earlier rounds that remain open: meter factor not applied; two board files with the same `board_name` not refused; dates and numbers use the packaged language file.
+
+## Task 8, fix round 4
+
+A single-cell line that no rule recognises, set tight at the same left edge under an address (`Page 1 of 2`, `Thank you for paying on time`, `Bill No: 0006659527`, `Date: 18-06-2026`, `Domestic`, `Account Number ZB93450000200432 Bank Example`), was joined at 0.95.
+
+| Commit | Fix | Tests (failing before) | prove_fix |
+|---|---|---|---|
+| `b4420f9` | An address, stacked or labelled, ends on the first line that holds a PIN code: six digits standing alone, the first not 0 (`(?<!\d)[1-9]\d{5}(?!\d)`). Whatever is under that line belongs to something else, and the block is not flagged, since a PIN code is where an address ends. A PIN code on the first line ends it there. With no PIN line the old limits apply. `block_below(last_line=...)`. | 18 failed (six lines, in a stacked address, in a labelled one, and after a PIN on the first line). `Tariff Road` and `Units Layout` still join; `012345`, `1234567`, `56000` and `5600011` do not end an address. | Proved |
+
+Seeds 1 to 100: 4,000 of 4,000 right, none flagged.
+
+**Tests changed (stated, not loosened)**: 16 earlier tests in `test_bill_layouts.py` put a row under an address whose last line held a PIN code (`BENGALURU - 560001`), and expected the row to be cut and flagged by the stop or foreign-row rules. Now the PIN code ends the block first, with no flag, so those tests could no longer reach the rules they were written for. Their address now ends `BENGALURU,` (no PIN, constant `NO_PIN`), and their assertions are unchanged: the same value, flagged. The PIN case is tested by the new tests. `test_if_the_name_line_is_missing...` was changed the same way (its first line was `12 MG ROAD, BENGALURU - 560001`; it is now `12 MG ROAD,`).
+
+**Known limits (added)**
+- `block_words` (`consumption`, `supply`, `load`, `cycle`, `meter`, `phase`, `reading`, ...) cut a real address line that has no comma and no PIN code, such as `Consumption Rd` or `Meter Road`. The result is a short address, flagged.
+- A name followed by a row with a label we do not know (`Mobile  987...`) is flagged, and the next row's label can take the name's place: the cell under the label is preferred, and here it is the next label.
+- With no PIN line in the address, any single-cell line under it that no rule recognises is still joined. The limit on lines (4) and the other stops are all that remain.
+- Lines printed under the PIN line, such as a state or country (`Karnataka`, `INDIA`), are now dropped from the address without a flag. A shorter address, not a wrong one.
+- A six-digit house or plot number that does not start with 0 (`PLOT 110011`) ends the address early, without a flag. Rare.

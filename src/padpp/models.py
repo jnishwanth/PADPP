@@ -77,6 +77,32 @@ class Finding:
     score: float
 
 
+# ---- What the rules produce ----
+
+
+@dataclass(frozen=True)
+class Field:
+    """One value a document type's rules read, with how far to trust it.
+
+    `needs_review` asks a person to look. `kind` is set only for personal values, so that the
+    privacy steps know to hide them.
+    """
+
+    value: object
+    confidence: float
+    source: Source
+    kind: Kind | None = None
+    needs_review: bool = False
+
+
+@dataclass(frozen=True)
+class Issue:
+    """A check that failed: its code, and the fields whose values it puts in doubt."""
+
+    code: str
+    fields: tuple[str, ...]
+
+
 # ---- What the readers produce ----
 
 

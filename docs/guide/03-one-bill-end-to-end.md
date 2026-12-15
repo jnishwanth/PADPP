@@ -163,3 +163,98 @@ uv run --group benchmarks python -m benchmarks.pdf_readers
 - **Why not PyMuPDF?** It was not better, and its licence is AGPL.
 - **What stops an error from leaking a name?** Every library error is replaced by a code, with `from None` so the original is not chained, and tests check this.
 - **What about a scanned PDF?** It is marked as a scan with empty text. OCR reads it in Task 15.
+
+## Reading an electricity bill (Task 8)
+
+### What it does
+
+Given the text and word boxes of a bill, the rules fill in twenty fields: board name, state, consumer number, name, address, the two dates of the billing period, bill date, due date, units, the two meter readings, tariff, the six money lines (fixed, energy, tax, other charges, subsidy, arrears) and the total. A field the bill does not print is `None`. No LLM is involved at this step. The rules say how sure they are of each value, and which ones failed a check. Later tasks use that to decide what to ask an LLM.
+
+### How a label finds its value
+
+A bill is a set of labels with values next to them: "Due Date 15-11-2026". `find_labelled` in `src/padpp/doctypes/labels.py` does the finding.
+
+1. **Where a label counts.** A label is real only at the start of a *cell*: the start of a line, or after a gap of two spaces or more (the layout step of Task 7 leaves such a gap between columns). So `Tax` is found on the line "Tax 81.29" but not inside "Interest on Tax 0.00", and not in a sentence such as "pay by the due date". A label also must not run on into a longer word: `Tax` is not the start of `Taxes`.
+2. **Case and spaces do not matter.** "ConsumerNo.6049318275" still matches "Consumer No", because a PDF reader sometimes drops spaces.
+3. **The value is to the right, or below.** First the cells to the right on the same line are tried, in order. The first one the field accepts is the value. A cell is accepted by the field's own reader: an amount field takes only something that parses as an amount, so the description "104 kWh at Rs 5.80" between the label and the figure is skipped. If nothing on the line fits, the cell on the next line that stands under the label is used. That is how BESCOM prints its first row: the labels in one line and the values in the line below.
+4. **"Less".** A line that starts with the word *Less* (the word is in `config/languages/en.yaml`, key `deduction_words`) is taken off. "Less: Govt subsidy 1,040.00" is stored as -1040.00, so that the sum of the lines works.
+
+### Why board files exist
+
+Most labels are common ("Due Date", "Net Payable Amount"). They sit in `config/languages/en.yaml`, under `labels: eb_bill:`. Each board also has things that are its own, and those sit in one file per board in `config/boards/`: `bescom.yaml` and `tangedco.yaml`. A file says:
+
+- `board_name`, `state`, and `recognise`: phrases printed on the bill. The board with the most of its phrases found is the one.
+- `labels`: extra labels for fields. A board's labels are tried before the common ones, and a longer label before a shorter one.
+- `not_charged`: charges the board never prints (Tamil Nadu prints a dash for tax and has no arrears line). These stay empty, and they are not counted as missing, so no LLM is asked to invent them.
+- `sums`: a field that is several lines added up. BESCOM has no "other charges" line, only a surcharge and a fuel adjustment.
+- `name_and_address`: BESCOM prints "Name & Address:" and then the name and the address on the lines below, with no labels of their own.
+
+A new board is one new file. There is no board name and no label in the Python. A test searches the code to make sure of that (`test_no_board_name_or_label_is_written_in_the_code`), and a second test adds a made-up board, "Demo Vidyut", with only a YAML file. A wrong file stops the load with a message that names only the file, never its content.
+
+### Addresses that wrap
+
+An address wraps over two or three lines, and in a box with another column beside it, words of that column can sit between its lines. Reading line by line would cut the address, or glue a stranger's words into it. So `src/padpp/doctypes/blocks.py` joins lines by where their words *stand*, not by their order:
+
+- A line continues the address if its first word starts at the same left edge as the first line (or, for the Tamil Nadu box, whose text is set against the right edge, if it ends at the same right edge), and it sits directly below the last line joined. Words of other columns are stepped over.
+- It stops at a gap bigger than half a line, and at the label of the next row ("Invoice No" in the Tamil Nadu box has a value on the same right edge, which looks like part of the address, so a line is refused when another cell starts between the label's column and its own).
+
+The result is one value with single spaces, which must equal the truth exactly. This also matters for privacy: an address cut in two by another column may not be found whole by the detectors of Task 10.
+
+### Layouts the generator never makes
+
+Reading our two fake bills perfectly proves little, because we made them. A review tried other layouts and found wrong values, so `tests/doctypes/test_bill_layouts.py` now holds pages built from words in other shapes. The rules that came out of it:
+
+- A dash on its own between a label and a value is a separator ("Fixed Charges - 300.00" is 300.00). A dash glued to the digits is a minus ("-1,020.89"). Reading "- 300.00" as -300.00 flipped every charge at once, and the sum still agreed, which is why this one mattered most.
+- A cell that is a label of any field is never a value. Under a row of headings, "Bill Date" is not a name.
+- A charge row can have a quantity and a rate before the amount ("2  150  300.00"). The amount is the last number of the run, and a box on the same row ("Balance as of ... 3,200.00") is not reached.
+- A stacked address ends at the next label, and a line that begins with a digit or a comma is not a name.
+- The gap allowed between two lines of an address follows the page's own line spacing. A Word file has no word boxes, so a wrapped address there cannot be joined: it is read as its first line, at confidence 0.7 and flagged for review.
+- A missing folder of boards or languages is an error. `EbBill.from_config(folder)` reads both from the config folder the service is given.
+
+The rule for all of it: a wrong value at high confidence is the worst result, and nothing is checked after it. A missing value is safe, because it is asked of the LLM.
+
+### When a rule is not sure, it says so
+
+Adding a rule for each odd layout never ends. So round 2 of the review added one principle. A rule that cannot tell, flags: the field keeps its best value, `needs_review` is set, and confidence is 0.5, below the 0.6 line at which the LLM is asked. So the field is a gap, the LLM sees it (cleaned), and a person sees the flag. The cases are: an address a label cut short, an address over the line limit (`max_address_lines` in a board file, default 4), a row with two amounts and nothing to say which is the charge, and a name beside a label that may be a heading. A minus sign with a space after it ("- 250.00") is read as a separator. A credit printed that way loses its sign, and the total check catches it only when there are other charges. That is a known limit.
+
+### Checks: do the numbers agree?
+
+`src/padpp/doctypes/eb_bill/checks.py`:
+
+- units = current reading - previous reading (`units_mismatch`);
+- total = fixed + energy + tax + other charges + subsidy (a negative number) + arrears, within 1.00, because both boards round the total to a whole rupee (`total_mismatch`);
+- the due date is not before the bill date; the billing period does not run backwards.
+
+A meter that goes backwards (it was replaced) is a warning, `meter_went_backwards`, not an error. A credit bill with a negative total gives a mismatch, not a crash.
+
+### What confidence means
+
+`src/padpp/confidence.py`. A value read from a PDF's own text starts at 0.95. From OCR it starts at 0.90 times the OCR engine's confidence for the words. An LLM's answer can never be above 0.7. When a check fails, the fields it names are multiplied by 0.55, so 0.95 becomes about 0.52. That is below 0.6 (`ASK_LLM`), which is the line below which a required field counts as a gap and an LLM is asked. Below 0.75 (`REVIEW`) a field is flagged for a person to look at. These are my numbers, not measured ones. They are chosen so that one failed check is enough to send a value for a second reading.
+
+### Accuracy
+
+Seeds 1 to 10, every field: BESCOM 200 of 200, Tamil Nadu 200 of 200. Seeds 11 to 100: 1,800 of 1,800 each. No check raises an issue on any of them. Caution: these are our own fake bills. The rules were written while looking at the same generator, so this shows they read the layout we know, not that they read any real bill. The held-out third board (see the design, section 12) is the honest test.
+
+### Files to open first
+
+1. `src/padpp/doctypes/eb_bill/handler.py`: `extract`, and how a field is read.
+2. `src/padpp/doctypes/labels.py`: `find_labelled`.
+3. `config/boards/` and the `labels:` part of `config/languages/en.yaml`.
+4. `src/padpp/doctypes/blocks.py`: joining lines.
+5. `src/padpp/doctypes/eb_bill/checks.py` and `src/padpp/confidence.py`.
+
+### How to try it
+
+```
+uv run pytest tests/doctypes tests/test_confidence.py -v
+```
+
+### What the panel might ask
+
+- **Why labels in YAML and not in code?** A new board must not need a programmer. The test with the made-up board shows it.
+- **What if a bill has a label you have never seen?** The field is `None`, and it counts as a gap, so the LLM is asked, with only cleaned text.
+- **Why can the total be 1.00 out?** Both boards pay in whole rupees and print a rounding line. Anything bigger is a real mismatch.
+- **Why 0.55?** It is chosen so that one failed check always takes a value below the line at which the LLM is asked, whatever its starting confidence. It is not learned from data.
+- **Why not take the address as the text under the label?** Because another column's words can fall in between. A rule that reads in order would put them in the address, or cut the address short.
+- **Why is the board name a field?** It is useful in the result, and it is how `not_charged` is chosen.
+- **Does a passing check prove a value is right?** No. It shows that numbers agree. Two wrong numbers can agree by chance.
