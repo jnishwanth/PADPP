@@ -583,3 +583,71 @@ def test_a_number_stored_with_other_spacing_is_found_on_disk(tmp_path, kind, val
 def test_digits_that_only_run_together_by_chance_are_not_a_number(tmp_path, stored):
     (tmp_path / "one.txt").write_bytes(stored)
     assert_not_on_disk(tmp_path, truth_with("PHONE", "90000 00006"))
+
+
+# ---- assert_processed ----
+
+
+def _body(**more):
+    field = {
+        "value": "BESCOM",
+        "confidence": 0.95,
+        "source": "deterministic",
+        "needs_review": False,
+    }
+    return {
+        "status": "completed",
+        "document_type": "EB_BILL",
+        "extracted_fields": {"board_name": field},
+        "warnings": [],
+    } | more
+
+
+def test_assert_processed_accepts_a_document_that_was_read():
+    from tests.helpers import assert_processed
+
+    truth = Truth("EB_BILL", {}, [], [])
+    assert_processed(_body(), truth)
+    assert_processed(
+        _body(warnings=[{"code": "possible_injection", "fields": []}]),
+        truth,
+        warnings=["possible_injection"],
+    )
+    assert_processed(_body(extracted_fields={}), truth, has_fields=False)
+
+
+@pytest.mark.parametrize(
+    "body,kind",
+    [
+        (_body(status="failed", error="damaged_file"), "failed"),
+        (_body(status="queued"), "not done"),
+        (_body(document_type="UNKNOWN", extracted_fields={}), "unknown"),
+        (_body(document_type="SALE_DEED"), "wrong type"),
+        (_body(extracted_fields={}), "no fields"),
+        (
+            _body(
+                extracted_fields={
+                    "a": {
+                        "value": None,
+                        "confidence": 0,
+                        "source": "deterministic",
+                        "needs_review": False,
+                    }
+                }
+            ),
+            "only empty fields",
+        ),
+    ],
+)
+def test_assert_processed_refuses_a_document_that_was_not_really_read(body, kind):
+    from tests.helpers import assert_processed
+
+    with pytest.raises(AssertionError):
+        assert_processed(body, Truth("EB_BILL", {}, [], []))
+
+
+def test_assert_processed_wants_the_warnings_it_is_told_about():
+    from tests.helpers import assert_processed
+
+    with pytest.raises(AssertionError):
+        assert_processed(_body(), Truth("EB_BILL", {}, [], []), warnings=["possible_injection"])

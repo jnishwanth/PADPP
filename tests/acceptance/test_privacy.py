@@ -6,7 +6,7 @@ import pytest
 
 from synthetic.generate import make
 from tests.acceptance.conftest import MODELS, assert_error, assert_not_on_disk, visible
-from tests.helpers import assert_no_pii, each_sample, redraw
+from tests.helpers import assert_no_pii, assert_processed, each_sample, redraw
 from tests.plugin import pending, req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
@@ -100,21 +100,38 @@ def _kind(kind: str, value: str):
 @req("PII-2")
 @pending("Task 14")
 def test_one_bill_shows_a_token_a_mask_and_a_removal_and_the_file_decides(service):
+    # One field is left to the LLM, so that the LLM is asked, with whatever the file says it may
+    # see. A document with no LLM call has shown nothing of this requirement.
+    service.forget_rule_results("tariff_category")
     service.set_redaction("PERSON", "CONFIDENTIAL", output="token")
     service.set_redaction("CONSUMER_NO", "CONFIDENTIAL", output="mask")
     service.set_redaction("ADDRESS", "CONFIDENTIAL", output="remove")
     bill = make("bill_bescom", 1)
-    fields = service.upload(bill)["extracted_fields"]
+    body = service.upload(bill)
+    assert_processed(body, bill.truth)
+    assert service.prompts
+    for prompt in service.prompts:
+        assert_no_pii(prompt, bill.truth)
+    fields = body["extracted_fields"]
     number = bill.truth.fields["consumer_number"]
     assert re.fullmatch(r"<PERSON_\d+>", fields["consumer_name"]["value"])
     assert re.fullmatch(rf"[X\W]+{number[-4:]}", fields["consumer_number"]["value"])
     assert fields.get("service_address", {}).get("value") is None
+    # Removed from what is shown, not never found: a permitted user still gets it.
+    restored = service.restore(body["document_id"])["extracted_fields"]
+    assert restored["service_address"]["value"] == bill.truth.fields["service_address"]
 
     service.set_redaction("PERSON", "CONFIDENTIAL", output="remove")
     service.set_redaction("CONSUMER_NO", "CONFIDENTIAL", output="token")
     service.set_redaction("ADDRESS", "CONFIDENTIAL", output="mask")
     other = make("bill_bescom", 2)
-    fields = service.upload(other)["extracted_fields"]
+    asked = len(service.external_llm.prompts)  # a CONFIDENTIAL bill goes to the external zone
+    body = service.upload(other)
+    assert_processed(body, other.truth)
+    assert len(service.external_llm.prompts) > asked
+    for prompt in service.external_llm.prompts[asked:]:
+        assert_no_pii(prompt, other.truth)
+    fields = body["extracted_fields"]
     assert fields.get("consumer_name", {}).get("value") is None
     assert re.fullmatch(r"<CONSUMER_NO_\d+>", fields["consumer_number"]["value"])
     assert "X" in fields["service_address"]["value"]
@@ -153,7 +170,8 @@ def test_a_name_written_two_ways_has_one_token_and_two_people_have_two(service):
 def test_no_private_value_can_be_read_in_the_data_folder(service, template):
     sample = make(template, 1)
     name = f"{sample.truth.pii[0][1] if sample.truth.pii else 'Basavaraj'} {sample.name}"
-    service.upload(sample, name=name)
+    # A document that is not read keeps nothing private, so it must be one that was read.
+    assert_processed(service.upload(sample, name=name), sample.truth)
     assert_not_on_disk(service.data, sample.truth, name)
 
 

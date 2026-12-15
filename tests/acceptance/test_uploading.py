@@ -8,6 +8,7 @@ from tests.acceptance.conftest import assert_error
 from tests.helpers import (
     as_docx,
     as_image,
+    assert_processed,
     digital,
     each_sample,
     joined,
@@ -146,7 +147,10 @@ LEVELS = {"bill": "CONFIDENTIAL", "deed": "RESTRICTED", "table": "RESTRICTED", "
 def test_every_sample_gets_its_level(read_once, template):
     sample = make(template, 1)
     want = LEVELS[template.split("_")[0]]
-    assert read_once(sample).seen["sensitivity_level"] == want
+    seen = read_once(sample).seen
+    # An unknown document is RESTRICTED too, so the level alone proves nothing for a deed.
+    assert_processed(seen, sample.truth)
+    assert seen["sensitivity_level"] == want
 
 
 @req("CLS-2")

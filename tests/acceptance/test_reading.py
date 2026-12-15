@@ -12,6 +12,7 @@ from synthetic.generate import Sample, make
 from tests.acceptance.conftest import squash, visible
 from tests.helpers import (
     assert_no_pii,
+    assert_processed,
     digital,
     flat_fields,
     mask_aadhaar,
@@ -60,7 +61,9 @@ def test_no_spreadsheet_reaches_an_llm_even_when_the_rules_find_nothing(service,
     asked = len(service.prompts)
     assert asked, "with no rule results a bill should have been sent, so silence means something"
 
-    service.upload(table_as(make("table_customers", 1), kind))
+    sheet = table_as(make("table_customers", 1), kind)
+    # Silence only means something if the spreadsheet was read.
+    assert_processed(service.upload(sheet), sheet.truth, has_fields=False)
     assert len(service.prompts) == asked
 
 

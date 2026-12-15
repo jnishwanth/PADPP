@@ -9,7 +9,7 @@ import io
 import json
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
@@ -50,6 +50,30 @@ def each_sample(built_in: int = 0) -> list:
         task = max(built_in, NOT_READ_YET.get(template, 0))
         params.append(pytest.param(template, marks=[pending(f"Task {task}")] if task else []))
     return params
+
+
+# ---- Was the document really processed? ----
+
+
+def assert_processed(
+    body: dict, truth: Truth, *, warnings: Iterable[str] = (), has_fields: bool = True
+) -> None:
+    """Fail unless the service really read this document.
+
+    A test that asks nothing of an unread document passes for it without proving anything: an
+    unknown or failed document holds no private value, is never sent to an LLM, and is RESTRICTED.
+    Call this first. The document must be `completed`, of the type the truth says, with at least
+    one field that has a value (unless the rules were switched off: `has_fields=False`), and with
+    each of these warning codes.
+    """
+    assert body.get("status") == "completed", (body.get("status"), body.get("error"))
+    assert body.get("document_type") == truth.doc_type, body.get("document_type")
+    if has_fields:
+        shown = flat_fields(body).values()
+        assert any(field["value"] is not None for field in shown), "no field has a value"
+    codes = [warning["code"] for warning in body.get("warnings", [])]
+    for wanted in warnings:
+        assert wanted in codes, f"no {wanted!r} warning, only {codes}"
 
 
 # ---- The leak check ----
