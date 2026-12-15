@@ -694,8 +694,6 @@ def with_property_tax(folder: Path) -> Path:
     line that brings it into the list of types."""
     src = folder / "src"
     shutil.copytree(REPO / "src/padpp", src / "padpp", ignore=shutil.ignore_patterns("__pycache__"))
-    # Beside the code, as in the repo: the language files the detectors read are found there.
-    shutil.copytree(REPO / "config", folder / "config")
     (src / "padpp/doctypes/property_tax").mkdir()
     (src / "padpp/doctypes/property_tax/__init__.py").write_text(PROPERTY_TAX)
 
