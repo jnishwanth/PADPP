@@ -227,3 +227,9 @@ def test_two_acres_ten_guntas_is_not_two_point_one_zero_acres():
     assert b.token_for(Kind.EXTENT, "2-10") != b.token_for(Kind.EXTENT, "2.10")
     assert b.token_for(Kind.EXTENT, "2-10 acres") != b.token_for(Kind.EXTENT, "2.10 acres")
     assert b.token_for(Kind.EXTENT, "2.10 Acres") == b.token_for(Kind.EXTENT, "2.10 acres")
+
+
+def test_an_extent_with_no_letters_or_digits_is_compared_as_written():
+    b = TokenBook("d1")
+    assert b.token_for(Kind.EXTENT, "...") != b.token_for(Kind.EXTENT, "---")
+    assert b.token_for(Kind.EXTENT, "...") == b.token_for(Kind.EXTENT, " ... ")

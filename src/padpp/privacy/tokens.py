@@ -96,7 +96,7 @@ def _key(kind: Kind, value: str) -> str:
         # "2-10" is 2 acres 10 guntas, "2.10" is two and a tenth acres: a point between
         # digits stays as a separator of its own (a "." no word can contain), so they differ.
         pieces = [" ".join(_parts(piece)) for piece in _POINT_BETWEEN_DIGITS.split(value)]
-        return "text:" + " . ".join(pieces)
+        return "text:" + (" . ".join(pieces) if any(pieces) else value.strip())
     parts = _parts(value)
     if kind in _ID_LIKE:
         return "text:" + ("".join(parts) or value.strip())
