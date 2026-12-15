@@ -1,0 +1,24 @@
+# Which LLM may see a document at each sensitivity level, and in what form (brief, section 4.5).
+#
+# zones: the zones allowed, most wanted first. The gateway asks the first one that has a
+#   provider set up. A zone that is not listed is never asked, even when it is the only one
+#   there: then nothing is sent (blocked_policy). An empty list means no LLM at all.
+#   A local model keeps the text on this machine, so it may have whatever an external one may.
+# text: "raw" lets text that was confirmed to hold nothing personal go out as it is.
+#   "cleaned" means only cleaned text (personal values as tokens, masks or removed).
+#
+# To let deeds go to an external model, add external to RESTRICTED. That is a choice for the
+# owner of the data, not a default.
+
+PUBLIC:
+  zones: [external, local]
+  text: raw
+INTERNAL:
+  zones: [external, local]
+  text: cleaned
+CONFIDENTIAL:
+  zones: [external, local]
+  text: cleaned
+RESTRICTED:
+  zones: [local]
+  text: cleaned

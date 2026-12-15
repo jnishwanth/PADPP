@@ -154,7 +154,6 @@ def test_every_sample_gets_its_level(read_once, template):
 
 
 @req("CLS-2")
-@pending("Task 11")
 def test_a_bill_holding_a_pan_rises_to_restricted(read_once):
     bill = redraw("bill_bescom", 1, add="PAN of the account holder: ABCDE1234F")
     assert read_once(bill).seen["sensitivity_level"] == "RESTRICTED"

@@ -1,5 +1,6 @@
 """Keeps the real value behind each token, sealed with the document's own key."""
 
+import re
 from contextlib import closing
 
 from padpp.models import Kind, Sensitivity
@@ -9,6 +10,11 @@ from padpp.privacy.tokens import TokenBook
 from padpp.storage.db import Database
 
 AADHAAR_DIGITS = 12
+# Twelve digits, as one run or in groups of four, not part of a longer number. No check digit:
+# our fake Aadhaars fail the Verhoeff sum by design, and a misread one would too.
+_AADHAAR_RUN = re.compile(r"(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)")
+# The one kind that may hold twelve digits as its own value: some boards number consumers so.
+_MAY_HOLD_TWELVE = {Kind.CONSUMER_NO}
 
 
 def _may_be_aadhaar(kind: Kind, value: str) -> bool:
@@ -50,8 +56,14 @@ class Vault:
             keep_full = self._rules.rule(kind, sensitivity).vault == "full"
             if _may_be_aadhaar(kind, value):
                 value = self._rules.mask(Kind.AADHAAR, value)
-            elif not keep_full:
-                value = self._rules.mask(kind, value)
+            else:
+                if kind not in _MAY_HOLD_TWELVE:
+                    # A finder may have joined an Aadhaar to the words around it ("+91-...-.../
+                    # 3841-2753-5946") and given the whole the other kind. The rest of the
+                    # value is kept, so it can still be restored.
+                    value = _AADHAAR_RUN.sub(lambda m: self._rules.mask(Kind.AADHAAR, m[0]), value)
+                if not keep_full:
+                    value = self._rules.mask(kind, value)
             sealed = seal(key, _utf8(value), self._context(document_id, token, kind.value))
             rows.append((document_id, token, kind.value, sealed))
         # One transaction: the document's old entries go and the new ones arrive together, so
