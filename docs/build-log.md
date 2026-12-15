@@ -939,3 +939,78 @@ Fewest missed is "All three" (14.4%). Within 1 point of it are GLiNER + Chitragu
 - Only English: the other languages need their own `config/languages/<code>.yaml` lists. An unknown language is read as English.
 - `PiiFinder.ready` is not yet read by the pipeline (Task 11 wires it and decides what "not ready" blocks).
 - Full suite with the models present: 2148 passed, 1 skipped, 163 xfailed.
+
+## Task 10, fix round 1
+
+The review found one critical leak and four important gaps. Every fix has its own commit and its own test, written and seen failing first. `prove_fix` was run on each commit (result below). `scripts/prove_checks.py` (new) removes each privacy check of the finder in turn, in a separate copy, and shows which test fails: all 28 are PROVED (output at the end).
+
+**C1 (critical). A layer's findings were thrown away.** `chitragupta_names.py` kept only person, address and PIN code. Now every tag it gives is kept and mapped to a kind (Aadhaar, phone, email, PAN, GSTIN, IFSC to their own; bank account, card and date of birth to NUMBER; voter ID, passport, driving licence, vehicle registration, UPI id, IP to CODE; a tag nobody listed to CODE, never dropped). `085e71a`: `prove_fix` PROVED with `test_each_chitragupta_tag_is_hidden_as_its_kind`, the card, bank account, UPI id and date-of-birth tests through `build_finder`. Defence in depth, each in its own commit: the safety net reads digits in groups of three to five, one space apart, as one number (`6d82c3a`, PROVED; checked on the 160 texts: the 406 new hits are Aadhaar and phone numbers, no date or amount); the context layer has labels for account, A/c, card, date of birth and UPI id (`2a7e3a2`, PROVED). A test of Task 10 that locked in the dropped tags (`test_chitragupta_people_addresses_and_pin_codes_are_findings_and_the_rest_is_not`) is replaced by one that expects every tag; said here because it is a changed test.
+- Cost, as it is: Chitragupta also tags some dates (a deed's registration date, "16 of 1908") as a date of birth, and some single letters of an ID. They are hidden, even if `allowed` lists their digits. Wrongly hidden words in the benchmark went from 2.39% to 4.18%.
+
+**I1. Short known values.** `known.py` skipped any value under four letters and digits. A value of another kind than PERSON that has a digit now needs three ("13-J", "45/2"), with the strict word edges kept. `survey no`, `plot no` labels added (survey and plot numbers need one digit). `7133019`: PROVED. The test `test_a_known_value_too_short_to_tell_apart_is_not_looked_for` was changed (a one-digit number is still skipped, a name of three letters too), because it locked in skipping "13-J".
+
+**I2. Models in the built finder.** Tests assert `build_finder`'s detector names (`id_shapes`, `context`, then the models in `tools.yaml`) and that `tools.yaml` names `gliner` and `chitragupta`. Two values each through `build_finder` that only one model finds ("Ward 7, Tumakuru", only GLiNER; a Devanagari name, only Chitragupta); the finder without that model does not hide them. Known values are per call, not a detector in the list, and have their own tests. Removing either model from `tools.yaml` fails these: see `prove_checks`. The PII-1 examples gained both values, because Chitragupta now also finds emails and the "only the ID layer is unique" case no longer held (commit `e14cd87`, a test change in `tests/acceptance/test_privacy.py`, which adds examples and loosens nothing).
+
+**I3. Proof.** `scripts/prove_checks.py` and its table test `tests/test_prove_checks.py` (every piece named in the table exists once in the code, and every test named exists). `prove_fix` on the old `aa4e3e0` said "can't tell" and still does; the script covers it ("relative-name address", "boxed addresses", "cell addresses" are rows of the table).
+
+**I4. Benchmark.** spaCy reads the rule's pieces (1,200 characters, 800 apart, line breaks as spaces); Chitragupta keeps all its tags; a piece over a model's limit is cut again; two candidates added after the first run at the owner's request (Presidio's own recognizers with GLiNER, and with spaCy and GLiNER). The rule is unchanged: additions are written below it, dated. Presidio's pattern recognizers need no NLP artifacts (they are patterns and checksums), so they are called directly with none; Presidio's own engine would otherwise load a spaCy model. Re-run table (160 texts, 6,422 values, 73,626 other words):
+
+| Setup | Missed | Wrongly hidden | Peak MB | s/page | Probes hidden |
+|---|---|---|---|---|---|
+| spaCy only | 33.7% | 2.20% | 1098 | 0.02 | none |
+| GLiNER only | 19.8% | 2.14% | 3923 | 0.89 | none |
+| Presidio with spaCy and GLiNER | 19.5% | 3.69% | 5020 | 0.91 | none |
+| Chitragupta only | 9.4% | 2.97% | 2164 | 0.44 | card, bank account, UPI id, date of birth |
+| **GLiNER with Chitragupta** | **6.2%** | **4.18%** | **6087** | **1.33** | all four |
+| All three | 5.6% | 5.71% | 7185 | 1.35 | all four |
+| Presidio built-ins, spaCy and GLiNER (added) | 18.7% | 4.26% | 5464 | 0.91 | card |
+| Presidio built-ins and GLiNER (added) | 19.1% | 2.71% | 4366 | 0.89 | card |
+
+Winner by the rule: fewest missed is All three (5.6%); within 1 point is GLiNER with Chitragupta (6.2%), which wrongly hides less (4.18% against 5.71%). **Winner unchanged: GLiNER with Chitragupta.** `config/tools.yaml` is not changed. The first run, which broke its own rule, gave Chitragupta 18.1% and GLiNER with Chitragupta 14.9%. Seconds per page were measured while other work ran on the machine, so they are rough. The built-ins find the card number and little else.
+
+**R1. `ready`.** It was True by default and for an empty model list. `PiiFinder(detectors, required=...)`: `ready` is True only if the finder holds every name in `required`, and `required` is empty by default, so a hand-made finder is not ready. `build_finder` requires every model named in `tools.yaml` (and a file naming none is not ready). `ensure_models` tries every model even when an earlier one fails. `f8f23fe`: PROVED. M2: the PII-1 fixture asserts `ready` (own commit `557bc9e`, a stricter test).
+
+**R2. English-only regexes** in `context.py` now use Unicode classes and `unicodedata` for the zero of a PIN code (`f9f9633`, PROVED). A value runs to the next space or punctuation mark, since `\w` leaves out the vowel signs of Indian scripts.
+
+**R3. JSON only.** Progress bars off (environment variables and `transformers`' switch; `ensure_models` turns off the download bar) and the torch note silenced by setting its logger before import. A test runs the finder's load in a new process and parses every stderr line as JSON (`e392afd`, PROVED). `e392afd` made `base.py` import `huggingface_hub`, which only `setup_models.py` may do (rule 3): found by `tests/test_no_hidden_imports.py` on Task 11's run. Fixed in `6eb6733` (PROVED with that test): environment variables set before the library is imported.
+
+**R4. Silent truncation.** Chitragupta read 512 tokens and dropped the rest; dense noisy text reached 560 to 740 tokens in 1,100 characters (measured). `split_to_fit` cuts a piece over a model's limit into two halves that overlap by 80 characters, recursively; GLiNER's limit (768 words) is checked the same way and was not reached on these texts. `226d17f`: PROVED.
+
+**R5. Docs.** The guide is corrected (Chitragupta reads IDs; the limits of the known layer; 3.2 points; detector-only figures 63.8% addresses, 84.1% IDs before this round, now 63.8% and 97.6%; spaCy arrives with Presidio). The 1.5% figure is replaced by `benchmarks/finished_finder.py`'s output: 56 of 6,422 missed (0.9%), 27 of 2,130 without the spreadsheet (1.3%); 22 phone numbers in the error-added spreadsheet, 17 names, 16 addresses, 1 Aadhaar. Best case: the context rules were written against these documents.
+
+**Ruled by the coordinator after the review.** The finder now reads its language files from the config folder it is given (`build_finder(models, config)`, `IdShapes(folder)`, `ContextDetector(folder)`), not from beside the code (`4c59069`, PROVED). Wiring `settings.config_folder` into it is Task 11.
+
+**Not done, recorded.** Splitting `context.py`; the O(n·m) slices; the thread-safety of `warnings.simplefilter`; a local SHA-256 check of model files; `allowed` working by position; the merged stretch taking the ID kind (plan-mandated: later tasks build masks from the ID piece).
+
+**`prove_checks` output** (`PADPP_MODELS_FOLDER=... uv run python scripts/prove_checks.py`):
+
+```
+PROVED      relative-name address
+PROVED      boxed addresses
+PROVED      cell addresses
+PROVED      account, card, birth date labels
+PROVED      UPI handles
+PROVED      survey and plot labels
+PROVED      short known values with a digit
+PROVED      any script in the context layer
+PROVED      PIN code of any script
+PROVED      safety net
+PROVED      safety net: numbers in groups
+PROVED      known values
+PROVED      a PIN code never gives the kind
+PROVED      overlaps are one stretch
+PROVED      Chitragupta keeps every tag
+PROVED      Chitragupta ID tags
+PROVED      Chitragupta token limit
+PROVED      GLiNER word limit
+PROVED      GLiNER line breaks as spaces
+PROVED      pieces start 800 apart
+PROVED      GLiNER is in the built finder
+PROVED      Chitragupta is in the built finder
+PROVED      ready needs every model
+PROVED      ready needs a model named
+PROVED      every model is fetched
+PROVED      offline switch
+PROVED      no progress bar on fetch
+PROVED      models fetched at startup
+```

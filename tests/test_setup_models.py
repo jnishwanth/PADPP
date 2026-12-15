@@ -100,13 +100,18 @@ def test_the_second_model_is_fetched_even_when_the_first_fails(tmp_path, monkeyp
     assert (tmp_path / setup_models.CHITRAGUPTA_FOLDER / setup_models.DONE).exists()
 
 
-def test_fetching_draws_no_progress_bar(tmp_path, fakes):
-    """OBS-1: a progress bar is not a JSON line. It is switched off for the library that draws it."""
-    from huggingface_hub.utils import are_progress_bars_disabled, enable_progress_bars
+def test_fetching_draws_no_progress_bar(tmp_path, fakes, monkeypatch):
+    """OBS-1: a progress bar is not a JSON line. It is switched off for the library that draws it.
+    The library is put in the state of a fresh process first: bars on, no environment setting."""
+    import importlib
 
-    enable_progress_bars()
-    try:
-        ensure_models(tmp_path)
-        assert are_progress_bars_disabled()
-    finally:
-        enable_progress_bars()
+    from huggingface_hub.utils import are_progress_bars_disabled
+
+    # `huggingface_hub.utils.tqdm` as an attribute is the class, so ask for the module by name.
+    hub_tqdm = importlib.import_module("huggingface_hub.utils.tqdm")
+
+    monkeypatch.setattr(hub_tqdm, "HF_HUB_DISABLE_PROGRESS_BARS", None)
+    monkeypatch.setitem(hub_tqdm.progress_bar_states, "_global", True)
+    assert not are_progress_bars_disabled()
+    ensure_models(tmp_path)
+    assert are_progress_bars_disabled()
