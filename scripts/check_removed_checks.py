@@ -197,6 +197,27 @@ CHECKS = [
         ["tests/readers/test_ocr_memory.py"],
     ),
     (
+        "tests: an upload that needs OCR skips when the models are missing",
+        "tests/acceptance/conftest.py",
+        "        if needs_ocr(data):\n            skip_without_ocr_models()",
+        "        pass",
+        ["tests/test_skips_without_ocr_models.py"],
+    ),
+    (
+        "tests: reading a scan in the reader tests skips when the models are missing",
+        "tests/readers/conftest.py",
+        'if error.code == "ocr_unavailable":',
+        "if False:",
+        ["tests/test_skips_without_ocr_models.py"],
+    ),
+    (
+        "tests: copying models skips when the folder lacks them",
+        "tests/readers/test_ocr_models.py",
+        "def copy_models(tmp_path):\n    skip_without_ocr_models()\n",
+        "def copy_models(tmp_path):\n",
+        ["tests/test_skips_without_ocr_models.py"],
+    ),
+    (
         "pipeline: an unread scanned page is flagged",
         "src/padpp/pipeline.py",
         'not_read = [Issue("page_not_read", ())] if unread else []',
