@@ -1125,3 +1125,17 @@ Small fixes from the re-review. Each has its own commit and test, seen failing f
 - Guide: `id_kind_order` explained in the "When two layers disagree" section.
 
 Not in this round: two-character known values with a digit, digit groups over-hiding single-spaced columns, the dangling comment in `prove_checks.py`, "Date of birth: 12 May 1980" relying on Chitragupta, English LABELS in `gliner_names.py`, NUMBER having no vault key.
+
+## Task 17: Spreadsheets
+
+**Added.** `readers/tables.py` (`read_table`: CSV, Excel, JSON into a `Table` of text; 10,000 row limit; Excel numbers as exact digits; first sheet only; no tab or line break in a cell, so each cell has a known place in the text). `doctypes/structured/handler.py` (`describe_columns`, the `StructuredData` rules: `row_count`, `columns`, `rows`; personal cells are empty). `privacy/tables.py` (a column the finder found to be mostly personal is hidden; any other finding in a cell is replaced there; headings are cleaned too). The classifier calls any file that read as a table STRUCTURED_DATA. Heading words are in `column_headings` of `config/languages/en.yaml`. `results.json_value` writes lists and dicts. `openpyxl` moved from the dev group to the dependencies. A row beyond 10,000 gives the warning `rows_limited`.
+
+**Tests.** `tests/readers/test_tables.py`, `tests/doctypes/test_structured.py`, `tests/privacy/test_tables.py` (all seen failing before the code existed). Removed the `Task 17` marks from `test_reading.py` (five tests), from `table_customers` in `tests/helpers.py`, and from CSV, XLSX and JSON in `test_uploading.py`. Run without the detector models (a rule of this round): the five spreadsheet acceptance tests that need names in the Notes column, or a name column under "ref1", still fail with no models and must be run on main with them.
+
+**Decisions.**
+- Changed tests, with the reason: `test_spreadsheets_are_not_read_yet` in `tests/readers/test_document.py` was deleted, because it asserted what Task 17 replaces. `test_no_spreadsheet_reaches_an_llm_even_when_the_rules_find_nothing` was marked `Task 14` instead of `Task 17`: it first asserts that a bill is sent to an LLM, and the LLM step is Task 14. `test_no_personal_value_reaches_any_llm[table_customers]` has no mark any more: it is met (nothing is ever sent), and it would otherwise XPASS.
+- Hide when unsure: a heading that fits two kinds takes the first listed; a number with a leading zero, or over 15 digits, stays text; a cell the finder found any part of is replaced there.
+- A column is "found personal" by the finder only when its cells are, all but one letter, personal data. The first version (80% covered) hid a Notes column that held one name and a phone: fixed in `d8a8f47`, **PROVED** with `prove_fix.py`.
+- Excel is read in the service process, not in a sandbox like the PDF reader. The unpacked size is checked first and the rows are limited.
+
+**Left open.** `sniff` does not recognise a one-column CSV (the brief's Notes example), so it is refused with `unsupported_type`. A 10,000 by 15 table takes about 15 seconds with the light finder. Only the first Excel sheet is read. `docs/build-log.md` holds two stray `|||||||` lines from the Task 11 branch's merge (lines near 983 and 1115): not touched here.
