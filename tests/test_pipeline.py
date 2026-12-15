@@ -310,3 +310,28 @@ def test_an_unknown_document_has_no_clean_text(services):
         "l.pdf", pdf_of("Minutes of the annual sports day"), Truth("UNKNOWN", {}, [], [])
     )
     assert run(services, letter).clean_text is None
+
+
+# ---- An Aadhaar joined to other characters still lifts the level and stays out of the vault ----
+
+JOINED = [
+    "Mobile/Aadhaar: +91-90000-00012/3841-2753-5946",
+    "Email murugan.selvaraj@example.com/384127535946 on file",
+]
+
+
+@pytest.mark.parametrize("line", JOINED, ids=["phone-and-aadhaar", "email-and-aadhaar"])
+def test_an_aadhaar_joined_to_another_id_makes_the_bill_restricted(services, line):
+    result = run(services, redraw("bill_bescom", 1, add=line))
+    assert result.sensitivity == Sensitivity.RESTRICTED
+    for digits in ("38412753 5946".replace(" ", ""), "3841-2753-5946"):
+        assert digits not in result.clean_text.text
+
+
+@pytest.mark.parametrize("line", JOINED, ids=["phone-and-aadhaar", "email-and-aadhaar"])
+def test_an_aadhaar_joined_to_another_id_is_not_in_the_vault_in_full(services, line):
+    document_id = submit(services, redraw("bill_bescom", 1, add=line))
+    Pipeline(services).process(document_id)
+    kept = " ".join(services.vault.load(document_id).values())
+    squashed = "".join(c for c in kept if c.isdigit())
+    assert "384127535946" not in squashed
