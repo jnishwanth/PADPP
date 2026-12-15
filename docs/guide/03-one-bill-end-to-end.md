@@ -191,6 +191,19 @@ An address wraps over two or three lines, and in a box with another column besid
 
 The result is one value with single spaces, which must equal the truth exactly. This also matters for privacy: an address cut in two by another column may not be found whole by the detectors of Task 10.
 
+### Layouts the generator never makes
+
+Reading our two fake bills perfectly proves little, because we made them. A review tried other layouts and found wrong values, so `tests/doctypes/test_bill_layouts.py` now holds pages built from words in other shapes. The rules that came out of it:
+
+- A dash on its own between a label and a value is a separator ("Fixed Charges - 300.00" is 300.00). A dash glued to the digits is a minus ("-1,020.89"). Reading "- 300.00" as -300.00 flipped every charge at once, and the sum still agreed, which is why this one mattered most.
+- A cell that is a label of any field is never a value. Under a row of headings, "Bill Date" is not a name.
+- A charge row can have a quantity and a rate before the amount ("2  150  300.00"). The amount is the last number of the run, and a box on the same row ("Balance as of ... 3,200.00") is not reached.
+- A stacked address ends at the next label, and a line that begins with a digit or a comma is not a name.
+- The gap allowed between two lines of an address follows the page's own line spacing. A Word file has no word boxes, so a wrapped address there cannot be joined: it is read as its first line, at confidence 0.7 and flagged for review.
+- A missing folder of boards or languages is an error. `EbBill.from_config(folder)` reads both from the config folder the service is given.
+
+The rule for all of it: a wrong value at high confidence is the worst result, and nothing is checked after it. A missing value is safe, because it is asked of the LLM.
+
 ### Checks: do the numbers agree?
 
 `src/padpp/doctypes/eb_bill/checks.py`:

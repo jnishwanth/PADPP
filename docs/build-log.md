@@ -632,3 +632,32 @@ GREEN, after: every crafted file, mine and the reviewer's, is refused in at most
 - English labels only. Another language is another file under `config/languages/` (and board files that may need labels per language).
 - Scans (Task 15): the rules read scan text with `Source.ocr_rule` and 0.9 times word confidence, tested with a made-up scan page, but not on real OCR output.
 - A sum of lines is all or nothing: if one of BESCOM's two "other charges" lines is lost, the field is `None`, not a partial figure.
+
+## Task 8, fix round 1
+
+A review found that the rules were perfect on our two generated layouts but gave wrong values, at 0.95, on layouts the generator never makes. The check on the totals could agree with a wrong value (when every charge flips sign together, the sum still matches). Each fix has its test written first (seen failing) and its own commit. New file: `tests/doctypes/test_bill_layouts.py`, with pages built from words by `build_page`.
+
+| Commit | What was wrong | Tests (failing before) | Proved with `scripts/prove_fix.py` |
+|---|---|---|---|
+| `89360d4` | `Consumer No - 6049318275` gave `- 6049318275`, and `Fixed Charges - 300.00` gave -300.00 (every charge flipped, and the total still passed). Now a stand-alone `-`, `–`, `—`, `=` or `:` before a value is a separator; a dash glued to digits (`-1,020.89`) is a minus. | 6 failed | Proved |
+| `a656e84` | A text field took a neighbouring heading as its value (`consumer_name` = "Bill Date"). A cell that is a label of any field, common or any board's, is never a value; the finder then looks below. | 3 failed | Proved |
+| `84da914` | `Fixed Charges 2 150 300.00` gave 2. For an amount, the value is the last cell of the first run of accepted cells. A cell that is not accepted ends the run, so a box beside the row (`Balance as of ... 3,200.00`) is not reached. | 2 failed (a third test, the box beside the row, passed before and guards the run rule) | Proved |
+| `40104e8` | A stacked block ran into the rows below (`... 560001 Tariff Due Date 03-07-2026`). A line that begins with a label ends the block; a label in the middle of a cell cuts it there. A first line with a digit or a comma is not a name, so a missing name line no longer makes the first address line the name. | 5 failed | Proved |
+| `63ef136` | With a 14-point line pitch and a 9-point box the address stopped after line one at 0.95. The allowed gap is now the larger of half a line height and 0.6 of the page's usual line pitch. A wrapped address read from a page with no word boxes (a Word file) is flagged: confidence 0.7, `needs_review`. | 8 failed | Proved |
+| `7941188` | A missing boards folder gave zero boards silently. Now `ValueError("the boards folder is missing")`, with no path in it. `EbBill(boards, languages)` and `EbBill.from_config(folder)` read both folders from the one config folder; a missing language folder or a language file without bill labels is also an error. | 1 failed, and the changed test below | Proved |
+| `6a41e5f` | Minors: `104 kWh` in a units cell (a new `unit_words` list in the language file), `300.00 Rs`, and the bare `Total Amount` label matching `Total Amount Before Tax` (the bare label was removed from `en.yaml`; `Total Amount Payable` and `Total Amount Due` stay). | 4 failed | Proved |
+| `65fe94c` | Not a fix: 40 more crafted cases that were already safe (case, dots, spaces and colons in labels, glued labels, five date styles, seven amount styles, one-, two- and four-line addresses, value below the label, a value under another column, `Cr`/`Dr`, nonsense values). They pass, and guard against going wrong later. | | n/a |
+
+**Existing test changed**: `test_a_missing_board_folder_means_no_boards` asserted the old behaviour (a missing folder gives no boards). The review asked for an error, so it is now `test_a_missing_board_folder_is_an_error_not_an_empty_list`, and a new test says an existing but empty folder is allowed. Nothing else was deleted or loosened.
+
+**Checked after the round**: full suite 1,616 passed, 224 xfailed; ruff clean; seeds 1 to 100 of both bills still 4,000 of 4,000 fields.
+
+**Decisions**
+- I did not adopt "stop at a line with a value cell further right on the same row". BESCOM's own address line 2 has `Sanctioned Load (kW) 2.00` to its right, and a label with a value can sit on an address row too. Stopping there would cut real addresses. The known-label rule and the label-column guard cover the review's cases.
+- The label-at-start rule can cut an address whose line really starts with a label word (a street called "Tax Office Road"). The result is a short address, not a wrong value, and a rare one. Open: a way to flag it.
+- Dates and numbers are still read with the packaged `config/languages` (`values/`); only the labels, the "less" word, the unit words and the keywords follow the config folder given to `EbBill`.
+
+**Open**
+- The meter factor (MF) is not applied: units = current - previous, as the bill's own check does. A bill with MF above 1 would raise `units_mismatch`, which is a safe failure (it asks the LLM).
+- Two board files with the same `board_name` are not refused; the later one wins in `not_charged`. Should be an error.
+- `HANDLERS` builds the handler from the packaged config at import. Task 9 should use `EbBill.from_config(settings.config_folder)`.
