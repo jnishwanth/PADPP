@@ -32,8 +32,7 @@ from tests.plugin import pending
 # ---- Which samples can be read, and when ----
 
 # The task that teaches the service to read each sample. When it is done, delete the line.
-NOT_READ_YET = {
-}
+NOT_READ_YET = {}
 
 
 def each_sample(built_in: int = 0) -> list:
@@ -90,11 +89,22 @@ def assert_no_pii(words: str, truth: Truth) -> None:
     - Anything else: the whole value. One under eight characters must not be part of a longer
       number or word, because six digits in a row can turn up by chance.
     """
+    for kind, value, seen in _leaks(words, truth):
+        raise AssertionError(f"the {kind} {value!r} can be seen: ...{seen}...")
+
+
+def leaked_values(words: str, truth: Truth) -> list[tuple[str, str]]:
+    """Each (kind, value) of the truth that can be seen in these words, by the rules above."""
+    return [(kind, value) for kind, value, _seen in _leaks(words, truth)]
+
+
+def _leaks(words: str, truth: Truth) -> Iterator[tuple[str, str, str]]:
     words = _plain(words)
     squashed = _squash(words)
     for kind, value in truth.pii:
         for seen in _sightings(kind, _plain(value), words, squashed):
-            raise AssertionError(f"the {kind} {value!r} can be seen: ...{seen}...")
+            yield kind, value, seen
+            break
 
 
 LONG = 8  # characters. Longer values are searched for anywhere, even inside other words.

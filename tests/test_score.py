@@ -1,0 +1,89 @@
+"""The scoring behind evaluation/REPORT.md, checked on hand-made results before it scores any
+real one: a score that is wrong would make every number in the report wrong."""
+
+from decimal import Decimal
+
+from evaluation.score import PrecisionRecall, field_scores, leak_rate, pii_scores
+from synthetic.common import Truth
+
+
+def truth(fields=None, pii=(), lookalikes=()):
+    return Truth("EB_BILL", dict(fields or {}), list(pii), list(lookalikes))
+
+
+def body(**fields):
+    return {"extracted_fields": {name: {"value": value} for name, value in fields.items()}}
+
+
+def test_leak_rate_counts_values_still_visible():
+    assert (
+        leak_rate(
+            "Owner Murugan at <ADDRESS_1>",
+            truth(pii=[("PERSON", "Murugan"), ("ADDRESS", "14 Main St")]),
+        )
+        == 0.5
+    )
+
+
+def test_leak_rate_is_zero_with_nothing_to_hide():
+    assert leak_rate("anything at all", truth()) == 0.0
+
+
+def test_a_field_is_right_only_with_the_same_value_and_type():
+    scores = field_scores(
+        body(total_amount="878.00", units_consumed="104", due_date=None),
+        truth({"total_amount": Decimal("878.00"), "units_consumed": 104, "due_date": None}),
+    )
+    # 104 and "104" differ. A field rightly empty is not scored, or empty results would score.
+    assert scores == {"total_amount": True, "units_consumed": False}
+
+
+def test_a_value_the_truth_does_not_have_is_wrong():
+    assert field_scores(body(arrears="1.00"), truth({"arrears": None})) == {"arrears": False}
+
+
+def test_a_missing_value_is_wrong():
+    assert field_scores(body(), truth({"arrears": Decimal(5)})) == {"arrears": False}
+
+
+def test_precision_and_recall_by_kind():
+    scores = pii_scores(
+        [("PERSON", "murugan k"), ("PERSON", "Chennai"), ("PAN", "ABCDE1234F")],
+        truth(pii=[("PERSON", "Murugan K"), ("PERSON", "Lakshmi R"), ("PAN", "ABCDE1234F")]),
+    )
+    assert scores["PERSON"] == PrecisionRecall(found=2, right=1, true=2, caught=1)
+    assert scores["PERSON"].precision == 0.5 and scores["PERSON"].recall == 0.5
+    assert scores["PAN"].precision == 1.0 and scores["PAN"].recall == 1.0
+
+
+def test_hiding_a_lookalike_lowers_precision():
+    scores = pii_scores([("CODE", "29WWCDT0558Z1ZP")], truth(lookalikes=["29WWCDT0558Z1ZP"]))
+    assert scores["CODE"] == PrecisionRecall(found=1, right=0, true=0, caught=0)
+    assert scores["CODE"].recall is None  # nothing of that kind to find
+
+
+def test_a_part_of_a_value_counts_when_it_is_long_enough():
+    # An address hidden in two pieces is still caught; three letters prove nothing.
+    scores = pii_scores(
+        [("ADDRESS", "14 Main Street"), ("PERSON", "Ram")],
+        truth(pii=[("ADDRESS", "14 Main Street, Erode - 638052"), ("PERSON", "Ramesh Kumar")]),
+    )
+    assert scores["ADDRESS"].recall == 1.0
+    assert scores["PERSON"].recall == 0.0
+
+
+def test_a_spreadsheet_is_scored_by_its_columns_and_their_kinds():
+    got = {
+        "extracted_fields": {
+            "row_count": {"value": 2},
+            "columns": {
+                "value": [{"name": "Name", "kind": "PERSON"}, {"name": "Units", "kind": None}]
+            },
+            # Personal cells are blank by design and the truth has no rows: not scored.
+            "rows": {"value": [["", "4"], ["", "5"]]},
+        }
+    }
+    want = truth({"row_count": 2, "columns": {"Name": "PERSON", "Units": None}})
+    assert field_scores(got, want) == {"columns": True, "row_count": True}
+    want = truth({"row_count": 2, "columns": {"Name": None, "Units": None}})
+    assert field_scores(got, want)["columns"] is False
