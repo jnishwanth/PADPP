@@ -301,8 +301,13 @@ def _section(
         "",
         (
             "Precision: of the values hidden, the share that were personal. Recall: of the "
-            "personal values, the share hidden. Counted on the text prepared for the LLM, so a "
-            "document with no such text (no models, or a spreadsheet) is not counted."
+            "personal values, the share hidden. Counted on the text prepared for the LLM, which "
+            "every document that was read gets, a spreadsheet's too (its personal columns are "
+            "hidden whole, and about half of the values below are its cells). A run with no "
+            "detector models makes no such text, and then nothing is counted. The match is "
+            "lenient: a hidden piece of four or more letters and digits inside a personal value "
+            "counts that value as caught, and a hidden span that holds one counts as right. The "
+            "leak rate below is the strict measure."
         ),
         "",
         "| Kind | Hidden | Right | Personal values | Caught | Precision | Recall |",
@@ -358,38 +363,47 @@ def _section(
             + f" | {int(statistics.median(r.total_ms for r in ok))} |"
         )
 
-    calls = info["calls"]
     out += ["", "### LLM calls, tokens and cost", ""]
+    out += _calls_section(info["calls"], len(done), price_in, price_out)
+    return out
+
+
+def _calls_section(calls: list[dict], documents: int, price_in, price_out) -> list[str]:
+    """Lines on the gateway's calls. A call the gateway blocked sent nothing and has no tokens,
+    so tokens and cost are counted per call that was sent, never per call asked."""
     if not calls:
-        out.append("No LLM call was made.")
+        return ["No LLM call was made."]
+    blocked = [c for c in calls if c["outcome"].startswith("blocked")]
+    sent = [c for c in calls if not c["outcome"].startswith("blocked")]
+    tokens_in = sum(c["input_tokens"] for c in sent)
+    tokens_out = sum(c["output_tokens"] for c in sent)
+    outcomes = Counter(c["outcome"] for c in calls)
+    out = [
+        f"- Calls: {len(calls)} for {len({c['document_id'] for c in calls})} documents; "
+        "outcomes: " + ", ".join(f"{k} {v}" for k, v in outcomes.most_common()),
+        f"- {len(blocked)} blocked before anything was sent, {len(sent)} sent",
+    ]
+    per_call = ""
+    if sent:
+        per_call = (
+            f"; per call sent: {tokens_in / len(sent):.0f} in, {tokens_out / len(sent):.0f} out"
+        )
+    out.append(f"- Tokens: {tokens_in} in, {tokens_out} out{per_call}")
+    timed = [c["ms"] for c in calls if c["outcome"] == "ok"]
+    if timed:
+        out.append(f"- Seconds per answered call: median {statistics.median(timed) / 1000:.1f}")
+    if price_in is not None and price_out is not None:
+        cost = (tokens_in * price_in + tokens_out * price_out) / 1_000_000
+        each = f"{cost / len(sent):.5f} per call sent, " if sent else ""
+        out.append(
+            f"- Cost at {price_in} in / {price_out} out per million tokens: {each}"
+            f"{cost / max(documents, 1):.5f} per document overall"
+        )
     else:
-        outcomes = Counter(c["outcome"] for c in calls)
-        tokens_in = sum(c["input_tokens"] for c in calls)
-        tokens_out = sum(c["output_tokens"] for c in calls)
-        docs = len({c["document_id"] for c in calls})
         out.append(
-            f"- Calls: {len(calls)} for {docs} documents; outcomes: "
-            + ", ".join(f"{k} {v}" for k, v in outcomes.most_common())
+            "- Cost: a local model costs no fee per token. For an external model, run "
+            "again with --price-in and --price-out (per million tokens)."
         )
-        out.append(
-            f"- Tokens: {tokens_in} in, {tokens_out} out; per document that called: "
-            f"{tokens_in / docs:.0f} in, {tokens_out / docs:.0f} out"
-        )
-        timed = [c["ms"] for c in calls if c["outcome"] == "ok"]
-        if timed:
-            out.append(f"- Seconds per answered call: median {statistics.median(timed) / 1000:.1f}")
-        if price_in is not None and price_out is not None:
-            cost = (tokens_in * price_in + tokens_out * price_out) / 1_000_000
-            out.append(
-                f"- Cost at {price_in} in / {price_out} out per million tokens: "
-                f"{cost / docs:.5f} per document that called, {cost / len(done):.5f} "
-                "per document overall"
-            )
-        else:
-            out.append(
-                "- Cost: a local model costs no fee per token. For an external model, run "
-                "again with --price-in and --price-out (per million tokens)."
-            )
     return out
 
 
