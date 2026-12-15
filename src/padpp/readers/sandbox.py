@@ -25,6 +25,7 @@ import psutil
 
 from padpp.readers.base import PageWords, PdfReader, ReadError
 from padpp.readers.limits import Limits
+from padpp.readers.quiet import silence_pdf_loggers, silence_this_process
 
 # How often the parent looks at the child's memory. A child can take a few hundred megabytes
 # in that time, so the ceiling is set well under what the machine can spare.
@@ -37,6 +38,7 @@ CPU_GRACE_SECONDS = 5
 
 def read_pdf_words(reader: PdfReader, data: bytes, limits: Limits) -> list[PageWords]:
     """The words of every page, or ReadError. Runs the guard and the reader in a child."""
+    silence_pdf_loggers()
     context = multiprocessing.get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
     child = context.Process(
@@ -83,6 +85,7 @@ def _limit_the_child(parent: int, limits: Limits) -> None:
 
 def _work(pipe: Connection, reader: PdfReader, data: bytes, limits: Limits, parent: int) -> None:
     """Runs in the child. Sends ("ok", words) or ("error", code), and nothing else."""
+    silence_this_process()
     _limit_the_child(parent, limits)
     from padpp.readers.pdf_guard import check_pdf
 

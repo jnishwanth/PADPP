@@ -40,6 +40,7 @@ from pdfminer.pdftypes import (
 
 from padpp.readers.base import ReadError
 from padpp.readers.limits import Limits
+from padpp.readers.quiet import silence_pdf_loggers
 
 _CHUNK = 64 * 1024
 # A page is made of a few streams. Thousands means someone is making work for us.
@@ -55,6 +56,8 @@ _TEXT_FILTERS = {
 _NAME = rb"(?:[^\s/<>\[\]()%{}]|#[0-9A-Fa-f]{2})+"
 _DRAWS = re.compile(rb"/(" + _NAME + rb")\s*Do(?![^\s/<>\[\]()%{}])")
 _ESCAPE = re.compile(rb"#([0-9A-Fa-f]{2})")
+
+silence_pdf_loggers()
 
 
 def check_pdf(data: bytes, limits: Limits) -> None:

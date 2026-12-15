@@ -189,3 +189,10 @@ def form_drawing_itself() -> bytes:
     resources = b"/Resources<</Font<</F1 5 0 R>>/XObject<</X 6 0 R>>>>"
     form = _flate(b"/X Do BT /F1 6 Tf (a) Tj ET", _FORM + resources)
     return _with_object_6(form, True)
+
+
+def warning_pdf() -> bytes:
+    """A page whose colour setting names a word, which makes pdfminer log a warning that quotes
+    it. Here the word is a name, as if it were a person's."""
+    body = b"/DeviceGray cs /Lakshmikanth sc 1 g BT /F1 6 Tf 10 700 Td (Lakshmikanth Gowda) Tj ET"
+    return _page(body, b"<<" + _FONT + b"/ColorSpace<</CS1 [/Foo]>>>>")

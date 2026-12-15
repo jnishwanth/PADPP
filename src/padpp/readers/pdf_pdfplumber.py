@@ -11,6 +11,9 @@ from pdfminer.pdfdocument import PDFPasswordIncorrect
 from pdfplumber.utils.exceptions import PdfminerException
 
 from padpp.readers.base import PageWords, RawWord, ReadError
+from padpp.readers.quiet import silence_pdf_loggers
+
+silence_pdf_loggers()
 
 
 class Reader:
