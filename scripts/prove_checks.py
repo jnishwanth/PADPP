@@ -163,8 +163,8 @@ CHECKS = [
     Check(
         "cutting a piece always makes progress",
         f"{DETECTORS}/gliner_names.py",
-        "cut = min(max(cut, 1), len(piece) - 1)",
-        "cut = cut",
+        "    cut = min(max(cut, 1), len(piece) - 1)\n    overlap = min(OVERLAP, middle // 4, cut - 1, len(piece) - cut - 1)",
+        "    overlap = min(OVERLAP, middle // 4)",
         (f"{TD}::test_a_piece_that_never_fits_ends_and_loses_none_of_its_text",),
     ),
     Check(
