@@ -17,6 +17,7 @@ This uses `multiprocessing`, not `subprocess`: it starts our own code, not a pro
 
 import multiprocessing
 import os
+import sys
 import threading
 import time
 from multiprocessing.connection import Connection
@@ -58,6 +59,19 @@ def cpu_limit(limits: Limits) -> int:
     return int(limits.max_seconds) + CPU_GRACE_SECONDS
 
 
+def address_space_limit(limits: Limits) -> int | None:
+    """The most address space the child may map, or None where the system does not keep to it.
+
+    Only Linux does. On macOS the limit is not enforced, and setting it can stop the process
+    from starting. It is set above the memory ceiling, because address space is more than
+    memory in use, so the parent's polling stops an ordinary runaway first, and this stops one
+    that is faster than the polling.
+    """
+    if not sys.platform.startswith("linux"):
+        return None
+    return 4 * limits.max_memory_bytes + 2 * 1024**3
+
+
 def _stop_with_parent(parent: int) -> None:
     """Exit when the parent is gone. A killed parent cannot kill its child, and the child
     would run on, with nothing watching its time or its memory."""
@@ -79,6 +93,9 @@ def _limit_the_child(parent: int, limits: Limits) -> None:
 
         seconds = cpu_limit(limits)
         resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds + 1))
+        space = address_space_limit(limits)
+        if space is not None:
+            resource.setrlimit(resource.RLIMIT_AS, (space, space))
     except (ImportError, ValueError, OSError):
         pass  # not every platform has it, and the parent's clock still runs
 
@@ -94,6 +111,8 @@ def _work(pipe: Connection, reader: PdfReader, data: bytes, limits: Limits, pare
         answer: tuple = ("ok", reader.read_words(data))
     except ReadError as error:
         answer = ("error", error.code)
+    except MemoryError:
+        answer = ("error", "too_large")  # the address-space limit was reached
     except Exception:  # noqa: BLE001 - whatever the library raised, only a code leaves
         answer = ("error", "damaged_file")
     pipe.send(answer)
@@ -102,6 +121,7 @@ def _work(pipe: Connection, reader: PdfReader, data: bytes, limits: Limits, pare
 def _wait(child: multiprocessing.Process, pipe: Connection, limits: Limits) -> list[PageWords]:
     watched = psutil.Process(child.pid)
     deadline = time.monotonic() + limits.max_seconds
+    unreadable = 0  # looks at the child's memory that failed, one after another
     while True:
         if pipe.poll(POLL_SECONDS):
             try:
@@ -116,15 +136,19 @@ def _wait(child: multiprocessing.Process, pipe: Connection, limits: Limits) -> l
             if pipe.poll():
                 continue
             raise ReadError("damaged_file")
-        if time.monotonic() > deadline or _memory(watched) > limits.max_memory_bytes:
+        used = _memory(watched)
+        # One failed look may be the child ending. Two in a row, and we cannot say that its
+        # memory is fine, so it is treated as too much: when unsure, refuse.
+        unreadable = unreadable + 1 if used is None else 0
+        if time.monotonic() > deadline or unreadable >= 2 or (used or 0) > limits.max_memory_bytes:
             raise ReadError("too_large")
 
 
-def _memory(process: psutil.Process) -> int:
+def _memory(process: psutil.Process) -> int | None:
     try:
         return process.memory_info().rss
     except psutil.Error:
-        return 0  # it has just ended: the next look at `is_alive` will see it
+        return None
 
 
 def _kill(child: multiprocessing.Process) -> None:
