@@ -31,13 +31,6 @@ STATUS_CODES = {
 }
 
 
-class _InMemory(MultiPartParser):
-    """Starlette moves an upload over 1 MB into a temporary file. Ours may not touch the disk
-    unsealed, so the limit is raised above the largest upload we accept."""
-
-    spool_max_size = 21 * 1024 * 1024
-
-
 def _error(status: int, code: str) -> JSONResponse:
     return JSONResponse({"error": code}, status_code=status)
 
@@ -134,15 +127,37 @@ def create_app(services: Services) -> FastAPI:
 
 
 async def _read_upload(request: Request, limit: int) -> tuple[bytes, str]:
-    """The file in the request and its name, held in memory."""
+    """The file in the request and its name, held in memory.
+
+    The size is counted as the body arrives. The Content-Length header is only what the client
+    says, and a server may pass on a small one with a body that is much bigger (a request with
+    both Content-Length and Transfer-Encoding: chunked, where the chunks win). So a request with a
+    Transfer-Encoding header is refused outright, and the stream is cut as soon as it has passed
+    the limit plus the allowance for the multipart framing.
+    """
+    if "transfer-encoding" in request.headers:
+        raise ApiError(411, "length_required")  # we need a plain Content-Length to be sure
     length = request.headers.get("content-length")
     if length is None or not length.isdigit():
         raise ApiError(411, "length_required")  # a body of unknown size cannot be limited
-    if int(length) > limit + BODY_SLACK:
+    allowed = limit + BODY_SLACK
+    if int(length) > allowed:
         raise ApiError(413, "too_large")
     if not request.headers.get("content-type", "").startswith("multipart/form-data"):
         raise ApiError(400, "invalid_request")
-    parser = _InMemory(request.headers, request.stream(), max_files=1, max_fields=8)
+
+    async def counted():
+        seen = 0
+        async for piece in request.stream():
+            seen += len(piece)
+            if seen > allowed:
+                raise ApiError(413, "too_large")
+            yield piece
+
+    parser = MultiPartParser(request.headers, counted(), max_files=1, max_fields=8)
+    # Starlette moves a file part over 1 MB into a temporary file. Ours may not touch the disk
+    # unsealed. The body can never pass `allowed`, so a part can never pass this either.
+    parser.spool_max_size = allowed + 1
     try:
         form = await parser.parse()
     except MultiPartException:

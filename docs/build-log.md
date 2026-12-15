@@ -810,7 +810,7 @@ Seeds 1 to 100: 4,000 of 4,000 right, none flagged.
 - Unknown documents stop after `classify`: no rules, no fields, level RESTRICTED. Their trace has two steps.
 - `validation_errors` holds one `required_field_missing` entry naming the required fields that have no value. `warnings` holds every failed check.
 - The queue is the `jobs` table (new columns `attempts`, `run_after`, `error`). A crashed job waits 30 s, then 60 s. The third crash gives `processing_failed`. A known code (`ReadError`) fails at once. The time limit is `PADPP_JOB_SECONDS` (300), by a timer signal in the worker's main thread. It cannot stop one long call into C code.
-- Uploads: kind checked by content at the door (empty 400, over 20 MB 413, no known kind 415). A request with no `Content-Length` is refused (411), so its size can be limited. Starlette's parser spools over 1 MB to a temp file, so a subclass raises that limit above 20 MB.
+- Uploads: kind checked by content at the door (empty 400, over 20 MB 413, no known kind 415). A request with no `Content-Length` is refused (411). Starlette's parser spools over 1 MB to a temp file, so the limit is raised above the largest upload (see fix round 2: the size is counted as the body arrives, not taken from the header).
 - No `/docs`, `/redoc` or `/openapi.json` (they load scripts from the internet).
 - `HANDLERS` (import time) now finds its config from `PADPP_CONFIG_FOLDER`, then `./config`, then the one next to the code. The copy of the code that EXT-1 makes has no config beside it, so the old default crashed the import. The service itself builds the bill handler with `EbBill.from_config(settings.config_folder)`.
 - The worker is started with `multiprocessing` (`spawn`), never `subprocess`. It stops when its parent is gone.
