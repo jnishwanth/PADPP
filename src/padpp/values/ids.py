@@ -52,10 +52,11 @@ _LOWER_CASE_SCORE = 0.5
 # Nor part of a decimal number: "Rs 9876543210.50" is an amount, not a phone.
 _START, _END = r"(?<!\w)(?<!\d\.)", r"(?!\w)(?!\.\d)"
 _DIGIT_OR_MISREAD = r"[\dOIlBS]"
-_AADHAAR = re.compile(
-    rf"{_START}[2-9BS]{_DIGIT_OR_MISREAD}{{3}}(?P<sep>[ -]?){_DIGIT_OR_MISREAD}{{4}}"
-    rf"(?P=sep){_DIGIT_OR_MISREAD}{{4}}{_END}"
-)
+# OCR spaces the groups of an Aadhaar unevenly. Between any two of its 12 digits, accept up to
+# three of: space, line break, hyphen, slash. A tab is not here: it separates spreadsheet cells.
+_BREAK = r"[ \r\n\-/]"
+_AADHAAR = re.compile(rf"{_START}[2-9BS](?:{_BREAK}{{0,3}}{_DIGIT_OR_MISREAD}){{11}}{_END}")
+_BREAKS = re.compile(f"{_BREAK}+")
 # Letters are written a-zA-Z, not matched case-blind: that would also take the Kelvin sign for K.
 _PAN = re.compile(rf"{_START}[A-Za-z]{{5}}\d{{4}}[A-Za-z]{_END}")
 _GSTIN = re.compile(rf"{_START}\d{{2}}[A-Za-z]{{5}}\d{{4}}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]{_END}")
@@ -73,7 +74,7 @@ _PIN = re.compile(rf"{_START}[1-9]\d{{5}}{_END}(?![.,]\d)")
 _PLACE_DASH = re.compile(r"[^\W\d_]\s*[-–—]\s*$")  # "Salem - 636455", also across a line break
 _ADDRESS_COMMA = re.compile(r"[^\W\d_]\s*,\s*$")  # "..., Coimbatore, 641653"
 _ADDRESS_END = re.compile(r"[ \t]*(?:$|[.;)])", re.MULTILINE)  # end of a line or sentence
-_CHAIN_LEFT, _CHAIN_RIGHT = re.compile(r"\d[ -]$"), re.compile(r"[ -]\d")
+_CHAIN_LEFT, _CHAIN_RIGHT = re.compile(r"\d[ -]{1,2}$"), re.compile(r"[ -]{1,2}\d")
 
 
 def verhoeff_valid(digits: str) -> bool:
@@ -139,7 +140,7 @@ def _words_before(pattern_words: frozenset[str], text: str, end: int, reach: int
 def _chained(text: str, match: re.Match) -> bool:
     """True when another group of digits is joined on by one space or hyphen, as in a card."""
     return bool(
-        _CHAIN_LEFT.search(text[max(0, match.start() - 2) : match.start()])
+        _CHAIN_LEFT.search(text[max(0, match.start() - 3) : match.start()])
         or _CHAIN_RIGHT.match(text, match.end())
     )
 
@@ -152,13 +153,16 @@ def _aadhaar(text: str, label_words: frozenset[str]) -> list[Finding]:
         misread = any(char.isalpha() for char in raw)
         if misread and not labelled:
             continue  # "B" and "S" are only digits when something says this is an Aadhaar
+        groups = [len(group) for group in _BREAKS.split(raw)]
+        if not labelled and groups not in ([12], [4, 4, 4]):
+            continue  # an odd grouping is more likely a date, a bill number or a phone
         if _chained(text, match) and not labelled:
             continue
         digits = "".join(char for char in raw.translate(_MISREAD) if char.isdigit())
         score = _AADHAAR_VALID if verhoeff_valid(digits) else _AADHAAR_BAD
         score += _AADHAAR_LABEL_BONUS if labelled else 0
         score -= _AADHAAR_MISREAD_PENALTY if misread else 0
-        if not labelled and not match["sep"]:
+        if not labelled and groups == [12]:
             score -= _AADHAAR_BARE_PENALTY  # any 12 digits in a row, nothing says Aadhaar
         found.append(_finding(Kind.AADHAAR, match, round(min(score, 0.99), 2)))
     return found

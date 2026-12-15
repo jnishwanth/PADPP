@@ -262,6 +262,52 @@ def test_the_letters_of_other_alphabets_are_not_pan_letters():
     assert kinds("sbin0001\u017f34") == []
 
 
+@pytest.mark.parametrize(
+    "text,want",
+    [
+        ("Aadhaar 4821 77361094", "4821 77361094"),
+        ("Aadhaar 48217736 1094", "48217736 1094"),
+        ("Aadhaar 4821 7736\n1094", "4821 7736\n1094"),
+        ("Aadhaar 4821 7736-1094", "4821 7736-1094"),
+        ("Aadhaar No 4821  7736  1094", "4821  7736  1094"),
+        ("Aadhaar 4821/7736/1094", "4821/7736/1094"),
+        ("Aadhaar 4821-7736 1094", "4821-7736 1094"),
+        ("Aadhaar 4821 7736\r\n1094", "4821 7736\r\n1094"),
+        ("Aadhaar 48 21 77 36 10 94", "48 21 77 36 10 94"),
+        ("Aadhaar 4821 77B6\n1O94", "4821 77B6\n1O94"),
+        # The same number with its usual 4-4-4 grouping needs no label.
+        ("4821 7736\n1094", "4821 7736\n1094"),
+        ("4821  7736  1094", "4821  7736  1094"),
+        ("4821/7736/1094", "4821/7736/1094"),
+        ("4821 7736-1094", "4821 7736-1094"),
+    ],
+)
+def test_an_aadhaar_with_uneven_spacing_is_found(text, want):
+    assert kinds(text) == [(Kind.AADHAAR, want)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ref 4821 77361094",  # not 4-4-4 and no label
+        "Ref 48217736 1094",
+        "Ref 4821 7736 10 94",
+        "Ref 48 21 77 36 10 94",
+        "17-05-2026 - 17-06-2026",  # a billing period holds 12 digits in 4 groups
+        "No. 2026 / 17 / 06 / 2026",
+        "4821 7736\n1094 5566",  # a longer chain
+        "Aadhaar 4821 7736 109",  # still too short
+        "Aadhaar 4821 7736 10945",  # and too long
+    ],
+)
+def test_other_groupings_need_the_label(text):
+    assert Kind.AADHAAR not in {k for k, _ in kinds(text)}
+
+
+def test_a_tab_between_cells_does_not_join_them():
+    assert kinds("4821\t7736\t1094") == []
+
+
 def test_a_label_word_inside_another_word_is_not_a_label():
     # "uid" sits inside "guide", and "pin" inside "spin".
     assert kinds("guide 4821 77B6 1O94") == []
