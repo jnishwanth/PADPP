@@ -761,3 +761,20 @@ def test_a_deed_s_price_duty_and_fee_are_found(text, hidden):
 def test_an_amount_with_no_price_label_is_left_alone():
     text = "Net amount payable Rs. 1,250.00 by 12-06-2026"
     assert not [f for f in values(ContextDetector(), text) if f[0] is Kind.AMOUNT]
+
+
+def test_a_name_wrapped_onto_the_next_line_of_its_cell_is_found_whole():
+    text = (
+        " SOUTH BY -        Land belonging to Thiru. Murugan\n"
+        "                   Selvaraj\n"
+        " EAST BY -         23 feet wide road\n"
+    )
+    names = [t for k, t in values(ContextDetector(), text) if k is Kind.PERSON]
+    # "belonging to" and the title "Thiru" both lead to it, so it may be found twice.
+    assert set(names) == {"Murugan\n                   Selvaraj"}
+
+
+def test_a_line_of_other_words_after_a_name_is_not_taken_as_its_end():
+    text = "belonging to Thiru. Murugan\n EAST BY - 23 feet wide road\n"
+    names = [t for k, t in values(ContextDetector(), text) if k is Kind.PERSON]
+    assert set(names) == {"Murugan"}

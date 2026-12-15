@@ -175,6 +175,9 @@ def _amount_in_words(text: str, start: int, language: Language) -> Finding | Non
     return _finding(Kind.AMOUNT, first, last) if last > first else None
 
 
+_WRAPPED = re.compile(r"[ \t]*\n[ \t]*((?:[^\W\d_]+(?:['’\-][^\W\d_]+)*[ \t]?){1,3})[ \t]*(?=\n|$)")
+
+
 def _name_at(text: str, start: int, titles: frozenset[str]) -> tuple[int, int] | None:
     """The name that starts at or after `start`: capitalised words on one line, after any titles."""
     start += len(re.match(_SEPARATOR, text[start:]).group())
@@ -196,6 +199,12 @@ def _name_at(text: str, start: int, titles: frozenset[str]) -> tuple[int, int] |
     if not any(len(w.group().rstrip(".")) > 1 for w in taken):
         return None
     end = taken[-1].end() - (1 if taken[-1].group().endswith(".") else 0)
+    # A name in a narrow box wraps: "Murugan" ends the line and "Selvaraj" is alone on the next.
+    # The next line is taken only if it holds nothing but capitalised words.
+    wrapped = _WRAPPED.match(text, end)
+    more = wrapped.group(1).split() if wrapped else []
+    if more and len(taken) + len(more) <= MAX_NAME_WORDS and all(map(_is_capital, more)):
+        end = wrapped.end(1)
     return taken[0].start(), end
 
 

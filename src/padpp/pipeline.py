@@ -94,7 +94,10 @@ class Pipeline:
 
         with self._step(trace, "check") as record:
             issues = handler.check(fields)
-            if looks_like_instructions(doc.text, services.settings.config_folder / "languages"):
+            injected = looks_like_instructions(
+                doc.text, services.settings.config_folder / "languages"
+            )
+            if injected:
                 # Seen here, in the document itself, so the rules' results stand and the gateway
                 # sends nothing. The warning has no field: it is about the whole document.
                 issues.append(Issue("possible_injection", ()))
@@ -163,6 +166,10 @@ class Pipeline:
                 record["used"] = False
                 if wanted and handler.uses_llm and clean_text is None:
                     record["skipped"] = "pii_detection_unavailable"
+                elif wanted and handler.uses_llm and injected:
+                    # The gateway sees only the sections that can hold a gap, and the trap may
+                    # be outside them. The warning found in the whole document stops the call.
+                    record["skipped"] = "possible_injection"
                 elif wanted and handler.uses_llm:
                     specs = {spec.name: spec for spec in handler.fields}
                     answer = services.gateway.ask(

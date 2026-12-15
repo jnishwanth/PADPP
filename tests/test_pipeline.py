@@ -460,3 +460,23 @@ def test_an_ordinary_deed_and_bill_have_no_such_warning(services):
     for sample in (make("deed_simple", 1), make("bill_bescom", 1)):
         result = Pipeline(services).process(submit(services, sample))
         assert "possible_injection" not in [w.code for w in result.warnings]
+
+
+def test_a_flagged_deed_asks_no_llm_even_for_its_gaps(services, monkeypatch):
+    """Only the sections that can hold a gap go to the gateway, and the trap may sit outside
+    them. So the warning itself must stop the call."""
+    from padpp.doctypes import HANDLERS
+    from padpp.models import DocType, Field, Source
+
+    handler = type(HANDLERS[DocType.SALE_DEED])
+    rules = handler.extract
+
+    def forgetful(this, doc):
+        found = rules(this, doc)
+        found["document_number"] = Field(None, 0.0, Source.deterministic)
+        return found
+
+    monkeypatch.setattr(handler, "extract", forgetful)
+    result = Pipeline(services).process(submit(services, make("deed_injection", 1)))
+    [step] = [s for s in result.trace if s["step"] == "llm"]
+    assert step["used"] is False and step["skipped"] == "possible_injection"

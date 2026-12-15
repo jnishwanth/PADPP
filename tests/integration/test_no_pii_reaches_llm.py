@@ -12,6 +12,7 @@ import pytest
 from padpp.models import DocType
 from synthetic.generate import make
 from tests.helpers import assert_no_pii, each_sample, redraw
+from tests.ocr_models import needs_ocr, skip_without_ocr_models
 
 # Spreadsheets never go to an LLM, and nor does the deed that tries to give it orders.
 NEVER_SENT = {"table_customers", "deed_injection"}
@@ -21,6 +22,8 @@ def check_every_prompt(system, template) -> None:
     """Three versions of the sample. Every prompt and schema sent for each is checked against
     that version's truth. The scan may block a version (a value left in the text is caught at
     the last step), but at least one must be sent, or nothing was proved."""
+    if needs_ocr(make(template, 1).data):
+        skip_without_ocr_models()
     for seed in (1, 2, 3):
         sample = make(template, seed)
         before = len(system.spy.prompts)
