@@ -29,24 +29,27 @@ The documents were fake: every printable template (both bills, three deeds, the 
 
 | Engine | Values read, as is | Values read, straightened | Time per page | Tamil | Telugu | Kannada | Hindi | Marathi |
 |---|---|---|---|---|---|---|---|---|
-| **RapidOCR** | 90.6% | **98.1%** | 1.24 s | yes | yes | no | no | no |
-| docTR | 90.4% | 96.8% | 2.21 s | no | no | no | no | no |
+| **RapidOCR** (as shipped) | 90.5% | **98.4%** | 0.66 s | yes | yes | no (57% of letters) | yes | yes |
+| docTR | 90.4% | 96.8% | 2.27 s | no | no | no | no | no |
 | Tesseract | not run | not run | not run | not run | not run | not run | not run | not run |
 
-**Why RapidOCR won.** The rule says: most values read wins, but anything within 2 points counts as tied. Then a tie goes to the one with no system install, then to the one with more Indian languages, then to the faster one. RapidOCR read the most. docTR was within 2 points, and needs no system install either, so languages decided it: RapidOCR has working models for Tamil and Telugu, and docTR's models only read Latin letters. Straightening raised RapidOCR from 90.6% to 98.1%, far more than the 1 point the rule asks for, so it is **on**.
+The RapidOCR row was measured **with the settings that ship**: no line classifier, the detector shown 2,000 dots, one line read at a time (an earlier run used RapidOCR's defaults, with the classifier on and a 4,000-dot detector: 98.1%, 1.24 s, and Hindi and Marathi came out below the 80% bar). The numbers, the rule, and the full raw output of the run are in `benchmarks/results/ocr_engines.{md,json,raw.txt}`. Nothing in them was edited by hand. The program writes the files, and its note says so. An earlier version of these files was rewritten by hand after a crash; this run replaced it.
+
+**Why RapidOCR won.** The rule says: most values read wins, but anything within 2 points counts as tied. Then a tie goes to the one with no system install, then to the one with more Indian languages, then to the faster one. RapidOCR read the most. docTR was within 2 points, and needs no system install either, so languages decided it: RapidOCR has working models for four of the five Indian languages tested (Tamil, Telugu, Hindi, Marathi), and docTR's models only read Latin letters. Straightening raised RapidOCR from 90.5% to 98.4%, far more than the 1 point the rule asks for, so it is **on**.
 
 **Tesseract was not run.** It is a program that has to be installed on the machine (`brew install tesseract`), not a Python package, and installing system software needs your OK. I did not install it. Its adapter is written (`benchmarks/candidates/ocr_tesseract.py`) and runs by itself as soon as a `tesseract` program is found. The rule ranks a system install lower, but Tesseract could still win on values read, so this is a gap. Say so plainly if the panel asks. The earlier design trial gave Tesseract 85% on normal scans and 45% on bad ones, but that was a different test.
 
 **Weak numbers, as they are.**
-- 2% of values (48 of 2,558) were still not read.
-- The Indian-language test is three short lines per language, drawn in a macOS font. Hindi and Marathi read only half to three quarters of the letters, and Kannada came out as the wrong letters. The service itself carries the **English model only**, because nothing in the service asks for another language yet. Adding one means one more pinned file in `setup_models.py` and one line in the engine.
-- Time per page includes straightening, on one Apple-silicon Mac. A five-page scan took about 7.8 seconds end to end; one bill about 2 seconds.
+- 1.6% of values (40 of 2,558) were still not read.
+- The Indian-language test is three short lines per language, drawn in a macOS font. Kannada read only 57% of the letters, so it is not supported. The service itself carries the **English model only**, because nothing in the service asks for another language yet. The other four languages were measured with models downloaded for the benchmark, not the ones the service ships. Adding one means one more pinned file in `readers/ocr_models.py` and one line in the engine.
+- Time per page includes straightening, on one Apple-silicon Mac. After the memory fix a five-page scan took about 4.2 seconds end to end.
 - The documents are made up by us, so the benchmark chooses a tool. It does not prove accuracy. The evaluation report will measure the finished system.
 
 ## No download at run time
 
 RapidOCR's own habit is to download its models the first time it runs. The service must not touch the network (AGENTS.md rule 3). So:
 
+- `src/padpp/readers/ocr_models.py` lists the two files and their SHA-256 fingerprints. It has no network code, so the reader can import it safely.
 - `src/padpp/setup_models.py` is the one file allowed to download. It fetches the two model files into the `models/` folder (set by `PADPP_MODELS_FOLDER`), from a pinned release address, and accepts a file only if its **SHA-256** (a fingerprint of its bytes) matches the one written in the code.
 - `src/padpp/readers/ocr_rapidocr.py` loads those two files by full path, after checking the fingerprint again. Missing or changed files give the error code `ocr_unavailable`. It never fetches.
 
@@ -59,7 +62,30 @@ A scan is a file someone else made. Two attacks to know about: a picture header 
 - The child answers in bytes we check, never in pickle. The parent checks the sizes again and does not trust the child.
 - Only error codes leave, never a library's message.
 
-Reading the words (recognition) happens in the worker, not in a child. Its input has already been capped, and the job's own 300 second limit covers it. That is a gap to know about: a child per page would add about a second of model loading each time.
+Reading the words (recognition) happens in the worker, not in a child. That is a **known trade-off**. A child per page with its own memory ceiling would protect the worker, but it would load the model (about a second) each time. So recognition is limited in other ways, and its memory is measured and written down here.
+
+**Memory of recognition, as measured** (macOS, Apple silicon, peak of the whole process, 15 Dec 2026):
+
+| | Before the fix | After the fix |
+|---|---|---|
+| One ordinary scanned page (A4, 300 dpi) | about 2,470 MB (2,280 MB in a clean run) | about 1,190 MB |
+| The largest page the caps allow (40 million dots, dense text) | about 3,880 MB | about 1,150 MB |
+| A five-page deed, in one document | not measured | about 1,580 MB |
+
+The memory grows with the picture the detector is shown, and with how many lines are read at once. Three settings keep it down: a page bigger than A4 at 300 dpi (8.7 million dots) is shrunk to that size first (`image_prep.shrink`); the detector is shown at most 2,000 dots on its longer side (`MAX_SIDE`); and one line is read at a time (`REC_BATCH`). A test (`tests/readers/test_ocr_memory.py`) runs each case in a fresh process and fails above 1,500 MB. The benchmark was re-run with these settings, so the accuracy numbers below are for what ships.
+
+This is still more than the 1 GiB ceiling that the drawing child has, and it is the same worker that later holds the detector models (Task 10). If the panel asks, say so: recognition is capped but not sandboxed.
+
+Pages the worker holds are also capped: all the drawn pages of one document together may not pass 320 MB (`Limits.max_drawn_bytes`), because a crafted PDF could reuse one noisy picture on 30 large pages.
+
+## Odd pictures, and pages that gave nothing
+
+- A **16-bit grey** picture (a scanner or camera saves dots from 0 to 65,535) used to be read as a blank white page, because the usual conversion cuts every value above 255 to white. `page_images._grey` now scales such pictures down to 8 bits first.
+- A scanned page that gives no text is no longer silently empty. The result gets a `page_not_read` warning, and the `read` step of the trace says how many pages were `unread_pages`.
+
+## Models missing on a fresh checkout
+
+The `models/` folder is not in git. Tests that need to read a scan are **skipped, with the reason**, when the OCR models are not there, and the requirement report shows them as "not checked", not "met". `uv run padpp` will fetch them at start once Task 10's startup step is joined to this one (not done yet).
 
 ## Retrying
 
@@ -70,7 +96,7 @@ OCR can fail for reasons that go away (a busy machine). A failure is tried again
 1. `src/padpp/readers/document.py`: where a PDF page with no text, or a picture, goes to OCR.
 2. `src/padpp/readers/image_prep.py`: straighten and turn.
 3. `src/padpp/readers/ocr.py`: retrying, and one page read.
-4. `src/padpp/readers/ocr_rapidocr.py` and `src/padpp/setup_models.py`.
+4. `src/padpp/readers/ocr_rapidocr.py`, `ocr_models.py` and `src/padpp/setup_models.py`.
 5. `src/padpp/readers/page_images.py`: the limited child.
 6. `benchmarks/ocr_engines.py` (the rule is at the top), then `benchmarks/results/ocr_engines.md`.
 7. `tests/readers/test_scans.py`, `test_upright.py`, `test_straighten.py`, `test_scan_limits.py`.
@@ -93,5 +119,5 @@ Then run `uv run padpp` and upload `samples/bill_tangedco_scan.pdf`.
 - **How do you know the OCR is accurate?** We do not claim that. On made-up scans, 98% of values were read. Those are our own documents, so it is enough to choose a tool and no more.
 - **What if someone uploads a huge image?** Its header is checked before it is unpacked, it is drawn in a child with a time and memory limit, and it is refused with `too_large`. There is a test for each check, and each test fails if only that check is removed.
 - **Does OCR put personal details in the logs?** No. The libraries' loggers are silenced, errors leave as a code only, and a test checks that nothing is printed or logged while a scan is read.
-- **What about other Indian languages?** The engine can do Tamil and Telugu (measured). Hindi, Marathi and Kannada did not read well. Only English is switched on, since no document is routed by language yet.
+- **What about other Indian languages?** The engine read Tamil, Telugu, Hindi and Marathi well in a small test, and Kannada badly (57%). Only English is switched on, since no document is routed by language yet.
 - **How are word positions used?** Each word keeps its box, for blacking out images later. They are in dots of the page as it was read, after straightening and turning, so a later step that draws on the original must map them back. That is not done yet.

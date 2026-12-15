@@ -37,20 +37,18 @@ includes the clean-up. Loading the model is not counted.
 
 | engine | licence | system install needed | values read, as is | values read, cleaned up | scan, better run | bad, better run | word positions | seconds per page | Tamil | Telugu | Kannada | Hindi | Marathi | counts | result |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| RapidOCR | Apache-2.0 | no | 90.6% | 98.1% | 98.7% | 97.6% | yes | 1.24 | yes | yes | no: 52% read | no: 52% read | no: 78% read | 2510/2558 values, 60 documents | - |
+| RapidOCR | Apache-2.0 | no | 90.5% | 98.4% | 98.5% | 98.4% | yes | 0.66 | yes | yes | no: 57% read | yes | yes | 2518/2558 values, 60 documents | - |
 | Tesseract | Apache-2.0 | yes | - | - | - | - | - | - | - | - | - | - | - | - | not run: needs a system install |
-| docTR | Apache-2.0 | no | 90.4% | 96.8% | 98.4% | 95.3% | yes | 2.21 | no: 0% read | no: 0% read | no: 0% read | no: 0% read | no: 0% read | 2477/2558 values, 60 documents | - |
+| docTR | Apache-2.0 | no | 90.4% | 96.8% | 98.4% | 95.3% | yes | 2.27 | no: 0% read | no: 0% read | no: 0% read | no: 0% read | no: 0% read | 2477/2558 values, 60 documents | - |
 
 **Winner: RapidOCR. Image clean-up: on.** Versions: rapidocr 3.10.1, onnxruntime 1.32.0, python-doctr 1.2.0, torch 2.15.0, pytesseract 0.3.13, pymupdf 2.2.
 
 Pages: 6 templates x 5 seeds x 2 levels, rendered at 300 dpi. The 'values read' columns pool both levels.
 
-**How the rule was applied.** RapidOCR read the most values (98.1% with clean-up). docTR was within 2 points (96.8%) and, like RapidOCR, needs no system install, so rule 4 decided: RapidOCR supports two of the five Indian languages measured (Tamil and Telugu), docTR none. Clean-up raised RapidOCR's share from 90.6% to 98.1%, far over the 1-point bar, so it is on.
+RapidOCR ran with the settings the service ships (benchmarks/candidates/ocr_rapidocr.py imports them from the service): no line classifier, the detector shown 2,000 dots, one line recognised at a time. docTR and Tesseract ran with their own defaults.
 
-**Tesseract was not run.** It needs a system install (`brew install tesseract tesseract-lang`), and installing system software needs the owner's OK, so it was not installed. Its adapter is in `benchmarks/candidates/ocr_tesseract.py` and runs when a `tesseract` program is found. The rule ranks a system install lower, but it can still win on values read: it was never measured, so it is not ranked. The design document's earlier trial gave Tesseract 85% on normal scans and 45% on bad ones. Those are not this benchmark's numbers.
+Tesseract was not run: it needs a system install, and none was made. Its adapter runs when a `tesseract` program is found, and then it is ranked like the others.
 
-**Languages.** Measured on three short generic lines each, drawn in a macOS system font. The Indian-language models are not the ones the service uses: RapidOCR downloaded them for this test (PP-OCRv5 for Tamil, Telugu and Devanagari, PP-OCRv4 for Kannada). The service ships the English model only, because nothing yet asks for another language. Hindi and Marathi read 52% and 78% of the letters, and Kannada came out as the wrong letters, so those three count as not supported. docTR's pre-trained models read Latin letters only, so its 0% is expected. Three lines is a small test.
+Languages are measured on three short generic lines each, in a macOS system font. The Indian-language models RapidOCR used here were downloaded for this test and are not the ones the service ships (English only).
 
-**Weak numbers.** 2% of values were still not read (48 of 2,558). Seconds per page (1.24 for RapidOCR, 2.21 for docTR) include 300-dpi clean-up and are for one M-series Mac. Time per page in the earlier trial was 0.5 to 0.7 s without clean-up. The documents are made up by us, so this is enough to choose a tool and not to claim accuracy.
-
-The table was written from the saved JSON after the run's own table-writing step crashed on the Tesseract row (its columns differ). The numbers are unchanged. `table_rows` in `benchmarks/ocr_engines.py` fixes that for the next run.
+Nothing in this file or in the .json was edited by hand. Both are written by this program, and the full output of the run is in ocr_engines.raw.txt.

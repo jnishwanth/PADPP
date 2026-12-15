@@ -22,9 +22,9 @@ from tests.plugin import pending, req
 # Each kind of file the brief names, the task that can read it, and a sample of it.
 FILES = {
     "digital PDF": (9, lambda: make("bill_bescom", 1)),
-    "scanned PDF": (9, lambda: make("bill_tangedco_scan", 1)),
-    "PNG": (9, lambda: as_image(make("bill_tangedco_scan", 1), "PNG")),
-    "JPG": (9, lambda: as_image(make("bill_tangedco_scan", 1), "JPEG")),
+    "scanned PDF": (15, lambda: make("bill_tangedco_scan", 1)),
+    "PNG": (15, lambda: as_image(make("bill_tangedco_scan", 1), "PNG")),
+    "JPG": (15, lambda: as_image(make("bill_tangedco_scan", 1), "JPEG")),
     "DOCX": (9, lambda: as_docx(digital("bill_bescom", 1))),
     "CSV": (17, lambda: table_as(make("table_customers", 1), "csv")),
     "XLSX": (17, lambda: make("table_customers", 1)),
@@ -56,7 +56,7 @@ MEETING = unrelated(
 @pytest.mark.parametrize(
     "kind",
     [
-        pytest.param(kind, marks=pending(f"Task {task}") if task > 9 else ())
+        pytest.param(kind, marks=pending(f"Task {task}") if task > 15 else ())
         for kind, (task, _) in FILES.items()
     ],
 )
