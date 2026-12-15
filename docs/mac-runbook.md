@@ -45,9 +45,9 @@ What was seen without models on Linux (so the numbers will differ on your Mac):
   or the PDF sandbox tests, which also fail on `main` on Linux.
 - Look first at any failure in `tests/acceptance/test_gateway.py` and
   `tests/acceptance/test_privacy.py`: those are the LEAK-1, GW-2 and PII-3/PII-5 proofs.
-- Known open problem: **deed prices (LEAK-1).** With the rules switched off, the sale price,
-  stamp duty and registration fee of a deed are found by nothing else, so they reach the local
-  LLM. The tests count them as personal values. Being fixed on `duet/finish` now.
+- The Task 14 acceptance tests lost their `@pending` marks on duet/finish. 20 of them could not
+  pass here only because the name-finding models were missing (see docs/build-log.md, last
+  entry). On the Mac they must pass; a failure there is real and worth a look before you submit.
 
 ## 5. Start Splash and run the evaluation (Task 20)
 
