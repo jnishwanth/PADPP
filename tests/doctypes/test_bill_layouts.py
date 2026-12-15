@@ -207,3 +207,57 @@ def test_if_the_name_line_is_missing_the_first_address_line_is_not_the_name():
 def test_a_name_with_no_address_under_it_gives_the_name_and_no_address():
     got = read([BESCOM], [HEAD], [(50, "ASHA RAO")], [(50, "Tariff"), (250, "LT-1")])
     assert got["consumer_name"] == "ASHA RAO" and got["service_address"] is None
+
+
+# ---- 5. An address that is cut short must say so ----
+
+LABELLED_ADDRESS = [
+    [(50, "Consumer Name"), (250, "ASHA RAO")],
+    [(50, "Service Address"), (250, "FLAT 4, GREEN APARTMENTS,")],
+    [(250, "12 MG ROAD,")],
+    [(250, "BENGALURU - 560001")],
+]
+WHOLE = "FLAT 4, GREEN APARTMENTS, 12 MG ROAD, BENGALURU - 560001"
+
+
+@pytest.mark.parametrize("pitch", [11.0, 12.0, 14.0, 16.0, 20.0])
+def test_an_address_joins_whatever_the_line_pitch(pitch):
+    assert read(*LABELLED_ADDRESS, pitch=pitch)["service_address"] == WHOLE
+
+
+@pytest.mark.parametrize("pitch", [11.0, 12.0, 14.0, 16.0])
+def test_a_stacked_address_joins_whatever_the_line_pitch(pitch):
+    got = read(
+        [BESCOM],
+        [HEAD],
+        [(50, "ASHA RAO")],
+        [(50, "FLAT 4, GREEN APARTMENTS,")],
+        [(50, "BENGALURU - 560001")],
+        (6, [(50, "Meter Readings for Meter ID ZZ1")]),  # after a blank line
+        pitch=pitch,
+    )
+    assert got["service_address"] == "FLAT 4, GREEN APARTMENTS, BENGALURU - 560001"
+
+
+def test_the_next_row_of_values_is_not_joined_even_when_it_is_close():
+    got = read(
+        [(50, "Service Address"), (250, "FLAT 4, GREEN APARTMENTS, BENGALURU - 560001")],
+        [(50, "Billing Period Start"), (250, "17-05-2026")],
+        pitch=14.0,
+        height=11.0,
+    )
+    assert got["service_address"] == "FLAT 4, GREEN APARTMENTS, BENGALURU - 560001"
+
+
+def test_a_page_with_no_word_boxes_gives_the_first_line_but_asks_for_a_look():
+    from tests.doctypes.conftest import text_page
+
+    text = "Service Address     FLAT 4, GREEN APARTMENTS,\n                    BENGALURU - 560001"
+    field = EB.extract(RawDocument([text_page(text)]))["service_address"]
+    assert field.value == "FLAT 4, GREEN APARTMENTS,"
+    assert field.needs_review and field.confidence < 0.75
+
+
+def test_a_page_with_boxes_does_not_ask_for_a_look():
+    field = EB.extract(doc(*LABELLED_ADDRESS))["service_address"]
+    assert field.value == WHOLE and not field.needs_review and field.confidence == 0.95

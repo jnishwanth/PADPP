@@ -9,6 +9,7 @@ below the last line joined. Words of other columns are stepped over.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import pairwise
 from statistics import median
 
 from padpp.models import Page, Word
@@ -16,8 +17,11 @@ from padpp.readers.layout import COLUMN_GAP
 
 # Two edges are the same if they are within this share of a line's height.
 EDGE_TOLERANCE = 0.25
-# The next line of one block starts at most this share of a line's height below the last.
+# The next line of one block starts at most this share of a line's height below the last, or
+# this share of the page's usual distance from one line to the next, whichever is more. The
+# second matters where lines are set loosely: a 9-point line on a 14-point pitch has a gap of 5.
 MAX_GAP = 0.5
+PITCH_SHARE = 0.6
 # Words further apart than this many line heights are in different cells, as the text's gap of
 # COLUMN_GAP characters is. A character is about half a line's height wide.
 CELL_GAP = COLUMN_GAP * 0.5
@@ -71,6 +75,7 @@ def lines_below(
     anchor_row = page.text.count("\n", 0, start)
     height = median(w.box[3] - w.box[1] for w in _words_in(page, start, end))
     tolerance = EDGE_TOLERANCE * height
+    max_gap = max(MAX_GAP * height, PITCH_SHARE * _pitch(page, height))
     bottom = anchor[3]
     joined: list[Segment] = []
     for row in _rows(page):
@@ -78,7 +83,7 @@ def lines_below(
             continue
         cells = _cells([w for _, w in row], height)
         top = min(cell[0].box[1] for cell in cells)
-        if top - bottom > MAX_GAP * height:
+        if top - bottom > max_gap:
             break
         candidate = next(
             (
@@ -96,7 +101,7 @@ def lines_below(
             for cell in cells
         ):
             break
-        if candidate[0].box[1] - bottom > MAX_GAP * height:
+        if candidate[0].box[1] - bottom > max_gap:
             break
         ends_here = False
         if stop is not None:
@@ -117,6 +122,13 @@ def lines_below(
             break
         bottom = max(w.box[3] for w in candidate)
     return joined
+
+
+def _pitch(page: Page, height: float) -> float:
+    """The usual distance from the top of one line to the top of the next on this page."""
+    tops = sorted({round(min(w.box[1] for _, w in row), 1) for row in _rows(page)})
+    steps = [b - a for a, b in pairwise(tops) if b - a > 0.3 * height]
+    return median(steps) if steps else 0.0
 
 
 def _words_in(page: Page, start: int, end: int) -> list[Word]:

@@ -6,7 +6,7 @@ the value beside or below it, and check it has the shape of that field.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -48,6 +48,9 @@ FIELDS = (
     FieldSpec("arrears", "amount", required=False),
     FieldSpec("total_amount", "amount"),
 )
+# How far to trust a value that may be only part of what is printed. Below REVIEW (0.75), so a
+# person is asked to look, and above ASK_LLM (0.6), because an LLM would see only the same text.
+UNVERIFIED = 0.7
 _SPECS = {spec.name: spec for spec in FIELDS}
 
 
@@ -56,6 +59,9 @@ class _Found:
     value: object
     confidence: float
     scan: bool
+    # True when the value may be only part of what is printed: a wrapped address read from a
+    # page that has no word boxes cannot be joined, so only its first line is here.
+    unverified: bool = False
 
 
 class EbBill:
@@ -260,11 +266,12 @@ class EbBill:
             more = (
                 [] if cut or not box else lines_below(page, *first, column_from=column, stop=starts)
             )
-            return _joined(
+            joined = _joined(
                 [raw, *(s.text for s in more)],
                 [hit.confidence, *(s.confidence for s in more)],
                 page,
             )
+            return replace(joined, unverified=box is None)
         return None
 
     def _stacked(self, pages: list[Page], board: Board):
@@ -337,7 +344,10 @@ def _field(spec: FieldSpec, found: _Found | None) -> Field:
     if found is None or found.value is None:
         return Field(None, 0.0, Source.deterministic, spec.kind)
     source = Source.ocr_rule if found.scan else Source.deterministic
-    return Field(found.value, base_confidence(source, found.confidence), source, spec.kind)
+    confidence = base_confidence(source, found.confidence)
+    if found.unverified:
+        return Field(found.value, min(confidence, UNVERIFIED), source, spec.kind, needs_review=True)
+    return Field(found.value, confidence, source, spec.kind)
 
 
 def _language(page: Page) -> Language:
