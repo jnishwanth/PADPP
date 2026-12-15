@@ -12,13 +12,12 @@ nothing else. The error's own message may quote the document.
 import time
 from collections import Counter
 from contextlib import contextmanager
-from datetime import date
-from decimal import Decimal
 
 from padpp.classify.classifier import classify
 from padpp.confidence import after_checks, gaps
-from padpp.models import DocType, Field, Issue, Kind, Sensitivity
+from padpp.models import DocType, Field, Issue, Sensitivity
 from padpp.privacy.cleaner import DetectionUnavailable, clean, neutralise
+from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
 from padpp.privacy.sensitivity import decide_sensitivity
 from padpp.privacy.tokens import TokenBook
 from padpp.readers.base import ReadError
@@ -78,9 +77,9 @@ class Pipeline:
             # what a document prints as a token is never one of ours.
             text = neutralise(doc.text)
             language = doc.pages[0].language if doc.pages else "en"
-            allowed = _allowed(fields)
-            found = services.finder.find(text, language, known=_known(fields), allowed=allowed)
-            kinds = {f.kind for f in found} | _kinds(fields)
+            allowed = allowed_of(fields)
+            found = services.finder.find(text, language, known=known_of(fields), allowed=allowed)
+            kinds = {f.kind for f in found} | kinds_of(fields)
             level = max(
                 handler.base_sensitivity,
                 decide_sensitivity(found_type, kinds, handler.base_sensitivity),
@@ -118,7 +117,7 @@ class Pipeline:
         for name, field in fields.items():
             token, value = None, json_value(field.value)
             if field.kind is not None and field.value is not None:
-                original = _as_text(field.value)
+                original = as_text(field.value)
                 token = book.token_for(field.kind, original)
                 how = rules.rule(field.kind, level).output
                 value = {"token": token, "mask": rules.mask(field.kind, original), "remove": None}[
@@ -142,40 +141,3 @@ class Pipeline:
             raise StepFailed(name, type(crash).__name__) from None
         record["ms"] = int((time.monotonic() - started) * 1000)
         trace.append(record)
-
-
-def _as_text(value: object) -> str:
-    return f"{value:.2f}" if isinstance(value, Decimal) else str(value)
-
-
-def _known(fields: dict[str, Field]) -> list[tuple[Kind, str]]:
-    """The personal values the rules read, so that every other place they are printed is hidden."""
-    return [
-        (field.kind, _as_text(field.value))
-        for field in fields.values()
-        if field.kind is not None and field.value is not None
-    ]
-
-
-def _kinds(fields: dict[str, Field]) -> set[Kind]:
-    return {kind for kind, _ in _known(fields)}
-
-
-def _allowed(fields: dict[str, Field]) -> frozenset[str]:
-    """The digits of the dates and amounts the rules recognised, so that the finder's safety net
-    does not hide them as unexplained numbers. An ID the detectors know is never let off by
-    this: the net only looks at what no detector has already found."""
-    digits = set()
-    for field in fields.values():
-        value = field.value
-        if isinstance(value, Decimal):
-            digits |= {_digits(f"{value:.2f}"), _digits(f"{value.normalize():f}")}
-        elif isinstance(value, date):
-            # Printed day first, year first or month first: the digits are the same dates.
-            d, m, y = f"{value.day:02d}", f"{value.month:02d}", f"{value.year:04d}"
-            digits |= {d + m + y, y + m + d, m + d + y}
-    return frozenset(digits)
-
-
-def _digits(text: str) -> str:
-    return "".join(c for c in text if c.isdigit())
