@@ -112,3 +112,44 @@ def test_a_page_with_many_words_is_built_quickly(count):
         for i in range(count)
     ]
     assert len(build_page(PageWords(600, 800, words), 1, False).words) == count
+
+
+# ---- Where a line starts ----
+
+
+def row_of(top: float, *at: tuple[str, float]):
+    """Words of 6 points a character, side by side from the given left edges."""
+    return [(text, (left, top, left + 6 * len(text), top + 12)) for text, left in at]
+
+
+def test_a_heading_with_no_word_at_the_left_stays_above_its_values():
+    # The Tamil Nadu energy table: "Reading Date Status" starts in the second column.
+    page = page_of(
+        *row_of(100, ("Reading", 300), ("Date", 400), ("Status", 500)),
+        *row_of(120, ("Final", 50), ("23,461", 300), ("24-09-2026", 400), ("Normal", 500)),
+    )
+    head, value = page.text.split("\n")
+    assert head.index("Reading") == value.index("23,461")
+    assert head.index("Date") == value.index("24-09-2026")
+    assert head.index("Status") == value.index("Normal")
+
+
+def test_a_line_in_the_right_hand_box_keeps_its_indent():
+    # Address line 3 sits in the right-hand box. It must not read as if it were in the left one.
+    page = page_of(
+        *row_of(100, ("Section", 50), ("PERUNDURAI", 200), ("Address", 300), ("FLAT", 400)),
+        *row_of(140, ("PERUNDURAI,", 400), ("ERODE", 470)),
+    )
+    above, below = page.text.split("\n")
+    assert below.startswith(" " * 3)
+    assert below.index("PERUNDURAI,") == above.index("FLAT")
+
+
+def test_the_leftmost_word_on_the_page_is_not_indented():
+    page = page_of(*row_of(100, ("Name", 50)), *row_of(120, ("Total", 50), ("878", 300)))
+    assert all(not line.startswith(" ") for line in page.text.split("\n"))
+
+
+def test_offsets_still_find_each_word_when_lines_are_indented():
+    page = page_of(*row_of(100, ("Name", 50)), *row_of(120, ("Tariff", 300), ("LT-1", 400)))
+    assert [page.text[w.start : w.end] for w in page.words] == ["Name", "Tariff", "LT-1"]

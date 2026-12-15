@@ -29,10 +29,12 @@ def build_page(words: PageWords, number: int, is_scan: bool, language: str = "en
 
     Words whose middles are within half a line height share a line. A normal gap becomes one
     space. A gap between columns becomes at least three, and puts the next word where it sat
-    on the page, so values under a heading line up with it.
+    on the page, so values under a heading line up with it. A line that starts away from the
+    left edge of the page starts with spaces, for the same reason.
     """
     usable = [w for w in map(_squeezed, words.words) if w.text]
     char_width = _char_width(usable)
+    page_left = min((w.box[0] for w in usable), default=0.0)
     lines: list[str] = []
     placed: list[Word] = []
     offset = 0  # where the current line starts in the text of the whole page
@@ -40,7 +42,11 @@ def build_page(words: PageWords, number: int, is_scan: bool, language: str = "en
         text = ""
         for i, word in enumerate(row):
             if i:
-                text += " " * _padding(word, row[i - 1], row[0].box[0], len(text), char_width)
+                text += " " * _padding(word, row[i - 1], page_left, len(text), char_width)
+            else:
+                # A line that starts mid-page (a heading over the right-hand column, the
+                # last line of an address in a box) keeps its indent.
+                text += " " * _indent(word, page_left, char_width)
             start = offset + len(text)
             text += word.text
             placed.append(Word(word.text, start, start + len(word.text), word.box, word.confidence))
@@ -76,11 +82,15 @@ def _rows(words: list[RawWord]) -> list[list[RawWord]]:
     return [sorted(row, key=lambda w: w.box[0]) for row in rows]
 
 
+def _indent(word: RawWord, page_left: float, char_width: float) -> int:
+    return min(MAX_PADDING, max(0, round((word.box[0] - page_left) / char_width)))
+
+
 def _padding(word: RawWord, before: RawWord, left: float, used: int, char_width: float) -> int:
     gap = (word.box[0] - before.box[2]) / char_width
     if gap < COLUMN_GAP:
         return max(1, round(gap))
-    # Counting from where the line began, not from the last word, so that a mistake in one
+    # Counting from the left edge of the page, not from the last word, so that a mistake in one
     # word's width does not carry along the line.
     wanted = round((word.box[0] - left) / char_width) - used
     return min(MAX_PADDING, max(COLUMN_GAP, wanted))
