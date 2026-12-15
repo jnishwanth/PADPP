@@ -12,9 +12,16 @@ import pytest
 
 from synthetic.common import Truth
 from tests.helpers import assert_no_pii
-from tests.plugin import REPO, read_requirements, status_of
+from tests.plugin import REPO, read_requirements, status_of, tagged_tests
 
 ROWS = read_requirements(REPO / "docs/requirements.md")
+NEEDS_A_TEST = {r.id for r in ROWS if r.task.isdigit() and not r.id.startswith("DOC-")}
+
+
+@pytest.fixture(scope="module")
+def tagged():
+    """Every test in tests/acceptance, with its requirement IDs and the task it waits for."""
+    return tagged_tests(REPO / "tests/acceptance")
 
 
 def truth_with(pii: list[tuple[str, str]]) -> Truth:
@@ -29,6 +36,21 @@ def test_the_list_is_read_whole():
     assert {r.id for r in ROWS if not r.task.isdigit()} == {"PII-6"}  # a bonus, with no test yet
     leak = next(r for r in ROWS if r.id == "LEAK-1")  # its row is in bold
     assert (leak.requirement, leak.task) == ("No sensitive value reaches an LLM", "18")
+
+
+def test_every_requirement_has_a_test(tagged):
+    assert {i for t in tagged for i in t.requirement_ids} == NEEDS_A_TEST
+
+
+def test_every_requirement_test_says_what_it_proves(tagged):
+    assert [t.nodeid for t in tagged if not t.requirement_ids] == []
+
+
+def test_no_test_is_left_pending_past_its_task(tagged):
+    """The list names the last task a requirement needs, so a mark may be earlier, never later."""
+    last_task = {r.id: int(r.task) for r in ROWS if r.task.isdigit()}
+    late = [t for t in tagged if t.task and any(t.task > last_task[i] for i in t.requirement_ids)]
+    assert late == []
 
 
 # ---- The leak check ----

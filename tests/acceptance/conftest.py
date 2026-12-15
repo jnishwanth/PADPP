@@ -22,6 +22,7 @@ also rely on the following, which the plan doesn't spell out:
 - Each LLM call is logged as `event: llm_call`, and each use of real values as
   `event: rehydrate`. Log fields come from the list in test_operations.py.
 - Settings `PADPP_KEEP_ORIGINALS_HOURS` and `PADPP_KEEP_VAULT_DAYS` set how long things are kept.
+- If `Services` has a `close()`, it is called when a test is done with the service.
 - The data is in a SQLite file in the data folder, with a `vault` table that has a
   `document_id` column.
 
@@ -188,7 +189,10 @@ class Service:
     def restart(self) -> None:
         """Start again on the same data, reading settings and config afresh."""
         if self._running is not None:
-            self._running[1].close()
+            services, http, _ = self._running
+            http.close()
+            if hasattr(services, "close"):
+                services.close()
         self._running = None
 
     def close(self) -> None:
