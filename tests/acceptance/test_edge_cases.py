@@ -11,7 +11,7 @@ from PIL import ImageDraw, ImageFilter
 from synthetic.common import in_words, rupees
 from synthetic.generate import Sample, make
 from tests.helpers import as_image, digital, flat_fields, redraw, share_right, wrong_fields
-from tests.plugin import pending, req
+from tests.plugin import req
 
 # ---- EDGE-1: turned and tilted scans ----
 

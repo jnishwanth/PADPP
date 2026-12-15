@@ -432,7 +432,9 @@ def test_a_boundary_keeps_its_words_and_hides_the_names_and_numbers_inside(servi
     document_id = submit(services, sample)
     result = Pipeline(services).process(document_id)
     north, south = result.fields["boundaries.north"], result.fields["boundaries.south"]
-    assert re.fullmatch(r"Plot No\. <PLOT_NO_\d+> belonging to Thiru\. <PERSON_\d+>", north.value), north
+    assert re.fullmatch(
+        r"Plot No\. <PLOT_NO_\d+> belonging to Thiru\. <PERSON_\d+>", north.value
+    ), north
     assert south.value == "20 feet wide road" and south.token is None
     assert not north.needs_review
     real = rehydrate(result, services.vault.load(document_id))

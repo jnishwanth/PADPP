@@ -26,8 +26,8 @@ from padpp.models import DocType, Field, Issue, Sensitivity, Source
 from padpp.privacy.cleaner import DetectionUnavailable, clean
 from padpp.privacy.crypto import KeyGone
 from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
-from padpp.privacy.inline import hide_inside
 from padpp.privacy.fingerprints import id_fingerprints
+from padpp.privacy.inline import hide_inside
 from padpp.privacy.searched import search
 from padpp.privacy.sensitivity import decide_sensitivity
 from padpp.privacy.tables import hide_found_columns, hide_in_table
@@ -166,9 +166,7 @@ class Pipeline:
                 elif wanted and handler.uses_llm:
                     specs = {spec.name: spec for spec in handler.fields}
                     answer = services.gateway.ask(
-                        GapRequest(
-                            document_id, level, tuple(specs[n] for n in wanted), clean_text
-                        )
+                        GapRequest(document_id, level, tuple(specs[n] for n in wanted), clean_text)
                     )
                     # A blocked call sent nothing. Any other outcome means a model was sent the text.
                     record["used"] = not answer.outcome.startswith("blocked")

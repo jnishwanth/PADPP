@@ -268,9 +268,7 @@ LEVELS = [
         marks=pending("Task 14"),
     ),
     pytest.param("RESTRICTED", "local", "cleaned", bill_with_a_pan, marks=pending("Task 14")),
-    pytest.param(
-        "RESTRICTED", "local", "cleaned", lambda: make("deed_simple", 1)
-    ),
+    pytest.param("RESTRICTED", "local", "cleaned", lambda: make("deed_simple", 1)),
 ]
 
 

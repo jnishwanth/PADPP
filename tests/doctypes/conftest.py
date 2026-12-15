@@ -22,7 +22,6 @@ def text_page(text: str, confidence: float = 1.0, is_scan: bool = False) -> Page
 def read():
     """Read a made-up sample the way the service will, with the reader chosen in config."""
     from padpp.readers.document import load_tools, read_document
-
     from tests.acceptance.conftest import MODELS
 
     # Scans need the OCR model files: PADPP_MODELS_FOLDER, as for the acceptance tests.
