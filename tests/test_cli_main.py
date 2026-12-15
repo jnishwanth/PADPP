@@ -31,6 +31,8 @@ def start_in(tmp_path, env, monkeypatch):
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(cli, "setup", lambda: None)  # leave the test run's logging alone
+    # The models are 2 GB. The tests below are not about fetching them.
+    monkeypatch.setattr(cli, "ensure_models", lambda folder: None)
     return tmp_path
 
 
@@ -156,3 +158,35 @@ def test_the_worker_is_started_with_ctrl_c_ignored_and_the_parent_gets_it_back(m
     cli.start_worker(settings)
     assert seen == [signal.SIG_IGN]
     assert signal.getsignal(signal.SIGINT) is before
+
+
+def test_the_models_are_fetched_at_startup_from_the_models_folder(
+    start_in, env, monkeypatch, capsys
+):
+    asked = []
+    monkeypatch.setattr(cli, "ensure_models", asked.append)
+    monkeypatch.setattr(cli, "start_worker", lambda settings: FakeWorker())
+    monkeypatch.setattr(cli.uvicorn, "run", lambda *a, **k: None)
+    monkeypatch.setenv("PADPP_MODELS_FOLDER", str(start_in / "m"))
+    assert cli.main() == 0
+    assert asked == [start_in / "m"]
+
+
+def test_models_that_cannot_be_fetched_are_logged_and_the_service_still_starts(
+    start_in, monkeypatch, capsys
+):
+    """No model means no LLM call is allowed, but the rules still work."""
+
+    def down(folder):
+        raise cli.ModelsUnavailable(f"could not reach the hub for {SECRET_WORDS}")
+
+    monkeypatch.setattr(cli, "ensure_models", down)
+    monkeypatch.setattr(cli, "start_worker", lambda settings: FakeWorker())
+    monkeypatch.setattr(cli.uvicorn, "run", lambda *a, **k: None)
+    assert cli.main() == 0
+    out = capsys.readouterr()
+    assert SECRET_WORDS not in out.err and out.out == ""
+    events = [json.loads(line) for line in out.err.splitlines()]
+    [lost] = [e for e in events if e["event"] == "models_unavailable"]
+    assert lost["level"] == "warning" and lost["error"] == "ModelsUnavailable"
+    assert "started" in [e["event"] for e in events]
