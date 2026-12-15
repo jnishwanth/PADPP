@@ -267,7 +267,7 @@ class EbBill:
             part = None
             for page in pages:
                 if hit := self._hit(page, spec, [label]):
-                    part = (hit[0], hit[1], page.is_scan)
+                    part = (hit[0], hit[1], page.is_scan, hit[2].doubtful)
                     break
             if part is None:
                 return None  # half a sum is a wrong number, so it is no number
@@ -276,6 +276,7 @@ class EbBill:
             sum((p[0] for p in parts), Decimal(0)),
             min(p[1] for p in parts),
             any(p[2] for p in parts),
+            doubtful=any(p[3] for p in parts),
         )
 
     def _period(self, pages: list[Page], spec: FieldSpec, board: Board | None) -> _Found | None:

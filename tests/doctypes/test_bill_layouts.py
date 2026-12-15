@@ -632,3 +632,61 @@ def test_the_same_two_columns_with_a_label_we_do_not_know_are_flagged_not_guesse
 def test_a_name_with_nothing_below_it_is_not_flagged():
     got = extract([(50, "Consumer Name"), (250, "ASHA RAO")])
     assert got["consumer_name"].value == "ASHA RAO" and not got["consumer_name"].needs_review
+
+
+# ---- R4. Two amounts on one row ----
+
+
+def test_two_amounts_with_nothing_to_say_which_is_the_charge_are_flagged():
+    # Current and previous period, say. 280.00 is not the charge, or not obviously.
+    got = extract([(50, "Fixed Charges"), (250, "300.00"), (320, "280.00")])
+    settled(got["fixed_charges"], Decimal("300.00"))
+    assert got["fixed_charges"].needs_review
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [
+        [(250, "2"), (300, "150"), (370, "300.00")],
+        [(250, "104"), (300, "@"), (320, "5.80"), (370, "603.20")],
+        [(250, "104"), (300, "at"), (320, "5.80"), (370, "603.20")],
+        [(250, "104 kWh"), (330, "5.80"), (370, "603.20")],
+        [(250, "104"), (290, "kWh"), (330, "5.80"), (380, "603.20")],
+        [(250, "104"), (300, "5.80/kWh"), (370, "603.20")],
+    ],
+)
+def test_a_quantity_and_a_rate_before_the_amount_are_not_a_second_amount(cells):
+    got = extract([(50, "Energy Charges"), *cells])
+    assert got["energy_charges"].value in (Decimal("300.00"), Decimal("603.20"))
+    assert not got["energy_charges"].needs_review
+
+
+def test_a_quantity_with_a_rate_that_has_no_mark_is_flagged_not_trusted():
+    got = extract([(50, "Energy Charges"), (250, "104"), (300, "5.80"), (370, "603.20")])
+    settled(got["energy_charges"], Decimal("603.20"))
+
+
+def test_an_integer_then_a_dash_then_an_amount_is_flagged_not_read_as_the_integer():
+    # "104" is a quantity, the dash ends the run, and the amount comes last. The rule cannot be
+    # sure the dash is not a column break, so it asks.
+    got = extract([(50, "Energy Charges"), (250, "104"), (300, "—"), (400, "603.20")])
+    settled(got["energy_charges"], Decimal("603.20"))
+    assert got["energy_charges"].value != Decimal(104) or got["energy_charges"].needs_review
+
+
+def test_a_box_beside_the_row_is_still_not_part_of_it():
+    got = extract(
+        [
+            (50, "Energy charges (HSN 2716)"),
+            (230, "2,152.90"),
+            (330, "Balance as of 01-04-2026"),
+            (480, "3,200.00"),
+        ]
+    )
+    assert got["energy_charges"].value == Decimal("2152.90")
+    assert not got["energy_charges"].needs_review
+
+
+def test_a_whole_rupee_amount_with_nothing_after_it_is_fine():
+    got = extract([(50, "Net Payable Amount"), (350, "1113")])
+    assert got["total_amount"].value == Decimal(1113) and not got["total_amount"].needs_review

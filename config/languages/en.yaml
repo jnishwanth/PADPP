@@ -107,6 +107,15 @@ unit_words:
   - unit
   - units
 
+# Words that mark a rate in "104 kWh at Rs 5.80 per unit". With the unit words they tell a quantity
+# and a rate from the amount at the end of a row.
+rate_words:
+  - at
+  - per
+  - rs
+  - inr
+  - x
+
 # Words that suggest a document is of a type, with a weight each. The classifier adds up the
 # weights of the words it finds. Every word here must be a whole word or phrase of the text.
 keywords:

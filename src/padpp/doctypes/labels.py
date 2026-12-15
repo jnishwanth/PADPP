@@ -15,6 +15,8 @@ from padpp.models import Page
 
 _CELL = re.compile(r"\S+(?: \S+)*")  # words one space apart make one cell
 _HAS_DIGIT = re.compile(r"\d")
+_TWO_DECIMALS = re.compile(r"\.\d{2}(?!\d)")
+_NUMBER = re.compile(r"[\d.,]+")
 # A mark between a label and its value. A colon or equals sign may touch the value. A dash is
 # a separator only when it stands alone: "- 300.00" is 300.00, but "-1,020.89" is a minus.
 _SEPARATOR = re.compile(r"(?:\s*[:=]\s*|\s*[-\u2013\u2014]\s+)+")
@@ -91,14 +93,18 @@ def find_labelled(
     the packaged config/languages/.
     """
     accept = accept or (lambda raw: bool(_HAS_DIGIT.search(raw)))
+    language = language or _language(page)
     for label in labels:
         for start, end, taken_off in label_spans(page, label, language):
-            right = _value_right(page, start, end, label, accept, last_in_run)
+            right = _value_right(page, start, end, label, accept, last_in_run, language)
             hit = right or _value_below(page, start, end, accept)
             if hit:
-                doubtful = False
+                *hit, doubtful = hit
                 if right and is_heading is not None:
-                    hit, doubtful = _heading_or_value(page, start, end, hit, accept, is_heading)
+                    hit, guessed = _heading_or_value(
+                        page, start, end, tuple(hit), accept, is_heading
+                    )
+                    doubtful = doubtful or guessed
                 return LabelHit(
                     *hit, label_start=start, label_end=end, deducted=taken_off, doubtful=doubtful
                 )
@@ -122,9 +128,7 @@ def _cells(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
         yield found.start(), found.end()
 
 
-def _value_right(
-    page: Page, start, end, label: str, accept, last_in_run: bool
-) -> tuple[str, int, int, float] | None:
+def _value_right(page: Page, start, end, label: str, accept, last_in_run: bool, language):
     text = page.text
     line_end = text.find("\n", end)
     line_end = len(text) if line_end < 0 else line_end
@@ -132,21 +136,71 @@ def _value_right(
     # "No." ends with a point that is the label's, not the value's.
     if label[-1:].isalpha() and text[at : at + 1] == ".":
         at += 1
-    best = None
+    cells = []
     for cell_start, cell_end in _cells(text, at, line_end):
         raw = text[cell_start:cell_end]
         if lead := _SEPARATOR.match(raw):
             raw = raw[lead.end() :]
-        if raw and accept(raw):
-            best = (raw, cell_end - len(raw), cell_end)
-            if not last_in_run:
-                break
-        elif best:
-            break
-    if best is None:
+        cells.append((raw, cell_end - len(raw), cell_end))
+    if not last_in_run:
+        for raw, cell_start, cell_end in cells:
+            if raw and accept(raw):
+                return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end), False
         return None
-    raw, cell_start, cell_end = best
-    return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end)
+    return _last_amount(page, cells, accept, language)
+
+
+def _last_amount(page: Page, cells, accept, language):
+    """The amount at the end of a row that may carry a quantity and a rate before it, and
+    whether that choice is a guess.
+
+    The row is read from the first acceptable cell on. A cell that holds only numbers and
+    rate or unit words ("@", "kWh", "Rs 5.80 per unit") is a connector: it is stepped over. Any
+    other cell that is not acceptable ends the run. The value is the last acceptable cell.
+    It is a guess (flagged) when:
+
+    - an earlier cell in the run has two decimals, as an amount has, and nothing beside it
+      says it is a rate: "300.00  280.00" may be this period and the last;
+    - the value is a whole number, and a cell with two decimals follows after something that
+      is not a label: "2  -  300.00".
+    """
+    words = (language.rate_words | language.unit_words) if language else frozenset()
+    kinds = [_kind(raw, accept, words) for raw, _, _ in cells]
+    first = next((i for i, kind in enumerate(kinds) if kind == "value"), None)
+    if first is None:
+        return None
+    last, end = first, first
+    while end < len(cells) and kinds[end] in ("value", "connector"):
+        if kinds[end] == "value":
+            last = end
+        end += 1
+    doubt = False
+    for i in range(first, last):
+        if kinds[i] == "value" and _TWO_DECIMALS.search(cells[i][0]):
+            beside = [kinds[j] for j in (i - 1, i + 1) if 0 <= j < len(cells)]
+            doubt = doubt or "connector" not in beside
+    if not _TWO_DECIMALS.search(cells[last][0]):
+        for j in range(end, len(cells)):
+            if _TWO_DECIMALS.search(cells[j][0]) and kinds[j] == "value":
+                between = kinds[end:j]
+                doubt = doubt or "label" not in between
+                break
+    raw, cell_start, cell_end = cells[last]
+    return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end), doubt
+
+
+def _kind(raw: str, accept, words) -> str:
+    """value (acceptable), connector (numbers and rate or unit words only), label (some other
+    word) or other (no letters and not acceptable, like a dash)."""
+    if raw and accept(raw):
+        return "value"
+    tokens = [t for t in re.split(r"[\s/()]+", raw.casefold()) if t]
+    only_numbers_and_rate_words = all(
+        _NUMBER.fullmatch(t) or t == "@" or t in words for t in tokens
+    )
+    if tokens and only_numbers_and_rate_words and any(not _NUMBER.fullmatch(t) for t in tokens):
+        return "connector"
+    return "label" if re.search(r"[^\W\d_]", raw) else "other"
 
 
 def _cell_under(page: Page, start: int, end: int) -> tuple[str, int, int] | None:
@@ -205,4 +259,4 @@ def _value_below(page: Page, start, end, accept) -> tuple[str, int, int, float] 
     if best is None:
         return None
     _, raw, cell_start, cell_end = best
-    return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end)
+    return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end), False

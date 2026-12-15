@@ -31,6 +31,9 @@ class Language:
     range_words: frozenset[str] = frozenset()
     # Words after a number that say what it counts: "104 kWh". They are not part of the number.
     unit_words: frozenset[str] = frozenset()
+    # Words that mark a rate: "104 kWh at Rs 5.80 per unit". With the unit words they tell a
+    # quantity and a rate from the amount at the end of a row.
+    rate_words: frozenset[str] = frozenset()
     # Words that suggest a document type, with a weight each, by type: {eb_bill: {kwh: 2}}.
     keywords: dict[str, dict[str, int]] = field(default_factory=dict)
 
@@ -71,6 +74,7 @@ def _build(data: dict) -> Language:
         deduction_words=_words(data.get("deduction_words")),
         range_words=_words(data.get("range_words")),
         unit_words=_words(data.get("unit_words")),
+        rate_words=_words(data.get("rate_words")),
         keywords={
             str(kind): _numbers(words) for kind, words in (data.get("keywords") or {}).items()
         },
