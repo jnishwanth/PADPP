@@ -739,3 +739,25 @@ def test_the_cell_under_the_label_is_preferred_to_one_with_nothing_under_it():
 def test_a_number_under_the_label_is_no_name_so_the_cell_beside_it_stays_unflagged():
     got = extract([(50, "Consumer Name"), (250, "RAVI KUMAR")], [(50, "9000000001")])
     assert got["consumer_name"].value == "RAVI KUMAR" and not got["consumer_name"].needs_review
+
+
+# ---- C2. A list of "Label: value" is not a heading row ----
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [[(50, "Consumer Name: RAVI KUMAR")], [(50, "Service Address: 12 MG ROAD,")]],
+        [[(50, "Consumer Name : RAVI KUMAR")], [(50, "Service Address : 12 MG ROAD,")]],
+        [[(50, "Consumer Name: RAVI KUMAR")], [(50, "Due Date: 03-07-2026")]],
+    ],
+)
+def test_a_colon_list_gives_the_name_without_a_flag(rows):
+    got = extract(*rows)
+    assert got["consumer_name"].value == "RAVI KUMAR"
+    assert not got["consumer_name"].needs_review and got["consumer_name"].confidence == 0.95
+
+
+def test_a_colon_list_still_flags_when_the_next_cell_is_not_a_label():
+    got = extract([(50, "Consumer Name: RAVI KUMAR")], [(50, "Remarks: 9000000001")])
+    settled(got["consumer_name"], "RAVI KUMAR")

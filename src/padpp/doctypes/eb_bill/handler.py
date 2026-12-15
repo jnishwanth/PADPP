@@ -203,7 +203,7 @@ class EbBill:
         known = {*self._board_labels, *(_words_of(l) for ls in common for l in ls)}
         known.discard(())
 
-        def starts(text: str) -> bool:
+        def starts(text: str, colon_only: bool = False) -> bool:
             found = list(re.finditer(r"[^\W_]+", text.casefold()))
             words = tuple(m[0] for m in found)
             for label in known:
@@ -212,6 +212,10 @@ class EbBill:
                     continue
                 after = text[found[n - 1].end() :].lstrip(".")
                 following = after.split()
+                if colon_only:
+                    if after.lstrip(" ").startswith(":"):
+                        return True
+                    continue
                 if (
                     not following
                     or after.lstrip(" ").startswith(":")
@@ -225,8 +229,11 @@ class EbBill:
         return starts
 
     def _heading_test(self, page: Page):
+        """Whether a cell is a heading: a label alone, or a label and a colon ("Due Date: ..."),
+        as in a list of "Label: value" lines."""
         headings = self._headings(self._language(page.language))
-        return lambda raw: _plain_text(raw) in headings
+        starts = self._starts_label(page)
+        return lambda raw: _plain_text(raw) in headings or starts(raw, colon_only=True)
 
     def _accepts(self, read, page: Page):
         """The test find_labelled uses to decide whether a cell can be the value."""
