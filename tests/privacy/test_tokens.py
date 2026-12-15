@@ -220,3 +220,10 @@ def test_an_amount_that_cannot_be_read_never_shares_a_token_with_one_that_can(un
     order = ["1,000", unreadable] if first == "readable" else [unreadable, "1,000"]
     tokens = [b.token_for(Kind.AMOUNT, value) for value in order]
     assert tokens[0] != tokens[1]
+
+
+def test_two_acres_ten_guntas_is_not_two_point_one_zero_acres():
+    b = TokenBook("d1")
+    assert b.token_for(Kind.EXTENT, "2-10") != b.token_for(Kind.EXTENT, "2.10")
+    assert b.token_for(Kind.EXTENT, "2-10 acres") != b.token_for(Kind.EXTENT, "2.10 acres")
+    assert b.token_for(Kind.EXTENT, "2.10 Acres") == b.token_for(Kind.EXTENT, "2.10 acres")

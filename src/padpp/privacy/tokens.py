@@ -4,6 +4,7 @@ The same person written two ways gets the same token. Two different people never
 unsure, a value gets a new token: an extra token costs nothing, a wrong merge mixes up people.
 """
 
+import re
 import unicodedata
 
 from padpp.models import Kind
@@ -81,6 +82,9 @@ _ID_LIKE = {
 }
 
 
+_POINT_BETWEEN_DIGITS = re.compile(r"(?<=\d)\.(?=\d)")
+
+
 def _key(kind: Kind, value: str) -> str:
     """What two spellings of one non-person value have in common. When unsure, they differ."""
     if kind == Kind.AMOUNT:
@@ -88,6 +92,11 @@ def _key(kind: Kind, value: str) -> str:
         if amount is not None:
             # "1,000.00" and "1000" are one amount.
             return "number:" + format(amount.normalize(), "f")
+    if kind == Kind.EXTENT:
+        # "2-10" is 2 acres 10 guntas, "2.10" is two and a tenth acres: a point between
+        # digits stays as a separator of its own (a "." no word can contain), so they differ.
+        pieces = [" ".join(_parts(piece)) for piece in _POINT_BETWEEN_DIGITS.split(value)]
+        return "text:" + " . ".join(pieces)
     parts = _parts(value)
     if kind in _ID_LIKE:
         return "text:" + ("".join(parts) or value.strip())
