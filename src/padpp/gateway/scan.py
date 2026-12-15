@@ -57,9 +57,9 @@ def _originals(plain: str, squashed: str, text: CleanText) -> list[ScanHit]:
         for spelling in {value, *text.spellings.get(token, ())}:
             if _seen(_squash(spelling), plain, squashed):
                 hits.append(ScanHit("original", kind))
-            if kind is Kind.PERSON and any(_alone(part, plain) for part in _name_parts(spelling)):
+            if kind == Kind.PERSON and any(_alone(part, plain) for part in _name_parts(spelling)):
                 hits.append(ScanHit("name_part", kind))
-            if kind is Kind.ADDRESS and any(part in squashed for part in _streets(spelling)):
+            if kind == Kind.ADDRESS and any(part in squashed for part in _streets(spelling)):
                 hits.append(ScanHit("address_part", kind))
     return hits
 

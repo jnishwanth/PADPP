@@ -165,7 +165,7 @@ CHECKS = [
     Check(
         "scan: parts of names",
         SC,
-        "            if kind is Kind.PERSON and any(",
+        "            if kind == Kind.PERSON and any(",
         "            if False and any(",
         (
             f"{TS}::test_each_part_of_the_scan_catches_what_only_it_can",
@@ -175,7 +175,7 @@ CHECKS = [
     Check(
         "scan: streets of addresses",
         SC,
-        "            if kind is Kind.ADDRESS and any(",
+        "            if kind == Kind.ADDRESS and any(",
         "            if False and any(",
         (f"{TS}::test_each_part_of_the_scan_catches_what_only_it_can",),
     ),
