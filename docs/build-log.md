@@ -661,3 +661,25 @@ A review found that the rules were perfect on our two generated layouts but gave
 - The meter factor (MF) is not applied: units = current - previous, as the bill's own check does. A bill with MF above 1 would raise `units_mismatch`, which is a safe failure (it asks the LLM).
 - Two board files with the same `board_name` are not refused; the later one wins in `not_charged`. Should be an error.
 - `HANDLERS` builds the handler from the packaged config at import. Task 9 should use `EbBill.from_config(settings.config_folder)`.
+
+## Task 8, fix round 2
+
+One principle replaces more layout rules: **when a rule is unsure, it says so.** The field keeps its best value, but `needs_review` is set and confidence drops to 0.5 (below `ASK_LLM`, 0.6), so it is a gap, an LLM is asked, and a person sees it. It can never come back confidently wrong. In code: `_Found.doubtful` and `DOUBTFUL = 0.5` in `handler.py`. Tests are in `tests/doctypes/test_bill_layouts.py` (`settled(field, *right)`: right, empty, or flagged below 0.6). Seeds 1 to 100 of both bills: 4,000 of 4,000 right, and none flagged.
+
+| Commit | Problem | Fix | Tests (failing before) | prove_fix |
+|---|---|---|---|---|
+| `0996ea5` | `Tax Colony, Phase 2`, `Units Layout`, `Tariff Road`, `Name Plate Street`, `Consumption Rd` as line 2 and `12 Tariff Road, Mysuru` were cut at 0.95 with no flag. | A word counts as a label start only when a gap, a colon, the end of the cell, a value (a word with a digit) or another label follows it. `Tariff Road` keeps going. When a stop or a cut still shortens a block, the address is flagged. `blocks.block_below` reports `shortened`. | 14 failed | Proved |
+| `3dc6bb4` | Tight rows whose first cell is not a field label (`Sanctioned Load (kW) 2.00`, `Meter ID ZZ123`, `GSTIN ...`, `RR No. ...`, `Bill No. ...`, `Phone ...`) were swallowed into the address. | A line whose first cell is followed at once by a lone number or ID is a label and its value, and ends the block (flagged). A block longer than `max_address_lines` (board file key, default 4, 1 to 20) keeps its first lines and is flagged. | 9 failed | Proved |
+| `510029b` | `Consumer Name` with `Phone No`, `Billing Cycle` or `Mobile` beside it gave the heading as the name at 0.95. | For the name, if the cell under the label is a known heading the two columns are labels and values, and the cell beside is the value. Otherwise, if the cell beside has a cell under it, the cell under the label is preferred and the hit is flagged. A name with nothing below it is clean. | 4 failed | Proved |
+| `2ea4015` | `Fixed Charges 300.00 280.00` gave 280.00 at 0.95. | A cell of only numbers and rate or unit words (`@`, `at`, `kWh`, `Rs 5.80 per unit`) is a connector and is stepped over (new `rate_words` in `en.yaml`). Two cells with two decimals before the amount are flagged unless a connector stands beside the earlier one. A whole number followed by a two-decimal cell after anything that is not a label (`2 - 300.00`) is flagged. A box beside the row (`Balance as of ... 3,200.00`) still is not reached. | 6 failed | Proved |
+| `HEAD` of this round | Spaced minus. | Test only: `Net Payable Amount - 250.00` gives 250.00, and the total check flags the bill when another charge is present (`total_mismatch` lowers the fields below `ASK_LLM`). | passes at once | n/a |
+
+**Known limit (recorded on purpose)**: a bill that really prints a credit as `- 250.00` loses its sign, because round 1 made a stand-alone dash a separator. It is not silent: with any other charge on the bill the total no longer adds up. With no other charge it is not caught.
+
+**Changed tests**: none deleted or loosened. `test_an_integer_before_text_before_the_amount_is_not_the_charge` was rewritten in this round (before its commit) to use a dash, since `Rs 5.80 per unit` is now a connector and the amount is read cleanly.
+
+**Decisions**
+- A stop by a label row, which is the normal end of an address, is flagged too, as asked. In the 200 generated bills it never fires (the block ends by distance), so none of them is flagged. On a real bill where a label row follows an address closely, the address will be flagged and sent to the LLM. That is the price of not guessing.
+- Two-column layouts with a label we do not know (`Consumer Name | ASHA RAO` over `Phone No | 9000000001`) are flagged. They look the same as headings over values.
+
+**Open** (from round 1, unchanged): meter factor not applied; two board files with the same `board_name` are not refused; dates and numbers use the packaged language file.

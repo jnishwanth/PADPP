@@ -204,6 +204,10 @@ Reading our two fake bills perfectly proves little, because we made them. A revi
 
 The rule for all of it: a wrong value at high confidence is the worst result, and nothing is checked after it. A missing value is safe, because it is asked of the LLM.
 
+### When a rule is not sure, it says so
+
+Adding a rule for each odd layout never ends. So round 2 of the review added one principle. A rule that cannot tell, flags: the field keeps its best value, `needs_review` is set, and confidence is 0.5, below the 0.6 line at which the LLM is asked. So the field is a gap, the LLM sees it (cleaned), and a person sees the flag. The cases are: an address a label cut short, an address over the line limit (`max_address_lines` in a board file, default 4), a row with two amounts and nothing to say which is the charge, and a name beside a label that may be a heading. A minus sign with a space after it ("- 250.00") is read as a separator. A credit printed that way loses its sign, and the total check catches it only when there are other charges. That is a known limit.
+
 ### Checks: do the numbers agree?
 
 `src/padpp/doctypes/eb_bill/checks.py`:
