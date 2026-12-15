@@ -9,6 +9,7 @@ its own it gives itself a `for_config(folder)` method that `handlers_for` calls.
 from pathlib import Path
 
 from padpp.doctypes.eb_bill import EbBill
+from padpp.doctypes.public_notice import PublicNotice
 from padpp.doctypes.sale_deed import SaleDeed
 from padpp.doctypes.structured import StructuredData
 from padpp.models import DocType
@@ -16,6 +17,7 @@ from padpp.models import DocType
 HANDLERS = {
     DocType.EB_BILL: EbBill.unloaded(),
     DocType.SALE_DEED: SaleDeed(),
+    DocType.PUBLIC_NOTICE: PublicNotice(),
     DocType.STRUCTURED_DATA: StructuredData(),
 }
 

@@ -165,6 +165,14 @@ keywords:
     "absolute owner": 2
     hereinafter: 1
     bounded: 1
+  public_notice:
+    notification: 3
+    circular: 3
+    "in exercise of the powers": 3
+    "government of": 2
+    "by order": 2
+    "come into effect": 2
+    subject: 1
 
 # Words that label a field on a document, by document type and then field. Each list is tried
 # longest first, after the labels in the board's own file (config/boards/). A board file adds
@@ -229,6 +237,15 @@ labels:
     south: [South by, South side by, On the South by]
     east: [East by, East side by, On the East by]
     west: [West by, West side by, On the West by]
+  # A notice. `reference_number` labels are also how a printed reference is recognised as public
+  # (any code with a slash after one of them), so a label that stands before something else must
+  # not be listed. `issuing_authority` words start the line that names who issued the notice.
+  public_notice:
+    title: [Subject, Sub]
+    # "No" is quoted: bare, YAML reads it as false.
+    reference_number: [Reference, Reference No, Ref No, Ref, Notification No, Circular No, Order No, G.O. No, File No, "No"]
+    date: [Dated, Date]
+    issuing_authority: [Government of, Department of, Office of, Municipal Corporation, Commissioner of]
 
 # Words printed beside an ID that say what it is. The ID rules use them to trust a PAN, GSTIN
 # or IFSC written in lower case, to read letters that OCR mistook for digits (only after an

@@ -37,6 +37,11 @@ from padpp.readers.document import read_document
 from padpp.results import Result, Shown, json_value
 from padpp.services import Services
 from padpp.storage.files import OriginalGone
+from padpp.summary import write_summary
+
+
+def _none(_text: str) -> frozenset[str]:
+    return frozenset()
 
 
 class StepFailed(Exception):
@@ -102,7 +107,8 @@ class Pipeline:
             # one of ours, and `clean` accepts only what `search` made from this very text.
             text = doc.text
             language = doc.pages[0].language if doc.pages else "en"
-            allowed = allowed_of(checked)
+            # Dates and amounts the rules read, and the references a notice prints.
+            allowed = allowed_of(checked) | getattr(handler, "public_values", _none)(text)
             searched = search(services.finder, text, language, known_of(checked), allowed)
             found = searched.findings
             if doc.table is not None:
@@ -137,36 +143,54 @@ class Pipeline:
                 id_fingerprints(services.settings.fingerprint_key, book.originals()),
             )
 
-        with self._step(trace, "llm") as record:
-            record["used"] = False
-            if wanted and handler.uses_llm and clean_text is None:
-                record["skipped"] = "pii_detection_unavailable"
-            elif wanted and handler.uses_llm:
-                specs = {spec.name: spec for spec in handler.fields}
-                answer = services.gateway.ask(
-                    GapRequest(document_id, level, tuple(specs[n] for n in wanted), clean_text)
+        if getattr(handler, "summarises", False):
+            # A notice's LLM call writes its summary. Its other fields are not filled by an LLM.
+            with self._step(trace, "llm") as record:
+                shown["summary"] = write_summary(
+                    services,
+                    handler,
+                    document_id,
+                    level,
+                    text,
+                    searched,
+                    clean_text,
+                    bool(found),
+                    shown["summary"],
+                    record,
                 )
-                # A blocked call sent nothing. Any other outcome means a model was sent the text.
-                record["used"] = not answer.outcome.startswith("blocked")
-                record["model"] = answer.provider
-                record["policy"] = answer.policy
-                record["outcome"] = str(answer.outcome)
-                record["asked"] = wanted
-                if answer.outcome == Outcome.unavailable:
-                    problems.append(Issue("llm_unavailable", tuple(wanted)))
-                source = Source.local_model if answer.zone == "local" else Source.llm
-                answers = resolve_tokens(answer.values, specs, clean_text)
-                merged = merge_answers(fields, answers, handler, source, language)
-                record["filled"] = filled(fields, merged)
-                if record["filled"]:
-                    # The checks run again, from the rules' own confidence.
-                    issues = handler.check(merged)
-                    checked = after_checks(merged, issues)
-                    # A filled personal value is one the cleaning hid, so it has its token
-                    # already, and the vault holds it.
-                    shown = self._shown_all(
-                        book, checked, level, doc, text, searched, language, allowed
+        else:
+            with self._step(trace, "llm") as record:
+                record["used"] = False
+                if wanted and handler.uses_llm and clean_text is None:
+                    record["skipped"] = "pii_detection_unavailable"
+                elif wanted and handler.uses_llm:
+                    specs = {spec.name: spec for spec in handler.fields}
+                    answer = services.gateway.ask(
+                        GapRequest(
+                            document_id, level, tuple(specs[n] for n in wanted), clean_text
+                        )
                     )
+                    # A blocked call sent nothing. Any other outcome means a model was sent the text.
+                    record["used"] = not answer.outcome.startswith("blocked")
+                    record["model"] = answer.provider
+                    record["policy"] = answer.policy
+                    record["outcome"] = str(answer.outcome)
+                    record["asked"] = wanted
+                    if answer.outcome == Outcome.unavailable:
+                        problems.append(Issue("llm_unavailable", tuple(wanted)))
+                    source = Source.local_model if answer.zone == "local" else Source.llm
+                    answers = resolve_tokens(answer.values, specs, clean_text)
+                    merged = merge_answers(fields, answers, handler, source, language)
+                    record["filled"] = filled(fields, merged)
+                    if record["filled"]:
+                        # The checks run again, from the rules' own confidence.
+                        issues = handler.check(merged)
+                        checked = after_checks(merged, issues)
+                        # A filled personal value is one the cleaning hid, so it has its token
+                        # already, and the vault holds it.
+                        shown = self._shown_all(
+                            book, checked, level, doc, text, searched, language, allowed
+                        )
 
         missing = [name for name in gaps(checked, handler) if checked[name].value is None]
         warnings = [*not_read, *issues, *problems]

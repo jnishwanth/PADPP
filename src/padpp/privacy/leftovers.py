@@ -2,7 +2,7 @@
 
 An ID in a format nobody has seen would otherwise reach an LLM. Dates and bill amounts are
 long numbers too, so the caller names the ones it has recognised (`allowed`), by their digits
-alone. Whatever it does not name is hidden, even if that hides a harmless number: a wrongly
+alone. A code (letters with digits) is allowed by its exact text. Whatever it does not name is hidden, even if that hides a harmless number: a wrongly
 hidden number costs a field the rules may fill in again, a missed ID costs more.
 """
 
@@ -30,12 +30,13 @@ def find_leftovers(text: str, covered: bytearray, allowed: frozenset[str]) -> li
     found = []
     for match in _NUMBER.finditer(text):
         digits = re.sub(r"\D", "", match.group())
-        if len(digits) >= MIN_DIGITS and digits not in allowed:
+        if len(digits) >= MIN_DIGITS and digits not in allowed and match.group() not in allowed:
             found.append((Kind.NUMBER, match))
     for match in _CODE.finditer(text):
         word = match.group()
         digits = sum(c.isdigit() for c in word)
-        if digits >= MIN_CODE_DIGITS and any(c.isalpha() for c in word):
+        # A code can be allowed by its exact text, as a notice's printed reference is.
+        if digits >= MIN_CODE_DIGITS and any(c.isalpha() for c in word) and word not in allowed:
             found.append((Kind.CODE, match))
     return [
         Finding(kind, match.start(), match.end(), Source.deterministic, SCORE)
