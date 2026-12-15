@@ -12,7 +12,7 @@ import numpy as np
 
 from padpp.models import Page
 from padpp.readers.base import OcrEngine, PageWords, ReadError
-from padpp.readers.image_prep import read_upright
+from padpp.readers.image_prep import read_upright, shrink
 from padpp.readers.layout import build_page
 
 TRIES = 3
@@ -51,5 +51,5 @@ def read_scan_page(
 ) -> Page:
     """The text and word positions of one grey page. The positions are in dots of the page as
     it was read, which is the page after it was straightened and, if need be, turned."""
-    _, words = read_upright(image, Retrying(engine, sleep), LANGUAGE, clean_up)
+    _, words = read_upright(shrink(image), Retrying(engine, sleep), LANGUAGE, clean_up)
     return build_page(words, number, True, LANGUAGE)

@@ -15,6 +15,13 @@ from padpp.readers.quiet import silence_ocr_loggers
 
 silence_ocr_loggers()
 
+# The longest side, in dots, that the detector is shown. Memory grows with its square: at 4,000
+# one ordinary page took 2.3 GB, at 2,000 it takes 1.0 GB, and the benchmark read as many values.
+MAX_SIDE = 2000
+# Lines read at once. At the default of 6 a page of dense text peaked at 2.2 GB, at 1 it is 1.5 GB,
+# and a five-page deed was read faster (4.2 s against 5.7 s).
+REC_BATCH = 1
+
 
 class Engine:
     name = "rapidocr"
@@ -54,8 +61,8 @@ class Engine:
             params={
                 "Global.log_level": "critical",
                 "Global.return_word_box": True,
-                # A page at 300 dots per inch is 3,508 dots tall. The default of 2,000 shrinks it.
-                "Global.max_side_len": 4000,
+                "Global.max_side_len": MAX_SIDE,
+                "Rec.rec_batch_num": REC_BATCH,
                 # Our own turn-and-read step handles a page on its side, so this model, which
                 # only turns single lines, is not needed.
                 "Global.use_cls": False,

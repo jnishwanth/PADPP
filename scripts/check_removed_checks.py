@@ -192,7 +192,9 @@ def run(copy: Path, tests: list[str]) -> list[str]:
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=no", "-rf"]
-    done = subprocess.run(command + tests, cwd=copy, env=env, capture_output=True, text=True)
+    done = subprocess.run(
+        command + tests, check=False, cwd=copy, env=env, capture_output=True, text=True
+    )
     return re.findall(r"^FAILED (\S+)", done.stdout, re.MULTILINE)
 
 

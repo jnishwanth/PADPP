@@ -31,8 +31,23 @@ SURE_ENOUGH = 0.8
 # down the page, not along it.
 SIDEWAYS_MIN_LETTERS = 3
 SIDEWAYS_RATIO = 1.5
+# The most dots a page is read at: A4 at 300 dots per inch. A page the caps allow can have four
+# times as many, and the memory that reading it takes grows with the dots.
+A4_AT_300_DPI = 3508 * 2481
 # Letters of text a page needs before its leans mean anything.
 MIN_INK_ROWS = 5
+
+
+def shrink(image: np.ndarray) -> np.ndarray:
+    """The page, made smaller if it has more dots than A4 at 300 dots per inch, in the same
+    shape. The same array is returned when it is not larger."""
+    height, width = image.shape
+    if height * width <= A4_AT_300_DPI:
+        return image
+    scale = (A4_AT_300_DPI / (height * width)) ** 0.5
+    size = (max(1, int(width * scale)), max(1, int(height * scale)))
+    # BOX averages the dots it covers, so thin strokes get fainter instead of vanishing.
+    return np.asarray(Image.fromarray(image).resize(size, Image.Resampling.BOX))
 
 
 def find_tilt(image: np.ndarray) -> float:

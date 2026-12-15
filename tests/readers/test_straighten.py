@@ -54,3 +54,20 @@ def test_a_page_turned_on_its_side_is_not_given_a_made_up_lean(page):
 def test_a_blank_page_is_not_touched():
     blank = np.full((400, 300), 255, np.uint8)
     assert straighten(blank) is blank
+
+
+def test_a_page_larger_than_a4_at_300_dpi_is_shrunk_before_it_is_read():
+    from padpp.readers.image_prep import A4_AT_300_DPI, shrink
+
+    big = np.full((7071, 5657), 255, np.uint8)
+    small = shrink(big)
+    assert small.shape[0] * small.shape[1] <= A4_AT_300_DPI
+    assert abs(small.shape[0] / small.shape[1] - 7071 / 5657) < 0.01  # same shape
+
+
+def test_a_page_of_ordinary_size_is_not_touched_by_shrinking(page):
+    from padpp.readers.image_prep import shrink
+
+    assert shrink(page) is page
+    a4 = np.full((3508, 2481), 255, np.uint8)
+    assert shrink(a4) is a4
