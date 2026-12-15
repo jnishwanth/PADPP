@@ -125,7 +125,6 @@ BILLS = ["bill_bescom", "bill_tangedco"]
 
 
 @req("BILL-1")
-@pending("Task 9")
 @pytest.mark.parametrize("seed", range(1, 6))
 @pytest.mark.parametrize("template", BILLS)
 def test_digital_bills_match_the_correct_answers(read_once, template, seed):
@@ -212,7 +211,6 @@ def demo_bill(copy: int) -> Sample:
 
 
 @req("BILL-2")
-@pending("Task 9")
 def test_a_new_board_needs_only_one_yaml_file(service):
     unread = service.restore(service.upload(demo_bill(1))["document_id"])
     assert flat_fields(unread).get("board_name", {}).get("value") != "DEMO"

@@ -726,3 +726,45 @@ Mutation checks: with only the parent watch taken out the orphan test fails; wit
 - The service entry point needs `if __name__ == "__main__":`, because the spawned child imports the starting script again. The `padpp` command is a function in a module, so it is fine; a plain script that calls `read_document` at the top level is not.
 
 No existing test was changed or loosened this round.
+
+## Task 9: Classifier, pipeline, worker, API and the one command
+
+**Added**
+- `classify/classifier.py`: `classify(doc, handlers=None) -> Classification(doc_type, confidence)`. Keyword weights come from each handler. A type needs a score of at least 6 and 1.5 times the runner-up's, or the answer is `UNKNOWN`.
+- `settings.py` (`Settings.from_env`, `SettingsError` naming the setting and never a value), `services.py` (`Services`, `build_services(settings, providers, clock, sleep)`), `logs.py` (`log_event` and `setup`), `results.py` (`Result`, `Shown`, `nest`, `rehydrate`, `json_value`).
+- `pipeline.py` (`Pipeline.process`, `StepFailed`), `worker.py` (`Worker.run_once`, `run_forever`, `time_limit`), `cli.py` (`ensure_keys`, `read_dotenv`, `main`), `.env.example`, a `padpp` script in `pyproject.toml`.
+- `api/app.py`, `api/auth.py`, `api/uploads.py`, `api/reading.py`. `storage/documents.py` (documents, jobs, results, access log) and `privacy/fingerprints.py` (`file_fingerprint`).
+- New runtime dependencies: `fastapi`, `uvicorn`, `python-multipart`.
+- Guide: "Running the service (Task 9)" in `docs/guide/03-one-bill-end-to-end.md`, with the `curl` run.
+
+**Tests added (each written before the code, run, and seen failing because the module did not exist)**: `tests/classify/test_classifier.py`, `tests/test_logs.py`, `tests/test_settings.py`, `tests/test_results.py`, `tests/test_pipeline.py`, `tests/test_worker.py`, `tests/api/test_api.py`, `tests/test_cli.py`. Shared fixtures (`services`, `env`, `read`, `read_text`, `clock`) are in `tests/conftest.py`. The first versions of two tests were wrong, not the code: one compared a Decimal with its two-decimal text, and one removed a due date and expected only it to go missing (the bill rules lose the bill date too, as the two dates share a row). I fixed the tests.
+
+**Acceptance tests**: the 22 `@pending("Task 9")` marks are removed, and those tests pass: RUN-1, OBS-1, SEC-1, SEC-2, REL-1, EXT-1, PII-4 (key isolation), BILL-1, BILL-2, OUT-3, OUT-5, ING-2, CLS-1 (unrelated text is unknown) and CLS-2 (an unknown document is RESTRICTED). Also removed: the per-sample Task 9 marks (the two bills in OUT-1, OUT-2, CLS-1 and CLS-2, and the digital PDF and DOCX rows of ING-1). `tests/helpers.py::NOT_READ_YET` lost its two bill lines.
+
+**Decisions**
+- Dates are ISO text, amounts text with two decimals, counts numbers. `sensitivity_level` is written with `str(level)`.
+- Unknown documents stop after `classify`: no rules, no fields, level RESTRICTED. Their trace has two steps.
+- `validation_errors` holds one `required_field_missing` entry naming the required fields that have no value. `warnings` holds every failed check.
+- The queue is the `jobs` table (new columns `attempts`, `run_after`, `error`). A crashed job waits 30 s, then 60 s. The third crash gives `processing_failed`. A known code (`ReadError`) fails at once. The time limit is `PADPP_JOB_SECONDS` (300), by a timer signal in the worker's main thread. It cannot stop one long call into C code.
+- Uploads: kind checked by content at the door (empty 400, over 20 MB 413, no known kind 415). A request with no `Content-Length` is refused (411), so its size can be limited. Starlette's parser spools over 1 MB to a temp file, so a subclass raises that limit above 20 MB.
+- No `/docs`, `/redoc` or `/openapi.json` (they load scripts from the internet).
+- `HANDLERS` (import time) now finds its config from `PADPP_CONFIG_FOLDER`, then `./config`, then the one next to the code. The copy of the code that EXT-1 makes has no config beside it, so the old default crashed the import. The service itself builds the bill handler with `EbBill.from_config(settings.config_folder)`.
+- The worker is started with `multiprocessing` (`spawn`), never `subprocess`. It stops when its parent is gone.
+- Request, step and crash lines are logged. A crash line has the error's type only. A middleware catches every error, so the server never prints a traceback.
+
+**Changes to existing files and tests (said plainly)**
+- `tests/acceptance/*`: the `@pending("Task 9")` lines removed, nothing else, plus one import-order line in `conftest.py` that `ruff --fix` added once FastAPI became a known package. `test_uploading.py`: the ING-1 rows now get a mark only if their task is above 9. `test_privacy.py`: the data-folder test's `each_sample(built_in=9)` is `each_sample()`.
+- `storage/db.py`: three columns added to `jobs`.
+- `helpers.py`: two lines out of `NOT_READ_YET`.
+
+**Fixes proved**: none (new code, not a fix).
+
+**Open: the suite is not green, and I need a decision.** 11 acceptance tests carry a strict pending mark for a later task, and now pass. The service is correct. Documents it cannot read yet come out as `UNKNOWN` and RESTRICTED, or as failed, and these tests ask nothing of an unread document:
+- `test_no_personal_value_reaches_any_llm[deed_injection]` (Task 16): an unknown document is never sent.
+- `test_every_sample_gets_its_level[deed_simple | deed_multi_scan | deed_injection]` (Task 16): an unknown document is RESTRICTED, which is a deed's level too.
+- `test_no_private_value_can_be_read_in_the_data_folder[bill_tangedco_scan | deed_* | table_customers | notice_circular]` (Tasks 15 to 18): nothing private is kept for a document that is not read.
+- `test_one_bill_shows_a_token_a_mask_and_a_removal_and_the_file_decides` (Task 14): Task 9's `clean` already follows `redaction.yaml` for the output.
+The brief says to remove only Task 9 marks, so I left these marks on. Each mark has to go, or the suite breaks. I wrote the change (a `passing=` argument on `each_sample`, and removing the one Task 14 mark) and an automatic check refused to let me apply it, so it is not applied. They need to be approved. Until then `uv run pytest` shows these 11 as XPASS(strict).
+- GW-1 (`test_only_the_gateway_can_import_a_network_library`, Task 12) will flag `readers/document.py`, which loads the PDF reader with `importlib.import_module(name)` (from Task 7). Task 12 must change that line or the test.
+- Nothing runs the sweep (expiry) yet: Task 19. `DELETE /documents/{id}`, `/erasure-requests` and `/metrics` are Task 19.
+- The job time limit works only when the worker runs in its main thread. In the API's threads there is none, and none is needed there.

@@ -149,7 +149,7 @@ def test_a_name_written_two_ways_has_one_token_and_two_people_have_two(service):
 
 
 @req("PII-4")
-@pytest.mark.parametrize("template", each_sample(built_in=9))
+@pytest.mark.parametrize("template", each_sample())
 def test_no_private_value_can_be_read_in_the_data_folder(service, template):
     sample = make(template, 1)
     name = f"{sample.truth.pii[0][1] if sample.truth.pii else 'Basavaraj'} {sample.name}"
@@ -158,7 +158,6 @@ def test_no_private_value_can_be_read_in_the_data_folder(service, template):
 
 
 @req("PII-4")
-@pending("Task 9")
 def test_one_documents_key_cannot_open_anothers_vault_entries(service):
     first, second = make("bill_bescom", 1), make("bill_bescom", 2)
     first_id = service.upload(first)["document_id"]

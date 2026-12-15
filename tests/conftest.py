@@ -62,3 +62,92 @@ def vault(db, keys, rules):
     keys.create("d1")
     keys.create("d2")
     return Vault(db, keys, rules)
+
+
+# ---- The whole service, for unit tests of the pieces that make it up ----
+
+
+class FakeClock:
+    """The service's time. It moves only when a test moves it."""
+
+    def __init__(self):
+        from datetime import UTC, datetime
+
+        self.now = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
+
+    def __call__(self):
+        return self.now
+
+    def add(self, **duration):
+        from datetime import timedelta
+
+        self.now += timedelta(**duration)
+
+
+@pytest.fixture
+def clock():
+    return FakeClock()
+
+
+@pytest.fixture
+def env(tmp_path):
+    """Settings for a service in a temp folder, with a copy of config/ and random keys."""
+    import base64
+    import shutil
+
+    shutil.copytree(CONFIG, tmp_path / "config")
+
+    def key():
+        return base64.b64encode(secrets.token_bytes(32)).decode()
+
+    return {
+        "PADPP_DATA_FOLDER": str(tmp_path / "data"),
+        "PADPP_CONFIG_FOLDER": str(tmp_path / "config"),
+        "PADPP_MASTER_KEY": key(),
+        "PADPP_FINGERPRINT_KEY": key(),
+        "PADPP_VIEWER_KEY": "viewer-" + secrets.token_urlsafe(16),
+        "PADPP_PRIVILEGED_KEY": "privileged-" + secrets.token_urlsafe(16),
+        "PADPP_ADMIN_KEY": "admin-" + secrets.token_urlsafe(16),
+    }
+
+
+@pytest.fixture
+def services(env, clock):
+    from padpp.services import build_services
+    from padpp.settings import Settings
+
+    waits = []
+    built = build_services(Settings.from_env(env), clock=clock, sleep=waits.append)
+    built.waits = waits
+    return built
+
+
+@pytest.fixture
+def tools():
+    from padpp.readers.document import load_tools
+
+    return load_tools(CONFIG / "tools.yaml")
+
+
+@pytest.fixture
+def read(tools):
+    """A generated sample, read into a RawDocument."""
+    from padpp.readers.document import read_document
+
+    return lambda sample: read_document(sample.data, tools)
+
+
+@pytest.fixture
+def read_text():
+    """A line or two of text as a one-page RawDocument."""
+    from padpp.models import Page, RawDocument, Word
+
+    def make(text: str) -> RawDocument:
+        words, at = [], 0
+        for word in text.split():
+            at = text.index(word, at)
+            words.append(Word(word, at, at + len(word), (0, 0, 0, 0), 1.0))
+            at += len(word)
+        return RawDocument([Page(1, text, words, False)])
+
+    return make

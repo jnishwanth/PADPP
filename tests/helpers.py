@@ -33,8 +33,6 @@ from tests.plugin import pending
 
 # The task that teaches the service to read each sample. When it is done, delete the line.
 NOT_READ_YET = {
-    "bill_bescom": 9,
-    "bill_tangedco": 9,
     "bill_tangedco_scan": 15,
     "deed_simple": 16,
     "deed_multi_scan": 16,

@@ -1,0 +1,196 @@
+"""Documents, their jobs and their results, and the log of who saw real values.
+
+Every time here is the service's clock, so a test can move it. Nothing here holds a personal
+value: a result holds tokens and masks, and an error is a code.
+"""
+
+import json
+from collections.abc import Callable
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from padpp.storage.db import Database
+
+FILE = "FILE"  # the kind of fingerprint that stands for a whole upload
+
+
+@dataclass(frozen=True)
+class Claim:
+    document_id: str
+    attempt: int
+    exhausted: bool  # it had already used all its tries when it was found
+
+
+def _stamp(moment: datetime) -> str:
+    """Fixed width, so that times sort as text."""
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+class Documents:
+    def __init__(self, db: Database, clock: Callable[[], datetime]):
+        self._db = db
+        self._clock = clock
+
+    def _now(self) -> str:
+        return _stamp(self._clock())
+
+    # ---- Upload ----
+
+    def find_by_fingerprint(self, fingerprint: str) -> str | None:
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT document_id FROM fingerprints WHERE kind = ? AND fingerprint = ?",
+                (FILE, fingerprint),
+            ).fetchone()
+        return row[0] if row else None
+
+    def create(self, document_id: str, fingerprint: str) -> None:
+        """The document, its queued job and the fingerprint of its file, all or nothing."""
+        now = self._now()
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO documents (document_id, created_at) VALUES (?, ?)", (document_id, now)
+            )
+            conn.execute(
+                "INSERT INTO jobs (job_id, document_id, state, created_at, updated_at)"
+                " VALUES (?, ?, 'queued', ?, ?)",
+                (document_id, document_id, now, now),
+            )
+            conn.execute(
+                "INSERT INTO fingerprints (document_id, kind, fingerprint) VALUES (?, ?, ?)",
+                (document_id, FILE, fingerprint),
+            )
+
+    # ---- Reading ----
+
+    def status(self, document_id: str) -> str | None:
+        """queued, processing, completed or failed. None for a document that is not here."""
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT state FROM jobs WHERE document_id = ?", (document_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return "processing" if row[0] == "running" else row[0]
+
+    def error(self, document_id: str) -> str | None:
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT error FROM jobs WHERE document_id = ?", (document_id,)
+            ).fetchone()
+        return row[0] if row else None
+
+    def load_result(self, document_id: str) -> dict | None:
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT body FROM results WHERE document_id = ?", (document_id,)
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def type_and_level(self, document_id: str) -> tuple[str | None, str | None]:
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT doc_type, sensitivity FROM documents WHERE document_id = ?",
+                (document_id,),
+            ).fetchone()
+        return (row[0], row[1]) if row else (None, None)
+
+    # ---- The queue ----
+
+    def claim(self, stale_seconds: float = 0.0, max_tries: int = 3) -> Claim | None:
+        """Take the oldest job that is ready: queued and not waiting, or running for so long
+        that its worker must have died. Counts the try. A job that had already used all its
+        tries is failed here and handed back as exhausted."""
+        now = self._clock()
+        stale = _stamp(now - timedelta(seconds=stale_seconds))
+        with closing(self._db.connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")  # no second worker takes the same job
+            try:
+                row = conn.execute(
+                    "SELECT document_id, attempts FROM jobs"
+                    " WHERE (state = 'queued' AND (run_after IS NULL OR run_after <= ?))"
+                    "    OR (state = 'running' AND updated_at <= ?)"
+                    " ORDER BY created_at, rowid LIMIT 1",
+                    (_stamp(now), stale),
+                ).fetchone()
+                if row is None:
+                    conn.execute("COMMIT")
+                    return None
+                document_id, attempts = row
+                if attempts >= max_tries:
+                    conn.execute(
+                        "UPDATE jobs SET state = 'failed', error = 'processing_failed',"
+                        " updated_at = ? WHERE document_id = ?",
+                        (_stamp(now), document_id),
+                    )
+                    conn.execute("COMMIT")
+                    return Claim(document_id, attempts, True)
+                conn.execute(
+                    "UPDATE jobs SET state = 'running', attempts = attempts + 1, updated_at = ?"
+                    " WHERE document_id = ?",
+                    (_stamp(now), document_id),
+                )
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+        return Claim(document_id, attempts + 1, False)
+
+    def finish(self, document_id: str, body: dict, doc_type: str, level: str) -> None:
+        """Save the result, replacing any older one, and mark the job completed."""
+        now = self._now()
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO results (document_id, body) VALUES (?, ?)",
+                (document_id, json.dumps(body)),
+            )
+            conn.execute(
+                "UPDATE documents SET doc_type = ?, sensitivity = ? WHERE document_id = ?",
+                (doc_type, level, document_id),
+            )
+            conn.execute(
+                "UPDATE jobs SET state = 'completed', error = NULL, updated_at = ?"
+                " WHERE document_id = ?",
+                (now, document_id),
+            )
+
+    def fail(self, document_id: str, code: str) -> None:
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "UPDATE jobs SET state = 'failed', error = ?, updated_at = ? WHERE document_id = ?",
+                (code, self._now(), document_id),
+            )
+
+    def retry_later(self, document_id: str, wait_seconds: float) -> None:
+        later = _stamp(self._clock() + timedelta(seconds=wait_seconds))
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "UPDATE jobs SET state = 'queued', run_after = ?, updated_at = ?"
+                " WHERE document_id = ?",
+                (later, self._now(), document_id),
+            )
+
+    def requeue_running(self) -> int:
+        """When a worker starts: a job still running belonged to a worker that is gone."""
+        with closing(self._db.connect()) as conn, conn:
+            return conn.execute(
+                "UPDATE jobs SET state = 'queued', run_after = NULL WHERE state = 'running'"
+            ).rowcount
+
+    # ---- Who saw real values ----
+
+    def log_access(self, role: str, action: str, document_id: str) -> None:
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO access_log (at, role, action, document_id) VALUES (?, ?, ?, ?)",
+                (self._now(), role, action, document_id),
+            )
+
+    def access_log(self, document_id: str) -> list[tuple[str, str]]:
+        """(action, role) for each entry about this document, oldest first."""
+        with closing(self._db.connect()) as conn:
+            return conn.execute(
+                "SELECT action, role FROM access_log WHERE document_id = ? ORDER BY entry_id",
+                (document_id,),
+            ).fetchall()

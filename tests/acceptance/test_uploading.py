@@ -53,7 +53,11 @@ MEETING = unrelated(
 
 @req("ING-1")
 @pytest.mark.parametrize(
-    "kind", [pytest.param(kind, marks=pending(f"Task {task}")) for kind, (task, _) in FILES.items()]
+    "kind",
+    [
+        pytest.param(kind, marks=pending(f"Task {task}") if task > 9 else ())
+        for kind, (task, _) in FILES.items()
+    ],
 )
 def test_every_kind_of_file_is_accepted_and_finishes(service, kind):
     sample = FILES[kind][1]()
@@ -64,7 +68,6 @@ def test_every_kind_of_file_is_accepted_and_finishes(service, kind):
 
 
 @req("ING-2")
-@pending("Task 9")
 def test_upload_returns_an_id_at_once_and_the_work_happens_later(service):
     bill = make("bill_bescom", 1)
     reply = service.post(bill.data, bill.name)
@@ -78,7 +81,6 @@ def test_upload_returns_an_id_at_once_and_the_work_happens_later(service):
 
 
 @req("ING-2")
-@pending("Task 9")
 def test_an_unknown_id_is_not_found(service):
     reply = service.get("/documents/no-such-document")
     assert_error(reply, 404)
@@ -131,7 +133,6 @@ def test_every_sample_gets_its_type(read_once, template):
 
 
 @req("CLS-1")
-@pending("Task 9")
 @pytest.mark.parametrize("letter", [SPORTS_DAY, MEETING], ids=["sports day", "meeting"])
 def test_unrelated_text_is_unknown(read_once, letter):
     assert read_once(letter).seen["document_type"] == "UNKNOWN"
@@ -156,7 +157,6 @@ def test_a_bill_holding_a_pan_rises_to_restricted(read_once):
 
 
 @req("CLS-2")
-@pending("Task 9")
 def test_an_unknown_document_is_restricted(read_once):
     assert read_once(SPORTS_DAY).seen["sensitivity_level"] == "RESTRICTED"
 
