@@ -14,6 +14,7 @@ from pathlib import Path
 
 from padpp.models import Finding, Kind, Source
 from padpp.privacy.detectors.base import quiet_libraries
+from padpp.privacy.detectors.gliner_names import windows
 
 FOLDER = "en_core_web_lg-3.8.0"
 URL = (
@@ -66,11 +67,22 @@ class SpacyNames:
         self.nlp = nlp
 
     def find(self, text: str, language: str) -> list[Finding]:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            document = self.nlp(text)
-        return [
-            Finding(KINDS[span.label_], span.start_char, span.end_char, Source.local_model, SCORE)
-            for span in document.ents
-            if span.label_ in KINDS
-        ]
+        # The pieces of the benchmark's rule: 1,200 characters, 800 apart, line breaks as spaces.
+        found = []
+        for start, piece in windows(text):
+            flat = piece.replace("\r", " ").replace("\n", " ")
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                document = self.nlp(flat)
+            found += [
+                Finding(
+                    KINDS[span.label_],
+                    start + span.start_char,
+                    start + span.end_char,
+                    Source.local_model,
+                    SCORE,
+                )
+                for span in document.ents
+                if span.label_ in KINDS
+            ]
+        return found
