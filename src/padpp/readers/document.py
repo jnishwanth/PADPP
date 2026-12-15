@@ -2,7 +2,7 @@
 
 import importlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -11,6 +11,7 @@ from padpp.models import Page, RawDocument
 from padpp.readers.base import OcrEngine, PdfReader, ReadError
 from padpp.readers.docx import read_docx
 from padpp.readers.layout import build_page
+from padpp.readers.limits import Limits
 from padpp.readers.pdf_guard import check_pdf
 from padpp.readers.sniff import sniff
 
@@ -22,26 +23,15 @@ __all__ = ["Limits", "ReadError", "Tools", "load_tools", "read_document"]
 
 
 @dataclass(frozen=True)
-class Limits:
-    """The one place the limits live. Settings may replace them by building their own Tools."""
-
-    max_bytes: int = 20 * 1024 * 1024
-    max_pages: int = 30
-    # Characters on one PDF page. A full page of small print is about 6,000.
-    max_page_chars: int = 20_000
-    # What a Word file may unpack to. Far above any real one.
-    max_unpacked_bytes: int = 100 * 1024 * 1024
-
-
-@dataclass(frozen=True)
 class Tools:
     pdf_reader: PdfReader
     ocr_engine: OcrEngine | None
-    limits: Limits = Limits()
+    limits: Limits = field(default_factory=Limits)
 
 
-def load_tools(path: Path, limits: Limits = Limits()) -> Tools:
+def load_tools(path: Path, limits: Limits | None = None) -> Tools:
     """The readers named in config/tools.yaml."""
+    limits = limits or Limits()
     config = yaml.safe_load(path.read_text("utf-8"))
     name = config["pdf_reader"]
     if not re.fullmatch(r"[a-z0-9_]+", str(name)):
@@ -69,7 +59,7 @@ def read_document(data: bytes, tools: Tools) -> RawDocument:
 
 
 def _read_pdf(data: bytes, tools: Tools) -> RawDocument:
-    check_pdf(data, tools.limits.max_pages, tools.limits.max_page_chars)
+    check_pdf(data, tools.limits)
     try:
         sheets = tools.pdf_reader.read_words(data)
     except ReadError:
