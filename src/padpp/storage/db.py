@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS document_keys (
     document_id TEXT PRIMARY KEY,
     wrapped_key BLOB NOT NULL
 );
+-- A destroyed key whose old sealed bytes may still be in the database file. Holds no data:
+-- only a count of wipes to finish (KeyRing.finish_wipes), so a busy reader cannot stop one.
+CREATE TABLE IF NOT EXISTS pending_wipes (
+    wipe_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    queued_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
 CREATE TABLE IF NOT EXISTS vault (
     document_id TEXT NOT NULL,
     token TEXT NOT NULL,

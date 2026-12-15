@@ -15,6 +15,7 @@ from padpp.storage.db import Database
 KEY_BYTES = 32
 NONCE_BYTES = 12
 TAG_BYTES = 16
+WIPE_WAIT_MS = 500
 
 
 class KeyGone(Exception):
@@ -89,12 +90,37 @@ class KeyRing:
         return unseal(self._master, row[0], self._context(document_id))
 
     def destroy(self, document_id: str) -> None:
-        """Delete the key. What it sealed can no longer be read by anyone."""
+        """Delete the key. What it sealed can no longer be read by anyone.
+
+        The row is gone at once. The old sealed bytes can stay in the database file until a
+        checkpoint copies the change over them, and a checkpoint cannot finish while another
+        connection is mid-read. So the wipe is written down in the same transaction, tried
+        now for a moment, and tried again by `finish_wipes` if it could not finish.
+        """
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute("DELETE FROM document_keys WHERE document_id = ?", (document_id,))
+            conn.execute("INSERT INTO pending_wipes DEFAULT VALUES")
+        self.finish_wipes()
+
+    def finish_wipes(self) -> int:
+        """Try to scrub every destroyed key from the database files. Returns how many wipes
+        are still waiting; call it again later (the expiry sweeper does) if it is not 0."""
         with closing(self._db.connect()) as conn:
-            with conn:
-                conn.execute("DELETE FROM document_keys WHERE document_id = ?", (document_id,))
-            # Copy the change out of the write-ahead log into the file and empty the log, so
-            # the old sealed key is not left in either. If another connection is mid-read the
-            # checkpoint can stop early; the key row is already deleted, so the data is
-            # unreadable either way and this is the second line of defence.
-            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            (newest,) = conn.execute("SELECT max(wipe_id) FROM pending_wipes").fetchone()
+            if newest is None:
+                return 0
+            # Wait a moment for readers, not the connection's 30 seconds: a wipe that is
+            # late is retried, a writer that is stuck is an outage.
+            conn.execute(f"PRAGMA busy_timeout = {WIPE_WAIT_MS}")
+            try:
+                busy = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+            except sqlite3.OperationalError:
+                busy = 1
+            if not busy:
+                with conn:
+                    conn.execute("DELETE FROM pending_wipes WHERE wipe_id <= ?", (newest,))
+            return conn.execute("SELECT count(*) FROM pending_wipes").fetchone()[0]
+
+    def pending_wipes(self) -> int:
+        with closing(self._db.connect()) as conn:
+            return conn.execute("SELECT count(*) FROM pending_wipes").fetchone()[0]

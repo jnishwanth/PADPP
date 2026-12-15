@@ -1,4 +1,5 @@
 import secrets
+import time
 from contextlib import closing
 
 import pytest
@@ -168,3 +169,35 @@ def test_the_wipe_does_not_wait_for_every_connection_to_close(keys, db, db_path)
         other.execute("SELECT count(*) FROM document_keys").fetchall()
         keys.destroy("d1")
         assert blob not in raw_bytes(db_path)
+
+
+def test_a_reader_that_will_not_finish_does_not_stall_destroy_and_the_wipe_is_finished_later(
+    keys, db, db_path
+):
+    keys.create("d1")
+    keys.create("d2")
+    blob = wrapped_key(db, "d1")
+    reader = db.connect()
+    reader.isolation_level = None
+    reader.execute("BEGIN")
+    reader.execute("SELECT count(*) FROM document_keys").fetchall()  # holds an old snapshot
+    started = time.monotonic()
+    keys.destroy("d1")
+    assert time.monotonic() - started < 2
+    with pytest.raises(KeyGone):  # the key is gone at once, whatever the files hold
+        keys.get("d1")
+    assert keys.pending_wipes() == 1
+    assert blob in raw_bytes(db_path)  # the checkpoint could not finish while the reader lives
+    reader.execute("COMMIT")
+    reader.close()
+    assert keys.finish_wipes() == 0
+    assert blob not in raw_bytes(db_path)
+    assert keys.pending_wipes() == 0
+    assert keys.get("d2")
+
+
+def test_a_wipe_that_finished_leaves_nothing_pending(keys):
+    keys.create("d1")
+    keys.destroy("d1")
+    assert keys.pending_wipes() == 0
+    assert keys.finish_wipes() == 0
