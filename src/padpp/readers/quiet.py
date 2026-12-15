@@ -2,8 +2,8 @@
 
 pdfminer logs warnings that quote the file, such as "Cannot set non-stroke color:
 /'Lakshmikanth' is an invalid float value". With no logging set up, Python prints those to
-standard error. A name from a document must never reach a log or a screen (AGENTS.md, rule 2),
-so the loggers of the libraries that read PDFs are raised above any warning.
+standard error. A name from a document must never reach a log or a screen (DESIGN.md section 8,
+rule 2), so the loggers of the libraries that read PDFs are raised above any warning.
 """
 
 import logging

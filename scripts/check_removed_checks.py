@@ -1,7 +1,7 @@
 """Remove one check at a time from the reading of scans, and say which tests then fail.
 
-AGENTS.md: checks overlap on purpose, so each one needs its own test that fails when only that
-check is removed. `prove_fix.py` cannot show that for code that was new in a commit (the commit
+DESIGN.md section 8: checks overlap on purpose, so each one needs its own test that fails when only
+that check is removed. `prove_fix.py` cannot show that for code that was new in a commit (the commit
 cannot be undone alone), so this does it by hand-made edits: for each check below, in a separate
 copy of the repo at HEAD, one piece of code is replaced and the named tests are run. A check is
 covered if at least one of them fails. Exit code 0 if every check is covered, 1 if not.

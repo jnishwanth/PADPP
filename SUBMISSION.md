@@ -112,6 +112,9 @@ Some bugs were found and fixed late, each with a test:
 - Image-level redaction of scans (a bonus).
 - Docker. The service runs with one command, `uv run padpp`.
 - Bill layouts beyond BESCOM and TANGEDCO.
+- Deed types other than sale deeds (rental agreements, gift deeds, encumbrance certificates).
+- HTML input.
+- Regional-language text.
 
 ## Known limits
 
@@ -147,10 +150,10 @@ Some bugs were found and fixed late, each with a test:
 
 About 12 to 15 hours of my own time (planning, reviewing, deciding and testing); AI agents ran
 longer in the background and I've excluded that. The commit history runs from 14 Dec 2026, 05:02
-IST to the submission. I started a little late due to circumstances.
+IST to the submission.
 
 AI coding assistants were used throughout, for planning, writing code and tests, and writing
-documentation. The tools: Claude Code, Antigravity CLI, pi, herdr-core (`hc`) for orchestrating
-agents from different vendors, and Splash (github.com/incoai/splash) to run the local LLM on
-Apple silicon. I reviewed every decision and can explain it. Some decisions and reasoning are in
-DESIGN.md.
+documentation. The tools: Claude Code, Claude Duet, Antigravity CLI, pi, herdr-core (`hc`) for
+orchestrating agents from different vendors, and Splash (github.com/incoai/splash) to run the local
+LLM on Apple silicon. I reviewed every decision and can explain it. Some decisions and reasoning are
+in DESIGN.md.

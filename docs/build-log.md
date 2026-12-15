@@ -1356,8 +1356,7 @@ From the review (1 Critical, 3 Important, 1 Minor). One commit and test each, se
 ## duet/finish: merging Tasks 12-18, Task 14's marks, and late fixes (15 Dec 2026)
 
 Done on a cloud machine with **no detector or OCR models** (Hugging Face and ModelScope were
-blocked) and no Splash. Nothing below was run with the models; the Mac must run it
-(docs/mac-runbook.md).
+blocked) and no Splash. Nothing below was run with the models; the Mac must run it.
 
 **Merges.** `main` (Tasks 1-11, 15, 17, 19) took the branches for Tasks 12-14, 16 and 18. The
 pipeline keeps the spreadsheet hiding from main, the deed's free-text hiding from Task 16, and

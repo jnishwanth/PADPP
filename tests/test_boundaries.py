@@ -1,4 +1,4 @@
-"""Which parts of the service may use which (AGENTS.md, rules 3 and 5).
+"""Which parts of the service may use which (DESIGN.md section 8, rules 3 and 5).
 
 "Only the gateway may reach the network" is checked for all of src/padpp by
 tests/test_no_hidden_imports.py and by GW-1 in tests/acceptance/test_gateway.py, with the same

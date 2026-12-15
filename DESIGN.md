@@ -168,3 +168,28 @@ hides too much or blocks an LLM call, and none lets a personal value through.
   sweep run without OCR instead of being skipped, because the skip checks the real models folder
   and not the empty one the test gives the service. The integration tests set no models folder,
   so they cannot be used by `scripts/prove_fix.py` in its separate copy of the repo.
+
+## 8. Rules the code enforces
+
+Six rules hold everywhere in the code. Each is checked by a test or a guard, named here.
+
+1. **No real person's document or details** in the repo, a test, a benchmark or a sample. Every
+   document is made by `synthetic/`, and `tests/test_synthetic.py` checks every generated ID
+   against the made-up shapes in `docs/test-data.md` (for example, every phone is 90000 000xx).
+2. **No personal value, file name or exception message** in a log, warning, error reply or temp
+   file. Errors carry codes only. The OBS-1 tests check every log line, and
+   `tests/integration/test_full_sweep.py` checks the log and every stored file.
+3. **No network library in `src/padpp/` outside `src/padpp/gateway/`**, except
+   `src/padpp/setup_models.py`, which fetches the models. Checked by GW-1 in
+   `tests/acceptance/test_gateway.py` and by `tests/test_no_hidden_imports.py`.
+4. **The gateway never gets raw text.** It takes only a `CleanText`, which only `privacy/` can
+   make, and raises `TypeError` for anything else (`tests/gateway/test_gateway.py`).
+5. **`src/padpp/doctypes/` never imports `privacy`, `gateway`, `storage` or `api`**, so a new
+   document type cannot reach personal data or the network by mistake
+   (`tests/test_boundaries.py`).
+6. **No secret and no `.env` in the repo.** `.env` is in `.gitignore`; the SEC-1 tests check
+   that no secret is committed and that the service will not start with a key missing.
+
+The privacy checks overlap on purpose, so one can hide that another is broken. Each check has
+its own test that fails when only that check is removed (`scripts/check_removed_checks.py` does
+this for the reading of scans).
