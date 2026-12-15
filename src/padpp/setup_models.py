@@ -1,4 +1,4 @@
-"""Fetches the detector models once, then switches every library to offline.
+"""Fetches the detector models and the OCR models once, then switches every library to offline.
 
 This file and `gateway/` are the only places in `src/padpp/` allowed to reach the network. The
 detectors load their models from the `models/` folder alone. After this runs, the libraries are
@@ -12,9 +12,13 @@ Two traps this closes:
   to prove it.
 """
 
+import hashlib
 import os
 import shutil
+import urllib.request
 from pathlib import Path
+
+from padpp.readers.ocr_models import OCR_MODELS, sha256_of
 
 GLINER_FOLDER = "gliner-pii-large-v1.0"
 GLINER_REPO = "knowledgator/gliner-pii-large-v1.0"
@@ -28,6 +32,10 @@ CHITRAGUPTA_FOLDER = "chitragupta-pii-indic"
 CHITRAGUPTA_REPO = "LatentAILabs/chitragupta-pii-indic"
 CHITRAGUPTA_REVISION = "ad42bdadf9f4ec9884c4bdbf3c1b710ee52aa795"
 CHITRAGUPTA_FILES = ["*.json", "model.safetensors"]
+
+# More than any of the OCR files, so a wrong answer cannot fill the disk.
+_MAX_BYTES = 200 * 1024 * 1024
+OCR_NAME = "the OCR models"
 
 # Written last. A folder without it may hold half a download, and is fetched again.
 DONE = ".complete"
@@ -61,6 +69,10 @@ def ensure_models(folder: Path) -> None:
                 _ensure(folder / name, name, fetch)
             except ModelsUnavailable:
                 failed.append(name)
+        try:
+            fetch_ocr_models(folder)
+        except Exception:  # noqa: BLE001  any failure, and none of its message
+            failed.append(OCR_NAME)
     finally:
         _go_offline()
     if failed:
@@ -108,3 +120,20 @@ def _fetch_chitragupta(target: Path) -> None:
         local_dir=target,
         allow_patterns=CHITRAGUPTA_FILES,
     )
+
+
+def fetch_ocr_models(folder: Path) -> None:
+    """Put each OCR model in the folder unless it is there and its fingerprint matches (SHA-256,
+    from readers/ocr_models.py). A download that does not match is thrown away."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, (address, wanted) in OCR_MODELS.items():
+        target = folder / name
+        if target.exists() and sha256_of(target) == wanted:
+            continue
+        part = target.with_suffix(".part")
+        with urllib.request.urlopen(address, timeout=120) as reply:
+            data = reply.read(_MAX_BYTES + 1)
+        if len(data) > _MAX_BYTES or hashlib.sha256(data).hexdigest() != wanted:
+            raise RuntimeError(f"{name} is not the file that was expected")
+        part.write_bytes(data)
+        part.replace(target)

@@ -28,3 +28,25 @@ def test_the_readers_module_imports_nothing_by_a_computed_name():
 
     source = Path(load_tools.__code__.co_filename).read_text("utf-8")
     assert sneaky_calls(source) == set()
+
+
+def test_the_ocr_engine_and_the_clean_up_are_the_ones_named_in_the_file(tmp_path):
+    from padpp.readers.document import OCR_ENGINES
+
+    text = "pdf_reader: pdfplumber\nocr_engine: rapidocr\nocr_clean_up: false\n"
+    tools = load_tools(tools_file(tmp_path, text), models_folder=tmp_path)
+    assert type(tools.ocr_engine) is OCR_ENGINES["rapidocr"]
+    assert tools.ocr_clean_up is False
+    assert load_tools(tools_file(tmp_path, text.replace("false", "true"))).ocr_clean_up is True
+
+
+@pytest.mark.parametrize("name", ["tesseract", "os", "../ocr_rapidocr", "[a, b]", "5"])
+def test_an_ocr_engine_that_is_not_in_the_list_is_refused(tmp_path, name):
+    with pytest.raises(ValueError, match="ocr_engine"):
+        load_tools(tools_file(tmp_path, f"pdf_reader: pdfplumber\nocr_engine: {name}\n"))
+
+
+@pytest.mark.parametrize("value", ["yes please", "1", "[true]"])
+def test_clean_up_must_be_true_or_false(tmp_path, value):
+    with pytest.raises(ValueError, match="ocr_clean_up"):
+        load_tools(tools_file(tmp_path, f"pdf_reader: pdfplumber\nocr_clean_up: {value}\n"))

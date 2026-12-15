@@ -5,7 +5,6 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from padpp.doctypes import handlers_for
@@ -85,18 +84,15 @@ def build_services(
         files=EncryptedFiles(settings.data_folder / "files", keys),
         vault=Vault(db, keys, rules),
         rules=rules,
-        tools=load_tools(settings.config_folder / "tools.yaml"),
+        tools=load_tools(
+            settings.config_folder / "tools.yaml", models_folder=settings.models_folder
+        ),
         handlers=handlers_for(settings.config_folder),
         documents=Documents(db, clock),
         get_finder=(lambda: finder) if finder else _finder_when_asked(settings),
         providers=providers,
         gateway=gateway,
     )
-
-
-# Finders whose models all loaded, by models folder and config folder (the config names the detectors). A second service in one process (a test, a
-# restart) reuses the first one's models instead of holding another 7 GB.
-_LOADED: dict[tuple[Path, Path], "PiiFinder"] = {}
 
 
 def _finder_when_asked(settings: Settings) -> Callable[[], "PiiFinder"]:
@@ -106,18 +102,8 @@ def _finder_when_asked(settings: Settings) -> Callable[[], "PiiFinder"]:
         if not made:
             from padpp.privacy.finder import build_finder  # imports torch: only when needed
 
-            folder = (
-                Path(settings.models_folder).resolve(),
-                Path(settings.config_folder).resolve(),
-            )
-            if folder not in _LOADED:
-                built = build_finder(settings.models_folder, settings.config_folder)
-                if not built.ready:
-                    # Not kept: this service goes on without models, and a later one may find them.
-                    made.append(built)
-                    return built
-                _LOADED[folder] = built
-            made.append(_LOADED[folder])
+            # The models themselves are kept by build_finder, once per models folder.
+            made.append(build_finder(settings.models_folder, settings.config_folder))
         return made[0]
 
     return get

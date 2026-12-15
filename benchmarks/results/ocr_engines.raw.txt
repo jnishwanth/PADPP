@@ -1,0 +1,18 @@
+started 2026-12-15 18:10:36
+running RapidOCR
+{'engine': 'RapidOCR', 'licence': 'Apache-2.0', 'system install needed': 'no', 'values read, as is': '90.5%', 'values read, cleaned up': '98.4%', 'scan, better run': '98.5%', 'bad, better run': '98.4%', 'word positions': 'yes', 'seconds per page': '0.66', 'Tamil': 'yes', 'Telugu': 'yes', 'Kannada': 'no: 57% read', 'Hindi': 'yes', 'Marathi': 'yes', 'counts': '2518/2558 values, 60 documents'}
+running Tesseract
+{'engine': 'Tesseract', 'licence': 'Apache-2.0', 'system install needed': 'yes', 'result': 'not run: needs a system install'}
+running docTR
+{'engine': 'docTR', 'licence': 'Apache-2.0', 'system install needed': 'no', 'values read, as is': '90.4%', 'values read, cleaned up': '96.8%', 'scan, better run': '98.4%', 'bad, better run': '95.3%', 'word positions': 'yes', 'seconds per page': '2.27', 'Tamil': 'no: 0% read', 'Telugu': 'no: 0% read', 'Kannada': 'no: 0% read', 'Hindi': 'no: 0% read', 'Marathi': 'no: 0% read', 'counts': '2477/2558 values, 60 documents'}
+**Winner: RapidOCR. Image clean-up: on.** Versions: rapidocr 3.10.1, onnxruntime 1.32.0, python-doctr 1.2.0, torch 2.15.0, pytesseract 0.3.13, pymupdf 2.2.
+
+Pages: 6 templates x 5 seeds x 2 levels, rendered at 300 dpi. The 'values read' columns pool both levels.
+
+RapidOCR ran with the settings the service ships (benchmarks/candidates/ocr_rapidocr.py imports them from the service): no line classifier, the detector shown 2,000 dots, one line recognised at a time. docTR and Tesseract ran with their own defaults.
+
+Tesseract was not run: it needs a system install, and none was made. Its adapter runs when a `tesseract` program is found, and then it is ranked like the others.
+
+Languages are measured on three short generic lines each, in a macOS system font. The Indian-language models RapidOCR used here were downloaded for this test and are not the ones the service ships (English only).
+
+Nothing in this file or in the .json was edited by hand. Both are written by this program, and the full output of the run is in ocr_engines.raw.txt.

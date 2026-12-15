@@ -164,6 +164,27 @@ MODEL_DETECTORS = {
 }
 
 
+# Model detectors that loaded, by models folder and name. Each is 3 to 4 GB, and a service with a
+# config folder of its own (every test makes one) must not load another copy. Only the cheap,
+# config-dependent layers are built again. A model that failed is not kept, so it is tried again.
+_MODELS: dict[tuple[Path, str], Detector] = {}
+
+
+def _model_detector(models: Path, name: str) -> Detector | None:
+    key = (Path(models).resolve(), name)
+    if key not in _MODELS:
+        folder, load = MODEL_DETECTORS[name]
+        if not (Path(models) / folder / DONE).exists():
+            log_event("detector_unavailable", "warning", error=name)
+            return None
+        try:
+            _MODELS[key] = load(Path(models))
+        except Exception:  # noqa: BLE001  the library's message is not logged
+            log_event("detector_unavailable", "warning", error=name)
+            return None
+    return _MODELS[key]
+
+
 def build_finder(models: Path, config: Path = DEFAULT_CONFIG) -> PiiFinder:
     """The ID rules and the context rules, which need nothing, and the model detectors named in
     `pii_detectors` of config/tools.yaml, which are loaded from `models`. The finder is `ready`
@@ -175,14 +196,9 @@ def build_finder(models: Path, config: Path = DEFAULT_CONFIG) -> PiiFinder:
     for name in names:
         if name not in MODEL_DETECTORS:
             raise ValueError("pii_detectors names a detector we do not have")
-        folder, load = MODEL_DETECTORS[name]
-        if not (Path(models) / folder / DONE).exists():
-            log_event("detector_unavailable", "warning", error=name)
-            continue
-        try:
-            detectors.append(load(Path(models)))
-        except Exception:  # noqa: BLE001  the library's message is not logged
-            log_event("detector_unavailable", "warning", error=name)
+        model = _model_detector(models, name)
+        if model is not None:
+            detectors.append(model)
     # What must be here is what the file names, not what happened to load. A file that names no
     # model requires nothing, and a finder that requires nothing is not ready.
     return PiiFinder(

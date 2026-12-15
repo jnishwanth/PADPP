@@ -12,6 +12,10 @@ class VaultUnreadable(Exception):
     """The vault entries could not be opened with the document's own key."""
 
 
+class VaultExpired(Exception):
+    """The document's key is gone, so its real values can never be restored."""
+
+
 def load_document(services: Services, document_id: str, real_values_for: str | None) -> dict | None:
     """None when there is no such document. `real_values_for` is the role of a user who may see
     real values and asked to, and is recorded; for anyone else it is None."""
@@ -33,7 +37,9 @@ def load_document(services: Services, document_id: str, real_values_for: str | N
         return result.to_json()
     try:
         originals = services.vault.load(document_id)
-    except (InvalidTag, KeyGone):
+    except KeyGone:
+        raise VaultExpired from None  # its time was up, or it was erased: the key is destroyed
+    except InvalidTag:
         raise VaultUnreadable from None
     # Logged only now that the values are being handed over: a refused request shows nothing.
     documents.log_access(real_values_for, "rehydrate", document_id)
