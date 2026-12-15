@@ -5,7 +5,6 @@ returns structured JSON, and **hides personal data before any of it reaches an L
 originals are kept encrypted and can be restored only by a privileged caller.
 
 - Design: [DESIGN.md](DESIGN.md)
-- Walkthrough notes: [docs/EXPLAIN.md](docs/EXPLAIN.md)
 - What was done and not done: [SUBMISSION.md](SUBMISSION.md)
 
 All documents in this repository are synthetic, made by `synthetic/`. No real person's data is

@@ -1,105 +1,156 @@
 # Submission
 
-## Hours spent
+## What it does
 
-About 12-15 hours of my own time, not counting time spent waiting for benchmarks and test runs.
-The commit history runs from 14 Dec 2026, 05:02 IST to the submission. I started a little late
-due to circumstances.
+PADPP reads Indian electricity bills, sale deeds, spreadsheets and public notices, and returns
+structured JSON. It hides personal data before any text reaches an LLM, and keeps the originals
+encrypted so that only a privileged caller can restore them.
 
-## What was completed
+## How to run it
 
-- REST API: upload (`POST /documents`), status and result (`GET /documents/{id}`), restore for a
-  privileged role (`?rehydrate=true`), erasure (`DELETE /documents/{id}`,
-  `POST /erasure-requests`), `/metrics`, `/health`. Asynchronous worker with retries.
-- Reading: digital PDF, scanned PDF and images (RapidOCR, with straightening and rotation), DOCX,
-  CSV, XLSX, JSON; multi-page documents.
-- Classification by type and sensitivity without any LLM.
-- Extraction with rules and validation for: EB bills (BESCOM and TANGEDCO layouts, including a
-  scan), sale deeds (single and multi-page scanned, several parties), spreadsheets (schema and PII
-  columns), public notices (fields and an LLM summary after a no-PII check).
-- Privacy: ID rules with checksums, context rules, two local NER models (GLiNER, Chitragupta) via
-  Presidio, a safety net for unexplained numbers; tokens, masking and removal configured per kind
-  and level; an encrypted per-document vault with expiry.
-- LLM gateway: one module, a policy per sensitivity level, injection guard, fail-closed pre-send
-  scan, structured output with validation, retries with backoff, grounding check, audit log
-  without PII, OpenAI-compatible providers (local and external) and a mock by default.
-- Synthetic data generator and samples; benchmarks used to choose the PDF reader, OCR engine and
-  PII detectors (benchmarks/results/).
-- Tests: detector unit tests, extraction tests, acceptance tests per requirement, and a spy-based
-  proof that no personal value reaches an LLM.
-- Evaluation script (evaluation/run.py) for field accuracy, PII precision/recall, leaks, speed
-  and LLM usage, run on the Mac with the models (evaluation/REPORT.md).
+You need Python 3.13 and uv. Then:
 
-## Measured results (16 Dec 2026, on the Mac with the models)
+```sh
+uv run padpp
+```
 
-- **Tests:** 3,254 passed, 9 failed, 1 skipped. **Requirements met by tests: 48 of 61**; six
-  more (DOC-1 to DOC-6) are met by documents, and image redaction (PII-6, a bonus) is not built.
-- **Why the 9 fail:**
-  - GW-4 (`test_a_good_reply_after_a_broken_one_is_used`) and GW-7
-    (`test_the_same_bill_works_with_the_mock_and_with_an_openai_style_server`): on BESCOM bills
-    both name models tag a three-line address that crosses the page's columns and takes in the
-    tariff cell, so the LLM cannot see "LT-1". Fail-safe: too much hidden.
-  - COST-1 (`test_a_complete_bill_makes_no_llm_call[bill_bescom]`): Chitragupta reads the start of
-    a meter-reading date as a date of birth; the rest of the date then trips the final scan, which
-    blocks the call. Fail-safe.
-  - EXT-1 (`test_a_new_type_is_protected_before_any_llm_sees_it`): a model's name runs into the
-    next label, "Ward", which is also the field's name, so the final scan blocks. Fail-safe.
-  - PII-3 (`test_a_name_written_two_ways_has_one_token_and_two_people_have_two`): "S. Manimaran"
-    and "MANIMARAN S" get two tokens. A real fault, not yet fixed; nothing leaks.
-  - OBS-2 (`test_documents_llm_calls_redactions_and_failures_are_counted`): a bug in the test's
-    own helper, which crashes opening the deliberately damaged PDF before uploading it.
-  - Two `test_full_sweep` no-model cases (`bill_tangedco_scan`, `deed_multi_scan`): the test's
-    skip checks the real models folder, not the empty one it gives the service, so the scans run
-    with no OCR and fail instead of being skipped.
-  - One flaky `test_full_sweep` case (`deed_simple`, about 1 run in 6): a hex hash next to a
-    random id in the SQLite file reads as the plot number "31-H". A chance match, not a leak.
-- **Field accuracy:** 97.0% (1,805 of 1,860 fields) over 80 documents (seeds 101 to 110 of 8
-  templates); document type right in 80 of 80. Weakest: the 5-page scanned deed (92.5%) and the
-  notice summary (wrong in 10 of 10). **These documents come from the same generator the rules
-  were written for**, so this measures the rules on known layouts, not on real documents.
-- **Personal data found:** recall 99.97% (3,481 of 3,482 values; one PAN missed); precision 96.0%
-  for people and IDs, 83.9% over every kind. On the harder, varied texts of the detector
-  benchmark, addresses were only 63.8% hidden.
-- **Leaks:** 0 documents with a personal value in a prompt that was sent.
-- **Time per document (median):** 0.9 s for a notice, 1.4 to 1.5 s for a digital bill, 2.5 s for a
-  scanned bill, 3.7 s for a 3-page deed, 10.3 s for a 5-page scanned deed.
-- **LLM:** run with Qwen4-35B-A3B (Q6_K) on Splash. It was asked once (733 tokens in, 46 out) and
-  found nothing; 10 other calls (notice summaries) were blocked by the final scan. So the
-  numbers with and without the LLM are the same, and the LLM's effect is unmeasured.
+The first start makes a `.env` with random keys, downloads the detector and OCR models into
+`models/`, and listens on http://127.0.0.1:8080. README.md shows how to upload a document and
+read the result. By default the LLM is a mock that sends nothing; README.md says how to point it
+at a real model. Tests: `uv run pytest --requirements -q`. Evaluation:
+`uv run python -m evaluation.run --with-llm`.
 
-## What was not completed
+## Results
+
+I measured these on my Mac (48 GB), with the models, on 16 Dec 2026.
+
+- **Tests:** 3,254 passed, 9 failed, 1 skipped.
+- **Requirements:** 48 of 61 are met by tests. Six more (DOC-1 to DOC-6) are met by documents.
+  Image redaction (PII-6, a bonus) is not built.
+- **Field accuracy:** 97.0% (1,805 of 1,860 fields) over 80 documents, seeds 101 to 110 of 8
+  templates. The document type was right in 80 of 80. The weakest were the 5-page scanned deed
+  (92.5%) and the notice summary (wrong in 10 of 10). These documents come from the same
+  generator the rules were written for. So this measures the rules on layouts they know, not on
+  real documents.
+- **Finding personal data:** recall 99.97% (3,481 of 3,482 values; one PAN was missed). Precision
+  is 96.0% for people and IDs, and 83.9% over every kind. In the detector benchmark, on harder and
+  more varied texts, only 63.8% of addresses were hidden.
+- **Leaks:** no document had a personal value in a prompt that was sent.
+- **Time per document (median):** 0.9 s for a notice, 1.4 to 1.5 s for a digital bill, 2.5 s for
+  a scanned bill, 3.7 s for a 3-page deed, 10.3 s for a 5-page scanned deed.
+- **LLM:** I ran the evaluation with Qwen4-35B-A3B (Q6_K) on Splash. It was asked once (733
+  tokens in, 46 out) and found nothing. The other 10 calls, the notice summaries, were blocked by
+  the final scan. So the numbers with and without the LLM are the same, and the LLM's effect is
+  unmeasured.
+
+The full numbers are in evaluation/REPORT.md.
+
+Why the 9 tests fail:
+
+- **GW-4 and GW-7:** on BESCOM bills, both name models tag a three-line address that crosses the
+  page's columns and takes in the tariff cell. The LLM cannot see "LT-1". This is fail-safe: too
+  much is hidden.
+- **COST-1:** Chitragupta reads the start of a meter-reading date as a date of birth. The rest of
+  the date then trips the final scan, which blocks the call. Fail-safe.
+- **EXT-1:** a model's name runs into the next label, "Ward", which is also the field's name, so
+  the final scan blocks. Fail-safe.
+- **PII-3:** "S. Manimaran" and "MANIMARAN S" get two tokens. This is a real fault that I have not
+  fixed. Nothing leaks.
+- **OBS-2:** a bug in the test's own helper, which crashes opening the deliberately damaged PDF
+  before it uploads it.
+- **Two scans in the no-model sweep** (`bill_tangedco_scan`, `deed_multi_scan`): the test checks
+  the real models folder for OCR, not the empty one it gives the service. So the scans run with no
+  OCR and fail instead of being skipped.
+- **One flaky test** (`deed_simple` in the no-model sweep, about 1 run in 6): a hex hash next to
+  a random id in the SQLite file reads as the plot number "31-H". It is a chance match, not a
+  leak.
+
+## What is done
+
+- A REST API: upload (`POST /documents`), status and result (`GET /documents/{id}`), restore for
+  a privileged role (`?rehydrate=true`), erasure (`DELETE /documents/{id}`,
+  `POST /erasure-requests`), `/metrics` and `/health`. A background worker with retries.
+- Reading digital PDF, scanned PDF and images (RapidOCR, with straightening and rotation), DOCX,
+  CSV, XLSX and JSON, including multi-page documents.
+- Classification by type and sensitivity, with no LLM.
+- Extraction with rules and checks for EB bills (BESCOM and TANGEDCO layouts, including a scan),
+  sale deeds (single and multi-page scanned, several parties), spreadsheets (schema and personal
+  columns) and public notices (fields, and an LLM summary after a check that nothing personal is
+  in them).
+- Finding personal data: ID rules with checksums, context rules, two local NER models (GLiNER and
+  Chitragupta) run through Presidio, and a safety net for unexplained numbers. Tokens, masking and
+  removal are set per kind and level. An encrypted vault per document, with expiry.
+- One LLM gateway: a policy per sensitivity level, an injection guard, a final scan that blocks
+  when unsure, structured output with checks, retries with backoff, a check that each answer is in
+  the text sent, an audit log with no personal data, OpenAI-compatible providers (local and
+  external) and a mock by default.
+- A generator for synthetic documents, and samples. Benchmarks I used to choose the PDF reader,
+  the OCR engine and the detectors (benchmarks/results/).
+- Tests: detector unit tests, extraction tests, acceptance tests for each requirement, and a proof
+  with stand-in LLMs that no personal value reaches an LLM.
+- The evaluation script (evaluation/run.py), run on my Mac with the models.
+
+Some bugs were found and fixed late, each with a test:
+
+- On 15 Dec: a boundary such as "North by - Plot No. 31-H" was taken as a person's name; a deed's
+  price was not hidden when the rules missed it; a neighbour's surname wrapped onto the next line
+  of a boundary box reached the local model; and a deed flagged for hidden instructions was still
+  sent.
+- On 16 Dec, the first full run with the models failed 47 tests. Almost every prompt was blocked
+  by the final scan, because the name models tagged words like "BESCOM", "Vendor" and "Governor
+  of Karnataka" as people. I fixed this, and proved each fix by undoing it and seeing its test fail
+  again. Those words are no longer taken as names. A deed's land area is now hidden. A notice's
+  office address and an Act's number ("16 of 1908") are not. A model's ID that runs across two
+  spreadsheet cells is cut at the cell edge. Details are in docs/build-log.md.
+
+## What is not done
 
 - A benchmark of the local LLM (Splash) filling gaps. The evaluation ran with it, but it was asked
   only once.
-- The held-out bill made by someone who has not seen the code (samples/heldout/).
-- Fixes for the limits above (DESIGN.md §7).
-- Image-level redaction of scans (bonus).
-- Docker (the service runs with one command, `uv run padpp`).
+- The held-out bill, made by someone who has not seen the code (samples/heldout/).
+- Fixes for the known limits below.
+- Image-level redaction of scans (a bonus).
+- Docker. The service runs with one command, `uv run padpp`.
 - Bill layouts beyond BESCOM and TANGEDCO.
 
-## Known issues found late
+## Known limits
 
-On 15 Dec two deed bugs were fixed: a boundary such as "North by - Plot No. 31-H" was taken as a
-person's name, and a deed's price was not hidden when the rules missed it. Also on 15 Dec: a
-neighbour's surname wrapped onto the next line of a boundary box reached the local model, and a
-deed flagged for hidden instructions was still sent. All have tests.
+- It reads English documents, and two bill layouts. A deed is always treated as RESTRICTED. The
+  default LLM is a mock that sends nothing. README.md lists these assumptions.
+- The three fail-safe cases above (the tariff inside an address, a meter date read as a date of
+  birth, the "Ward" label), and PII-3 (one person, two tokens; nothing leaks). DESIGN.md §7
+  explains each.
+- Some unusual spellings of an ID get past both the detectors and the final scan: a PAN with a
+  space between every character, an email written with [at] and [dot], an account number in
+  two-digit groups, and an Aadhaar or phone number written in words. Every Aadhaar spelling I
+  tried was caught. A short, unusual ID with fewer than six digits can also pass.
+- Masked results (a PAN or phone mask, an Aadhaar's last four digits, dates, boundaries) are kept
+  until someone asks for erasure. There is no retention period for results yet.
+- The injection guard is a list of phrases. Other guards back it up: the LLM has no tools, the
+  document is marked as data, and each answer must be found in the text sent.
+- Classification is by keywords. A document it is unsure of is UNKNOWN, and UNKNOWN is never sent
+  to an LLM.
+- SQLite and local files are fine for one machine. DESIGN.md says what changes for scale.
 
-On 16 Dec the first full run with the models on the Mac failed 47 tests. Almost every prompt was
-blocked by the final scan, because the name models tagged words like "BESCOM", "Vendor" and
-"Governor of Karnataka" as people. Fixed, with tests, each proved by undoing it: those words are
-no longer taken as names, a deed's land area is hidden, a notice's office address and an Act's
-number ("16 of 1908") are not, and a model's ID that runs across two spreadsheet cells is cut at
-the cell edge. Details in docs/build-log.md.
+## What I would do next
 
-## AI coding assistants and tools used
+- Fix PII-3, then the fail-safe cases above.
+- Have someone who has not seen the code make the held-out bill, and benchmark the local LLM on
+  the gaps it is asked to fill.
+- Collapse single-letter spacing before the final scan, and set a retention period for results.
+- When the keyword score is low, ask a local model to classify the cleaned text, instead of going
+  straight to UNKNOWN.
+- Replace the injection phrase list with a small trained classifier that runs locally.
+- Image redaction of scans, and more bill layouts.
+
+## Hours and AI tools
+
+About 12 to 15 hours of my own time (planning, reviewing, deciding and testing); AI agents ran
+longer in the background and I've excluded that. The commit history runs from 14 Dec 2026, 05:02
+IST to the submission. I started a little late due to circumstances.
 
 AI coding assistants were used throughout, for planning, writing code and tests, and writing
 documentation. The tools: Claude Code, Antigravity CLI, pi, herdr-core (`hc`) for orchestrating
 agents from different vendors, and Splash (github.com/incoai/splash) to run the local LLM on
 Apple silicon. I reviewed every decision and can explain it. Some decisions and reasoning are in
-DESIGN.md and docs/EXPLAIN.md.
-
-## Assumptions
-
-See README.md. In short: English documents, two bill boards, deeds are always RESTRICTED, and the
-default LLM is a mock that sends nothing.
+DESIGN.md.
