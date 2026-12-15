@@ -12,6 +12,7 @@ from synthetic.generate import Sample, make
 from tests.acceptance.conftest import squash, visible
 from tests.helpers import (
     assert_no_pii,
+    assert_processed,
     digital,
     flat_fields,
     mask_aadhaar,
@@ -60,7 +61,9 @@ def test_no_spreadsheet_reaches_an_llm_even_when_the_rules_find_nothing(service,
     asked = len(service.prompts)
     assert asked, "with no rule results a bill should have been sent, so silence means something"
 
-    service.upload(table_as(make("table_customers", 1), kind))
+    sheet = table_as(make("table_customers", 1), kind)
+    # Silence only means something if the spreadsheet was read.
+    assert_processed(service.upload(sheet), sheet.truth, has_fields=False)
     assert len(service.prompts) == asked
 
 
@@ -125,7 +128,6 @@ BILLS = ["bill_bescom", "bill_tangedco"]
 
 
 @req("BILL-1")
-@pending("Task 9")
 @pytest.mark.parametrize("seed", range(1, 6))
 @pytest.mark.parametrize("template", BILLS)
 def test_digital_bills_match_the_correct_answers(read_once, template, seed):
@@ -212,7 +214,6 @@ def demo_bill(copy: int) -> Sample:
 
 
 @req("BILL-2")
-@pending("Task 9")
 def test_a_new_board_needs_only_one_yaml_file(service):
     unread = service.restore(service.upload(demo_bill(1))["document_id"])
     assert flat_fields(unread).get("board_name", {}).get("value") != "DEMO"

@@ -17,9 +17,12 @@ CREATE TABLE IF NOT EXISTS documents (
 CREATE TABLE IF NOT EXISTS jobs (
     job_id TEXT PRIMARY KEY,
     document_id TEXT NOT NULL,
-    state TEXT NOT NULL,
+    state TEXT NOT NULL,           -- queued, running, completed or failed
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    updated_at TEXT
+    updated_at TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    run_after TEXT,                -- a job that crashed waits until this time
+    error TEXT                     -- a code such as damaged_file, never a message
 );
 CREATE TABLE IF NOT EXISTS results (
     document_id TEXT PRIMARY KEY,

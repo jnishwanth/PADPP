@@ -193,7 +193,6 @@ def started(tmp_path_factory):
 
 
 @req("RUN-1")
-@pending("Task 9")
 def test_one_command_starts_the_service(started):
     with urllib.request.urlopen(started.url + "/health", timeout=5) as reply:
         assert reply.status == 200
@@ -216,14 +215,12 @@ def upload_for_real(started: Started, sample: Sample, name: str) -> dict:
 
 
 @req("RUN-1")
-@pending("Task 9")
 def test_the_same_command_starts_the_worker_and_makes_its_own_keys(started):
     body = upload_for_real(started, make("bill_bescom", 1), "bill.pdf")
     assert body["status"] == "completed" and body["document_type"] == "EB_BILL"
 
 
 @req("OBS-1")
-@pending("Task 9")
 def test_the_running_service_logs_only_json_without_personal_data(started):
     bill = make("bill_tangedco", 2)
     name = f"{bill.truth.fields['consumer_name']} bill.pdf"
@@ -304,7 +301,6 @@ def test_no_secret_is_in_the_repo():
 
 
 @req("SEC-1")
-@pending("Task 9")
 @pytest.mark.parametrize("key", KEYS)
 def test_the_service_will_not_start_with_a_key_missing(tmp_path, key):
     from padpp.services import build_services
@@ -327,7 +323,6 @@ def stored_files(folder: Path) -> list[Path]:
 
 
 @req("SEC-2")
-@pending("Task 9")
 def test_the_stored_file_holds_none_of_the_original(service):
     bill = make("bill_bescom", 1)
     name = f"{bill.truth.fields['consumer_name']} bill.pdf"
@@ -360,7 +355,6 @@ sys.addaudithook(_note_writes)  # Python can't remove one, so it does nothing un
 
 
 @req("SEC-2")
-@pending("Task 9")
 def test_nothing_is_written_outside_the_data_folder(service):
     """A large upload is where web frameworks quietly spill to a temp file."""
     noise = Image.effect_noise((1600, 1600), 120).convert("L")
@@ -463,7 +457,6 @@ def outcome(body: dict) -> dict:
 
 
 @req("REL-1")
-@pending("Task 9")
 def test_the_same_file_twice_is_one_document(service):
     bill = make("bill_bescom", 1)
     first = service.upload(bill)
@@ -475,7 +468,6 @@ def test_the_same_file_twice_is_one_document(service):
 
 
 @req("REL-1")
-@pending("Task 9")
 def test_processing_again_after_a_crash_gives_the_same_result(service, tmp_path):
     bill = make("bill_bescom", 1)
     calls = service.break_rules(times=1, message="the worker stopped half way")
@@ -559,7 +551,6 @@ def test_rule_results_come_back_with_a_warning_when_the_llm_is_down(service):
 
 
 @req("OBS-1")
-@pending("Task 9")
 def test_every_log_line_is_json_with_only_permitted_fields(service):
     bill, other = make("bill_bescom", 1), make("bill_bescom", 2)
     name = f"{bill.truth.fields['consumer_name']} bill.pdf"  # file names can hold names too
@@ -747,7 +738,6 @@ def run_the_copy(tmp_path: Path, forget: bool) -> dict:
 
 
 @req("EXT-1")
-@pending("Task 9")
 def test_a_new_type_works_with_one_folder_and_two_lines(tmp_path):
     import padpp.doctypes  # noqa: F401  the list of types has to exist
 

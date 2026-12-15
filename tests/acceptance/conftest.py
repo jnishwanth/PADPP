@@ -189,6 +189,7 @@ class Service:
         """Started on first use, so a test can change settings or config before that."""
         if self._running is None:
             from fastapi.testclient import TestClient
+
             from padpp.api.app import create_app
             from padpp.services import build_services
             from padpp.settings import Settings

@@ -258,3 +258,100 @@ uv run pytest tests/doctypes tests/test_confidence.py -v
 - **Why not take the address as the text under the label?** Because another column's words can fall in between. A rule that reads in order would put them in the address, or cut the address short.
 - **Why is the board name a field?** It is useful in the result, and it is how `not_charged` is chosen.
 - **Does a passing check prove a value is right?** No. It shows that numbers agree. Two wrong numbers can agree by chance.
+
+## Running the service (Task 9)
+
+Task 9 joins the pieces into a service you can start with one command and use with `curl`. The LLM is not part of it yet (Task 12 builds the gateway), so every field comes from the rules. It still hides the personal ones.
+
+### What happens to an uploaded bill
+
+```
+upload -> check kind by content -> seal and save -> queue a job -> return an ID
+                       (the API, at once)
+worker: read -> classify -> rules -> check -> clean -> save result
+```
+
+1. **Upload.** The API looks inside the file to see what kind it is, never at its name. It makes a key for this document, seals the file with it and saves it. The file name is sealed inside, because a name can hold a person's name. It then queues a job and replies `202` with a `document_id`. The whole upload stays in memory (20 MB at most). A web framework would normally write a big upload to a temporary file on disk, so we raise its limit for that. The size is **counted as the bytes arrive**, and the upload is refused with `413` the moment the count passes 20 MB plus a small allowance for the multipart wrapping. We do not trust the `Content-Length` header: a client can claim a small one and send a big body. For the same reason a request that uses `Transfer-Encoding` (a body sent in chunks of unknown total size) is refused with `411`, and so is one with no `Content-Length`.
+2. **Same file twice.** We keep a **fingerprint** of the file: an HMAC, which is a hash that needs a secret key, so nobody can guess a file from it. The same file again gets the same `document_id`.
+3. **The worker** takes one job at a time. It reads the file (`readers/`), then `classify` counts keywords to decide the type, then the rules read the fields, then `check` tests that the numbers agree, then `clean` hides the personal fields. Each step is written to the **trace** with its time.
+4. **Classify.** Each document type brings its own keywords with a weight each. The type with the best total wins, but only if the total is at least 6 and the winner has 1.5 times the runner-up's. Otherwise the answer is `UNKNOWN`, which gets the strictest level (RESTRICTED) and gets no rules at all.
+5. **Clean.** A field with a `kind` (a name, an address, a consumer number) is swapped for a token such as `<PERSON_1>`, or masked, or removed, as `config/redaction.yaml` says for that kind and level. The real value goes in the vault, sealed with the document's own key. The saved result holds only tokens and masks. Each field also keeps a private note of its token, which is never sent to a viewer. Full text cleaning comes in Task 11.
+6. **Result.** Dates are ISO text (`2026-06-18`), amounts are text with two decimals (`"878.00"`) so no digit is lost, and counts are numbers.
+
+### Who may do what
+
+The `X-API-Key` header holds a key. Three roles, each able to do what the one before can: `viewer` (upload, read), `privileged` (also `?rehydrate=true`, real values) and `admin`. A missing or wrong key is `401`, a key too weak is `403`. Every use of real values is written to the `access_log` table and logged. A refused one is not.
+
+### When something fails
+
+- A file we cannot read (damaged, password-protected, too large) fails **at once** with a code such as `damaged_file`. Trying again would give the same answer, so it is not queued again.
+- A job that **crashes** (an error in a step; or the worker was killed, in which case the job is found again when the service is next started) is tried again after a wait (30 seconds, then 60), up to three tries. Then it fails with `processing_failed`.
+- Each job has a **time limit** (`PADPP_JOB_SECONDS`, 300 by default). Over it the job fails with `timed_out`.
+- An error reply is `{"error": "<code>"}` and nothing else. FastAPI's own reply to a bad request repeats what it was sent, so we replaced it.
+
+### Logs
+
+Every line is one JSON object on standard error. `log_event` accepts only the fields on a fixed list, and a value must be a number or a short code with no spaces. The protection is the fixed list: there is no field for a name, a file name, a value or a message, so there is nowhere to put one. The check on the value is a second net, not a guarantee. It refuses anything with a space (a sentence, an error message), but a single word, such as a surname or an ID written without spaces, would pass it. So the code that logs must pass only codes, our own IDs, type names and numbers, and the tests check what each caller writes. Errors log the step and the error's type only. Even a library's own warnings come out as JSON with no message.
+
+### Try it for real
+
+In an empty folder (here `~/try`), start the service. The first time it makes its own keys and keeps them in `.env`:
+
+```
+mkdir ~/try && cd ~/try
+uv run --project /path/to/PADPP padpp
+```
+
+Leave it running (stop it with Ctrl-C: it stops quietly, and everything it prints is JSON). In a second terminal, in the same folder:
+
+```
+KEY=$(grep '^PADPP_VIEWER_KEY=' .env | cut -d= -f2)
+PRIV=$(grep '^PADPP_PRIVILEGED_KEY=' .env | cut -d= -f2)
+
+# Upload. You get an ID at once.
+curl -s -X POST localhost:8080/documents -H "X-API-Key: $KEY" \
+     -F "file=@/path/to/PADPP/samples/bill_bescom.pdf"
+# {"document_id":"WCEj8LYqTtpg8NS5pw0NOQ","status":"queued"}
+
+# A moment later, read it. Personal fields are tokens.
+curl -s localhost:8080/documents/WCEj8LYqTtpg8NS5pw0NOQ -H "X-API-Key: $KEY"
+
+# Real values need the privileged key. The viewer key gets 403.
+curl -s "localhost:8080/documents/WCEj8LYqTtpg8NS5pw0NOQ?rehydrate=true" -H "X-API-Key: $PRIV"
+```
+
+What I saw on a real run with `samples/bill_bescom.pdf`:
+
+- The first call gave `status: queued` and `202`. Half a second later `status: completed`, `document_type: EB_BILL`, `sensitivity_level: CONFIDENTIAL`.
+- `consumer_name` was `<PERSON_1>`, `service_address` was `<ADDRESS_1>` and `consumer_number` was `<CONSUMER_NO_1>`. Dates, readings and amounts were shown as they are printed.
+- The trace had five steps: read (235 ms for one page), classify, rules (20 fields found, none missing), check (no issues) and clean (3 tokens).
+- With `?rehydrate=true` and the viewer key: `{"error":"forbidden"}`, status 403. With the privileged key: the real name, number and address.
+- Uploading the same file again, under another name, gave the same ID and `200`.
+- Standard output stayed empty. Standard error had only JSON lines, such as `{"at": "...", "level": "info", "event": "request", "method": "POST", "route": "/documents", "status_code": 202, "ms": 4, "role": "viewer"}`. The route is the pattern (`/documents/{document_id}`), never the real ID, and there is no name or number in any line.
+- Started again in the same folder, it used the same `.env` and kept the data. With `.env` deleted but the data still there, it stopped with `{"level": "error", "event": "startup_failed", "error": "PADPP_MASTER_KEY"}` and exit code 2, because new keys could not open the old data.
+
+### Files to open first
+
+1. `src/padpp/cli.py`: `ensure_keys` (when `.env` is made) and `main` (the API and the worker).
+2. `src/padpp/pipeline.py`: the five steps and `_clean`.
+3. `src/padpp/worker.py`: `run_once`, the retry rule and the time limit.
+4. `src/padpp/api/app.py`: the routes, the error replies and the request log. `src/padpp/api/uploads.py` for what an upload does.
+5. `src/padpp/logs.py`: `log_event`.
+6. `src/padpp/classify/classifier.py`.
+
+### How to try the tests
+
+```
+uv run pytest tests/classify tests/test_pipeline.py tests/test_worker.py tests/api tests/test_logs.py tests/test_settings.py tests/test_cli.py tests/test_results.py -v
+```
+
+### What the panel might ask
+
+- **Why not send the job straight to the worker?** The upload must answer at once, and a crash must not lose the job. The queue is a table in the database, so a job survives a restart.
+- **What if the worker dies half way through a job?** The job stays "running" in the database, and nothing notices until the service is started again: on start the worker puts every job still "running" back in the queue (the try already counted stays counted, so three tries is still the most). While the service runs, a dead worker is not restarted and `/health` still says `ok`. That is a known gap, listed in the build log, and not part of this task.
+- **Why two processes?** A slow or crashed job cannot stop the API from answering. The PDF reader is a third process inside the worker, with its own time and memory limit, so a hostile file cannot take the worker down.
+- **How do you know no name gets into a log?** `log_event` has no field for one: it accepts only listed fields, and only numbers or short codes with no spaces (a second net: a single word would pass it). A test tries to log a name in a sentence and expects an error. The running service is also tested: it uploads a bill whose file name holds the customer's name and checks every line of both streams.
+- **Why does the same file give the same ID?** So that a repeated upload is safe and costs nothing. The fingerprint uses a secret key, so someone with the database alone cannot test whether a given file is in it.
+- **Is `UNKNOWN` really safe?** It gets level RESTRICTED, no rules read it and (from Task 12) no LLM will ever be sent it. When unsure, we block.
+- **Why are keys made on first run only when there is no data?** New keys could not open data made with the old ones. In that case it stops and names the missing key, never its value.
+- **What can the time limit not stop?** A single long call into a C library, since Python acts on the timer only between its own steps. The PDF read, the most likely, has its own limit in a child process. Other steps work on text that is already limited in size.

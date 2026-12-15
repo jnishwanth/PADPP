@@ -10,7 +10,7 @@ Read the pages in order. Later tasks add a line to the list below.
 
 1. [Fake documents, and what "done" means](01-fake-documents-and-done.md)
 2. [Rules that rarely change: amounts, words, dates](02-rules-that-rarely-change.md)
-3. [One bill, end to end](03-one-bill-end-to-end.md)
+3. [One bill, end to end](03-one-bill-end-to-end.md) (so far: storage, reading, bill rules, running the service)
 
 ## Other places to look
 

@@ -119,14 +119,12 @@ def sum_of_lines(template: str) -> Decimal:
 
 
 @req("OUT-3")
-@pending("Task 9")
 @pytest.mark.parametrize("template", BILLS)
 def test_a_right_bill_gets_no_warning(read_once, template):
     assert read_once(make(template, 1)).seen["warnings"] == []
 
 
 @req("OUT-3")
-@pending("Task 9")
 @pytest.mark.parametrize("template", BILLS)
 def test_units_that_are_not_current_less_previous_get_a_warning(service, template):
     units = digital(template, 1).truth.fields["units_consumed"]
@@ -138,7 +136,6 @@ def test_units_that_are_not_current_less_previous_get_a_warning(service, templat
 
 
 @req("OUT-3")
-@pending("Task 9")
 @pytest.mark.parametrize("template", BILLS)
 @pytest.mark.parametrize(
     "off_by,warned", [("1.00", False), ("-1.00", False), ("1.01", True), ("40.00", True)]
@@ -152,7 +149,6 @@ def test_a_total_more_than_a_rupee_from_the_sum_gets_a_warning(service, template
 
 
 @req("OUT-3")
-@pending("Task 9")
 def test_two_problems_get_two_warnings(service):
     units = digital("bill_bescom", 1).truth.fields["units_consumed"]
     total = digital("bill_bescom", 1).truth.fields["total_amount"]
@@ -188,7 +184,6 @@ def test_the_trace_lists_each_step_and_whether_and_how_an_llm_was_used(service):
 
 
 @req("OUT-5")
-@pending("Task 9")
 def test_only_a_privileged_user_gets_real_values_and_each_use_is_logged(service):
     bill = make("bill_bescom", 1)
     document_id = service.upload(bill)["document_id"]

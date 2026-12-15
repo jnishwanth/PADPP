@@ -1,7 +1,5 @@
 """A file of bytes becomes a RawDocument, or a ReadError with a code and nothing else."""
 
-import importlib
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -12,6 +10,7 @@ from padpp.readers.base import OcrEngine, PdfReader, ReadError
 from padpp.readers.docx import read_docx
 from padpp.readers.layout import build_page
 from padpp.readers.limits import Limits
+from padpp.readers.pdf_pdfplumber import Reader as PdfplumberReader
 from padpp.readers.sandbox import read_pdf_words
 from padpp.readers.sniff import sniff
 
@@ -20,6 +19,13 @@ from padpp.readers.sniff import sniff
 MIN_CHARACTERS = 20
 
 __all__ = ["Limits", "ReadError", "Tools", "load_tools", "read_document"]
+
+
+# Each name allowed in config/tools.yaml, and the class that reads PDFs under it. Written out, not
+# found by importing a module named in the file, so that the file cannot make us import anything
+# else and so that every import in the service can be read. A reader that loses a benchmark stays
+# in benchmarks/candidates/ and is not listed here.
+PDF_READERS = {"pdfplumber": PdfplumberReader}
 
 
 @dataclass(frozen=True)
@@ -34,9 +40,9 @@ def load_tools(path: Path, limits: Limits | None = None) -> Tools:
     limits = limits or Limits()
     config = yaml.safe_load(path.read_text("utf-8"))
     name = config["pdf_reader"]
-    if not re.fullmatch(r"[a-z0-9_]+", str(name)):
-        raise ValueError("pdf_reader must be a plain name")
-    reader = importlib.import_module(f"padpp.readers.pdf_{name}").Reader(max_pages=limits.max_pages)
+    if not isinstance(name, str) or name not in PDF_READERS:
+        raise ValueError("pdf_reader is not a reader we have")
+    reader = PDF_READERS[name](max_pages=limits.max_pages)
     if config.get("ocr_engine") is not None:
         raise ValueError("ocr_engine is not available until Task 15")
     return Tools(reader, None, limits)

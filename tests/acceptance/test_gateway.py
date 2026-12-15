@@ -11,7 +11,13 @@ import pytest
 
 from synthetic.generate import make
 from tests.acceptance.conftest import Service, prompt_hash, visible
-from tests.helpers import assert_no_pii, each_sample, redraw, wrong_fields
+from tests.helpers import (
+    assert_no_pii,
+    assert_processed,
+    each_sample,
+    redraw,
+    wrong_fields,
+)
 from tests.plugin import REPO, pending, req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
@@ -52,7 +58,13 @@ def test_no_personal_value_reaches_any_llm(service, template):
         sample = make(template, seed)
         before = (len(service.external_llm.prompts), len(service.local_llm.prompts))
         body = service.upload(sample)
-        assert body["status"] == "completed"
+        # A document that is not read is never sent either, so this must be a document that was.
+        assert_processed(
+            body,
+            sample.truth,
+            has_fields=False,  # the rules are off, so nothing is found by them
+            warnings=["possible_injection"] if template == "deed_injection" else [],
+        )
         for spy, start in zip((service.external_llm, service.local_llm), before, strict=True):
             for prompt, schema in zip(spy.prompts[start:], spy.schemas[start:], strict=True):
                 assert_no_pii(prompt + json.dumps(schema), sample.truth)
