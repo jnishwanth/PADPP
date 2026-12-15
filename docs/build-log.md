@@ -359,7 +359,7 @@ These fixes change tests, not service code, so `scripts/prove_fix.py` doesn't ap
 - "and" is in `filler_words`, not `number_words`. The brief listed it with the number words, but it has no value, and a zero-valued entry would let "and" alone read as a number. Filler words (and, rupees, rupee, rs, only) are skipped. The text must still hold at least one number word.
 - The word "zero" is accepted only on its own.
 - Scale words must go down (crore, then lakh, then thousand). "Two Lakh Three Lakh" and "One Thousand Two Lakh" give `None`.
-- `parse_amount` accepts whole text only: one amount with optional sign, `₹`/`Rs.`/`INR` and a closing `/-`. "Rs. 100 to 200" and a decimal comma such as "1,5" give `None`. Currency marks are in code because they are not words of a language.
+- `parse_amount` accepts whole text only: one amount with optional sign, `₹`/`Rs.`/`INR` and a closing `/-`. "Rs. 100 to 200" give `None`. Commas must be in the Indian pattern (12,34,567), the Western pattern (1,234,567) or absent; anything else, such as "1234,56" or "1,23", gives `None` (fixed in fix round 1). Currency marks are in code because they are not words of a language.
 - Ordinal suffixes and "day of the" are in the language file, so they are not English-only code.
 - Two-digit years: 00-68 are 2000s, 69-99 are 1900s.
 - `parse_date` reads one date only. A range such as "17-05-2026 - 17-06-2026" gives `None`; the bill rule in a later task must split it first.

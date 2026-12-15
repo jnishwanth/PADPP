@@ -17,7 +17,7 @@ If the text is not exactly what a function expects, it returns `None`. It never 
 
 ## Why it is done this way
 
-- **Indian grouping.** Indians write 12,34,567, not 1,234,567. The first comma comes after three digits, then every two. The amount reader accepts both styles, and rejects things such as `1,5` that could mean a decimal comma.
+- **Indian grouping.** Indians write 12,34,567, not 1,234,567. Counting from the right, the first comma comes after three digits, then every two. The amount reader accepts that style, the Western style (1,234,567) and no commas at all. It rejects every other comma, such as `1,5`, `1234,56` or `1,23`. Some countries write a decimal comma, so `1234,56` could be 1234.56, and reading it as 123456 would be a silent mistake. `None` is safer.
 - **`Decimal`, not `float`.** A float is a number the computer stores in binary, and it cannot hold 0.1 exactly. Money must be exact, so we use Python's `Decimal`, which keeps the digits as written.
 - **Day first.** In India `01/10/2026` is 1 October. We never read it month first. A date such as `01/13/2026` is therefore rejected, not guessed.
 - **Two-digit years.** `05/04/26` is 2026. Years 69 to 99 count as 1900s, which is the rule Python itself uses.

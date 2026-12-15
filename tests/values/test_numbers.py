@@ -37,6 +37,21 @@ from padpp.values.numbers import parse_amount, to_ascii_digits
         ("Rs. 100 to 200", None),
         ("12abc", None),
         ("1.2.3", None),
+        # Commas only where an Indian or a Western reader would put them.
+        ("1,23,45,678", "12345678"),
+        ("12,34,567.89", "1234567.89"),
+        ("1,234,567.89", "1234567.89"),
+        ("12,345", "12345"),
+        ("999", "999"),
+        ("1234,56", None),
+        ("1,23", None),
+        ("12,34", None),
+        ("1,234,56,789", None),
+        ("123,45,678", None),
+        ("1,23,456,789", None),
+        ("12,3456", None),
+        (",123", None),
+        ("123,", None),
     ],
 )
 def test_parse_amount(text, want):

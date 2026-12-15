@@ -11,7 +11,11 @@ _AMOUNT = re.compile(
     (?:₹|rs\.?|inr)?\s*
     (?P<sign2>-)?\s*
     (?P<number>
-        \d+(?:,\d{2,3})*(?:\.\d+)?   # 1234 or 12,34,567 or 1,234,567, with paise
+        (?:
+            \d+                          # 1234, no commas
+            | \d{1,2}(?:,\d{2})*,\d{3}   # Indian: 12,34,567
+            | \d{1,3}(?:,\d{3})+        # Western: 1,234,567
+        )(?:\.\d+)?                     # and paise
         |\.\d+
     )
     \s*(?:/-|/=)?                    # the "/-" that closes an amount on Indian documents
