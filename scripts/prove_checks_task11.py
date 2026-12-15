@@ -140,11 +140,13 @@ CHECKS = [
         "    return type(thing) is CleanText",
         (f"{TC}::test_a_forged_clean_text_is_not_genuine",),
     ),
+    # Not just "delete the method": __getstate__ below also refuses, so pickle would still be
+    # refused. The two overlap on purpose, and this one is shown by what replaces it.
     Check(
         "a CleanText refuses to be pickled or copied",
         f"{P}/clean_text.py",
         '    def __reduce_ex__(self, protocol):\n        # Pickle and copy both come here. A copy of the originals in a file or a message is a leak.\n        raise TypeError("a CleanText cannot be saved or copied")',
-        "    def __reduce_ex__(self, protocol):\n        return object.__reduce_ex__(self, protocol)",
+        "    def __reduce_ex__(self, protocol):\n        return (str, ('x',))",
         (f"{TC}::test_a_clean_text_cannot_be_pickled_or_copied",),
     ),
     Check(
