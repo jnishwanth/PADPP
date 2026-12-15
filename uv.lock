@@ -331,12 +331,13 @@ version = "0.1.0"
 source = { editable = "." }
 default-groups = ["dev", "synthetic"]
 dependencies = [
+    { name = "pdfplumber" },
+    { name = "python-docx" },
     { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
 benchmarks = [
-    { name = "pdfplumber" },
     { name = "pymupdf" },
     { name = "pypdfium2" },
 ]
@@ -344,7 +345,6 @@ dev = [
     { name = "httpx2" },
     { name = "openpyxl" },
     { name = "pytest" },
-    { name = "python-docx" },
     { name = "ruff" },
 ]
 synthetic = [
@@ -357,11 +357,14 @@ synthetic = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pyyaml", specifier = ">=6.0.4" }]
+requires-dist = [
+    { name = "pdfplumber", specifier = ">=0.11.11" },
+    { name = "python-docx", specifier = ">=1.2.0" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
+]
 
 [package.metadata.requires-dev]
 benchmarks = [
-    { name = "pdfplumber", specifier = ">=0.11.11" },
     { name = "pymupdf", specifier = ">=2.2" },
     { name = "pypdfium2", specifier = ">=5.15.2" },
 ]
@@ -369,7 +372,6 @@ dev = [
     { name = "httpx2" },
     { name = "openpyxl" },
     { name = "pytest" },
-    { name = "python-docx" },
     { name = "ruff" },
 ]
 synthetic = [

@@ -440,3 +440,43 @@ Housekeeping: feeb816 (`chore:`) puts `.claude/` in `.gitignore` and ruff's `ext
 - `uv run ruff check .` reports one import-order error in `tests/acceptance/conftest.py` (line 299). It is not our file, and another agent is working under `tests/acceptance/`; left alone.
 - Unlabelled 4-4-4 groups joined by a newline or slash are now reported as an Aadhaar. A column of three adjacent 4-digit numbers split by newlines could be a false hit. Hiding it costs little.
 - 12 digits starting 91 are still reported as both phone and Aadhaar.
+
+## Task 7: Read digital PDFs and DOCX, after a benchmark
+
+**Added**
+- `models.py`: `Word`, `Page`, `Table`, `RawDocument` (with `.text`). Existing types unchanged.
+- `src/padpp/readers/`: `base.py` (`RawWord`, `PageWords`, `PdfReader`, `OcrEngine`, `ReadError`), `layout.py` (`build_page`), `sniff.py`, `docx.py`, `document.py` (`Limits`, `Tools`, `load_tools`, `read_document`), `pdf_pdfplumber.py`.
+- `benchmarks/common.py` (`save_table`), `benchmarks/pdf_readers.py`, `benchmarks/candidates/pdf_{pdfplumber,pypdfium2,pymupdf}.py`, results in `benchmarks/results/pdf_readers.{md,json}`.
+- `config/tools.yaml`: `pdf_reader: pdfplumber`, `ocr_engine: null`.
+- Guide: `docs/guide/03-one-bill-end-to-end.md`, a section on reading documents.
+
+**Benchmark** (rule written and committed before the run, in `fe4700c`; 30 documents, 50 pages)
+
+| Reader | Licence | Values found | Label and value on same line | ms per page |
+|---|---|---|---|---|
+| pdfplumber | MIT | 97.4% | 98.9% | 13.0 |
+| pypdfium2 | Apache-2.0 or BSD-3-Clause | 96.1% | 98.9% | 3.0 |
+| PyMuPDF | AGPL-3.0 or paid | 96.1% | 98.9% | 2.3 |
+
+Winner by rule 1: pdfplumber. PyMuPDF was not better, so its licence did not need weighing. Weak numbers, as they are: every value missed (26 for pdfplumber, 40 for the other two) is a service address, which wraps inside a box with another column beside it, so words of that column fall between its lines. Pairs: 267 of 270 for all three; the 3 failures are the deed's PAN wrapping to the next line in running text. `other_charges` is left out of the measure, because the BESCOM bill prints it only as two lines that add up, and so is the price in words (both stated in the rule).
+
+**Tests added**: `tests/readers/test_layout.py` (13), `tests/readers/test_document.py` (33). Seen to fail first with `NotImplementedError` from stubs (layout: 13 of 13; document: 6 failures and 26 errors), then pass. The two page-limit checks (in the pdfplumber reader and in `read_document`) overlap on purpose, so each has its own test. I checked each by turning only that check off: only its own test failed.
+
+**Decisions**
+- Gap rule: a gap under 3 character widths becomes `round(gap)` spaces (at least one). A wider gap is padded to where the word sat on the page, counted from the start of the line, at least three spaces.
+- The pypdfium2 candidate gives characters, not words, so it cuts words itself, using pdfium's "loose" boxes. With tight boxes a "1" looked like a gap.
+- `too_large` is an extra code (for over 20 MB) beside the five in the brief.
+- `sniff` returns `"zip"` for a file that begins `PK\x03\x04` but is not a valid zip, so `read_document` can say `damaged_file`. Any other zip is not a type we know.
+- Word files: one line per paragraph, one line per table row with cells separated by three spaces, merged cells once. Headers and footers included. Words get an empty box `(0,0,0,0)`.
+- python-docx moved from the dev group to the main dependencies; pdfplumber added there. pypdfium2 and PyMuPDF are in the `benchmarks` group only (pypdfium2 is also in `synthetic`).
+- Limits sit in one `Limits` dataclass; `load_tools` takes optional limits so settings can override.
+- A scan page (under 20 letters and digits) is `is_scan=True`, empty text, no words. Task 15 fills it.
+
+**Fixes proved**: none this task.
+
+**No test was deleted or loosened.**
+
+**Open**
+- Wrapped addresses: the bill and deed rules (Tasks 8 and 16) must join an address across lines.
+- `uv run ruff check` still reports the import-order error in `tests/acceptance/conftest.py` (not ours).
+- Task 15 must remove the `ocr_engine is not available` check in `load_tools`.
