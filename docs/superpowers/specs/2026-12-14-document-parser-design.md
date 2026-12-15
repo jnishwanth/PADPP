@@ -230,7 +230,7 @@ Every tool sits behind a small interface, so swapping one means adding a file an
 |---|---|---|---|---|
 | Reading digital PDFs | `PdfReader` | pdfplumber | pypdfium2, PyMuPDF | Correct text order in tables, word positions, speed, licence |
 | Reading scans | `OcrEngine` | RapidOCR (PaddleOCR's models) | Tesseract, docTR | Important values read correctly, word positions, speed, Indian languages, ease of install |
-| Finding names and addresses | `Detector` | Presidio with GLiNER PII and spaCy | Chitragupta, each layer alone | Values missed first, then words wrongly hidden, speed and memory |
+| Finding names and addresses | `Detector` | Presidio with GLiNER PII and spaCy. **Benchmark winner, chosen 15 Dec: GLiNER PII + Chitragupta inside Presidio** (see `docs/decisions/2026-12-15-pii-detectors.md`) | Chitragupta, each layer alone, Presidio's own recognizers | Values missed first, then words wrongly hidden, speed and memory |
 | Filling gaps | `LlmProvider` | Mock by default, Splash for real use | Any OpenAI-style endpoint | Fields correctly filled, invented answers rejected |
 
 PyMuPDF is on the brief's list, so it gets a fair test. Its licence is AGPL or paid, so it has to be clearly better to win.
@@ -258,6 +258,8 @@ Run on 14 Dec 2026 on an M5 Pro, with made-up text and scans.
 On full-length documents of about 700 words, Presidio + GLiNER hid 98% of names and 95% of address words, in 1.3 seconds each.
 
 The top combinations differ by one to three names, which is too close to call on a test this size. Presidio + GLiNER wins on trust: both are better known than Chitragupta, a seven-week-old model with about 400 downloads. OpenAI Privacy Filter did worse in an earlier round (83% of common names).
+
+**Update, 15 Dec 2026.** The full benchmark (160 fake documents, 6,422 values, scoring names, addresses and IDs) was not close. GLiNER + Chitragupta missed 6.2% of values, and Presidio with spaCy and GLiNER missed 19.5%. Nish chose GLiNER + Chitragupta, still run inside Presidio. The evidence, risks and limits are in `docs/decisions/2026-12-15-pii-detectors.md`.
 
 **Reading scans** (18 pages; share of important values read correctly, ignoring spaces, with the better of raw or cleaned-up images):
 

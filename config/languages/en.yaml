@@ -228,3 +228,121 @@ states:
   - Lakshadweep
   - Puducherry
   - Pondicherry
+
+# The context layer of personal-data detection: words that give a personal value away.
+# A number after one of these labels is an ID of the kind named here. The labels are compared
+# without regard to case.
+number_labels:
+  CONSUMER_NO:
+    - consumer no
+    - consumer number
+    - consumer id
+    - customer no
+    - customer id
+    - account id
+    - rr no
+    - rr number
+    - service connection number
+  METER_NO:
+    - meter no
+    - meter number
+    - meter id
+    - meter sl no
+  SURVEY_NO:
+    - survey no
+    - survey number
+    - sy no
+    - sy.no
+  PLOT_NO:
+    - plot no
+    - plot number
+  # A bank account, a card and a date of birth have no kind of their own. Each is a number of a
+  # kind nobody had listed.
+  NUMBER:
+    - account no
+    - account number
+    - bank account
+    - bank account no
+    - account
+    - a/c no
+    - a/c
+    - card no
+    - card number
+    - card
+    - date of birth
+    - dob
+    - d.o.b
+# A label followed by a handle with an @ in it, such as a UPI payment address. Its value has no
+# digits to count, so it has a list of its own.
+handle_labels:
+  CODE:
+    - upi id
+    - upi
+    - vpa
+
+# A person's name follows these. "North by" and the like are in name_alone_triggers: a name
+# after them counts only if it is all that is left on the line, because "North by : Land
+# belonging to X" holds a name only after "belonging to".
+name_triggers:
+  - s/o
+  - d/o
+  - w/o
+  - c/o
+  - son of
+  - daughter of
+  - wife of
+  - belonging to
+  - owned by
+  - sold to
+  - purchased from
+  - purchased it from
+  - bought from
+name_alone_triggers:
+  - north by
+  - south by
+  - east by
+  - west by
+
+# Words that come before a name and are not part of it.
+titles:
+  - thiru
+  - thirumathi
+  - tmt
+  - selvi
+  - mr
+  - mrs
+  - ms
+  - miss
+  - dr
+  - sri
+  - shri
+  - smt
+  - kumari
+
+# An address follows these, and runs to its PIN code or, with none, to one of the stop words.
+address_triggers:
+  - residing at
+  - resident of
+  - resides at
+  - r/o
+address_stops:
+  - hereinafter
+  - holding
+  - aged
+  - who
+
+# Words that begin an address when one follows a name and a comma: "S/o. Thimmegowda, No. 95/7, ...".
+# "no" is in quotes because YAML would otherwise read it as false.
+address_starts:
+  - "no"
+  - flat
+  - door
+  - plot
+  - h.no
+
+# A label that is followed, on the page, by an address in a box of its own: "Address   NO. 5,
+# GANDHI ROAD,". The next lines of the address sit under its first line, with other boxes' words
+# to their left. A label counts only at the start of a line or after a wide gap, so "Email
+# Address" is not one.
+address_labels:
+  - address
