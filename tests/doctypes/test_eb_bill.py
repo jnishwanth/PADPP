@@ -539,3 +539,20 @@ def test_not_charged_keeps_a_field_empty_even_if_something_looks_like_its_value(
     assert got["subsidy"].value == Decimal("5.00"), "only the listed fields are left empty"
     bare = EbBill(_board_without(copy_boards, "not_charged")).extract(read_text(text))
     assert bare["taxes"].value == Decimal("45.00") and bare["arrears"].value == Decimal("10.00")
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "17-07-2026 - 17-09-2026",
+        # OCR drops the spaces around a dash. RapidOCR gave exactly this for a scanned bill.
+        "17-07-2026-17-09-2026",
+        "17-07-2026- 17-09-2026",
+        "17-07-2026 -17-09-2026",
+    ],
+)
+def test_a_billing_period_is_read_whether_or_not_there_are_spaces_around_the_dash(printed):
+    bill = page(f"Tax invoice for LT current consumption charges\nBill period   {printed}\nkWh")
+    found = EB.extract(RawDocument([bill]))
+    assert found["billing_period_start"].value == date(2026, 7, 17)
+    assert found["billing_period_end"].value == date(2026, 9, 17)

@@ -455,8 +455,15 @@ class _DateRange:
         )
         self._code = code
 
+    # OCR often drops the spaces round a dash: "17-07-2026-17-09-2026". A year of four digits
+    # then ends the first date, and a digit starts the second.
+    _TIGHT = re.compile(r"(\S*\d{4})\s*[-–—]\s*(\d\S*)")
+
     def read(self, raw: str, _code: str = ""):
-        parts = self._split.split(raw.strip())
+        raw = raw.strip()
+        parts = self._split.split(raw)
+        if len(parts) != 2 and (tight := self._TIGHT.fullmatch(raw)):
+            parts = list(tight.groups())
         if len(parts) != 2:
             return None
         start, end = parse_date(parts[0], self._code), parse_date(parts[1], self._code)
