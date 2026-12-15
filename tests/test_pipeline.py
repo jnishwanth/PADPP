@@ -215,8 +215,14 @@ def test_the_finder_is_given_text_with_no_angle_brackets(services):
     result = run(services, sample)
     [(seen, _, _)] = spy.seen
     assert "<" not in seen and ">" not in seen
-    assert "<AADHAAR_1>" not in result.clean_text.text.replace("<AADHAAR_", "")  # no real one
-    assert "‹AADHAAR_1›" in result.clean_text.text
+
+
+def test_a_token_a_bill_prints_is_not_a_token_of_the_clean_text(services):
+    result = run(services, redraw("bill_bescom", 1, add="Note: <AADHAAR_1> and <PERSON_9>"))
+    text = result.clean_text
+    assert "<AADHAAR_1>" not in text.text and "<PERSON_9>" not in text.text
+    assert "<PERSON_9>" not in text.tokens
+    assert "‹AADHAAR_1›" in text.text and "‹PERSON_9›" in text.text
 
 
 def test_dates_and_amounts_the_rules_read_are_not_hidden_as_unknown_numbers(services):
