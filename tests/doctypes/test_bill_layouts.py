@@ -690,3 +690,32 @@ def test_a_box_beside_the_row_is_still_not_part_of_it():
 def test_a_whole_rupee_amount_with_nothing_after_it_is_fine():
     got = extract([(50, "Net Payable Amount"), (350, "1113")])
     assert got["total_amount"].value == Decimal(1113) and not got["total_amount"].needs_review
+
+
+# ---- R5. A known limit: a minus with a space after it ----
+
+
+def test_a_spaced_minus_is_read_as_a_separator_and_the_total_check_flags_the_bill():
+    """KNOWN LIMIT, recorded on purpose. "- 250.00" is a separator and 250.00, because boards
+    print "Label - value" (item 1 of round 1). A bill that really prints a credit as "- 250.00"
+    loses its sign. It is not silent: with any other charge on the bill, the total no longer
+    adds up, so total_mismatch lowers the fields below ASK_LLM and an LLM is asked."""
+    from padpp.confidence import after_checks
+
+    fields = EB.extract(
+        doc(
+            [(50, "Energy Charges"), (350, "100.00")],
+            [(50, "Net Payable Amount"), (350, "- 250.00")],
+        )
+    )
+    assert fields["total_amount"].value == Decimal("250.00")
+    issues = EB.check(fields)
+    assert [i.code for i in issues] == ["total_mismatch"]
+    lowered = after_checks(fields, issues)
+    assert lowered["total_amount"].confidence < ASK_LLM and lowered["total_amount"].needs_review
+    assert lowered["energy_charges"].confidence < ASK_LLM
+
+
+def test_a_minus_glued_to_its_digits_keeps_its_sign():
+    got = extract([(50, "Net Payable Amount"), (350, "-250.00")])
+    assert got["total_amount"].value == Decimal("-250.00")
