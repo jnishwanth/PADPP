@@ -2,7 +2,9 @@
 
 ## Hours spent
 
-**[Nish: fill in.]** The commit history runs from 14 Dec 2026, 05:02 IST to the submission.
+About 12-15 hours of my own time, not counting time spent waiting for benchmarks and test runs.
+The commit history runs from 14 Dec 2026, 05:02 IST to the submission. I started a little late
+due to circumstances.
 
 ## What was completed
 
@@ -89,11 +91,13 @@ no longer taken as names, a deed's land area is hidden, a notice's office addres
 number ("16 of 1908") are not, and a model's ID that runs across two spreadsheet cells is cut at
 the cell edge. Details in docs/build-log.md.
 
-## Use of AI coding assistants
+## AI coding assistants and tools used
 
 AI coding assistants were used throughout, for planning, writing code and tests, and writing
-documentation. **[Nish: name the tools you used.]** I reviewed every decision and can explain it;
-the reasoning is in DESIGN.md and docs/EXPLAIN.md.
+documentation. The tools: Claude Code, Antigravity CLI, pi, herdr-core (`hc`) for orchestrating
+agents from different vendors, and Splash (github.com/incoai/splash) to run the local LLM on
+Apple silicon. I reviewed every decision and can explain it. Some decisions and reasoning are in
+DESIGN.md and docs/EXPLAIN.md.
 
 ## Assumptions
 
