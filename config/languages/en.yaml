@@ -99,6 +99,14 @@ range_words:
   - till
   - until
 
+# Words after a number that say what it counts, as in "104 kWh". They are not part of the number.
+unit_words:
+  - kwh
+  - kvah
+  - kw
+  - unit
+  - units
+
 # Words that suggest a document is of a type, with a weight each. The classifier adds up the
 # weights of the words it finds. Every word here must be a whole word or phrase of the text.
 keywords:
@@ -138,7 +146,7 @@ labels:
     other_charges: [Other Charges]
     subsidy: [Subsidy, Subsidy Amount]
     arrears: [Arrears, Arrear, Previous Arrears]
-    total_amount: [Net Payable Amount, Net Payable, Total Amount Payable, Amount Payable, Total Amount Due, Total Amount]
+    total_amount: [Net Payable Amount, Net Payable, Total Amount Payable, Amount Payable, Total Amount Due]
 
 # Words printed beside an ID that say what it is. The ID rules use them to trust a PAN, GSTIN
 # or IFSC written in lower case, to read letters that OCR mistook for digits (only after an

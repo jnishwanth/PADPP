@@ -261,3 +261,24 @@ def test_a_page_with_no_word_boxes_gives_the_first_line_but_asks_for_a_look():
 def test_a_page_with_boxes_does_not_ask_for_a_look():
     field = EB.extract(doc(*LABELLED_ADDRESS))["service_address"]
     assert field.value == WHOLE and not field.needs_review and field.confidence == 0.95
+
+
+# ---- Small ones ----
+
+
+def test_a_unit_word_after_a_number_is_not_in_the_way():
+    got = read(
+        [(50, "Units Consumed"), (250, "104 kWh")],
+        [(50, "Previous Reading"), (250, "3,088 kWh")],
+    )
+    assert got["units_consumed"] == 104 and got["previous_reading"] == 3088
+
+
+@pytest.mark.parametrize("text", ["300.00 Rs", "300.00 Rs.", "Rs. 300.00", "₹300.00", "300.00/-"])
+def test_a_currency_mark_before_or_after_an_amount_is_fine(text):
+    assert read([(50, "Fixed Charges"), (250, text)])["fixed_charges"] == Decimal("300.00")
+
+
+def test_total_amount_before_tax_is_not_the_total():
+    got = read([(50, "Total Amount Before Tax"), (300, "1,000.00")])
+    assert got["total_amount"] is None

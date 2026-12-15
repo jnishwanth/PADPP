@@ -8,11 +8,14 @@ import re
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from padpp.languages import get_language
 from padpp.models import DocType, Field, Issue, Kind, RawDocument, Sensitivity
 from padpp.values.dates import parse_date
 from padpp.values.numbers import parse_amount, to_ascii_digits
 
 _INT = re.compile(r"\d+(?:,\d+)*")
+# A currency mark after an amount: "300.00 Rs". Before it, parse_amount reads it itself.
+_TRAILING_MONEY = re.compile(r"\s*(?:rs\.?|inr|₹)$", re.IGNORECASE)
 
 
 def parse_value(value_type: str, raw: str, language: str = "en") -> object | None:
@@ -26,11 +29,17 @@ def parse_value(value_type: str, raw: str, language: str = "en") -> object | Non
     if value_type == "date":
         return parse_date(raw, language)
     if value_type == "amount":
-        return parse_amount(raw)
+        return parse_amount(_TRAILING_MONEY.sub("", raw.strip()))
     if value_type == "int":
-        digits = to_ascii_digits(raw).strip()
+        digits = _without_unit(to_ascii_digits(raw).strip(), language)
         return int(digits.replace(",", "")) if _INT.fullmatch(digits) else None
     raise ValueError("unknown value type")
+
+
+def _without_unit(text: str, language: str) -> str:
+    """ "104 kWh" is 104. The unit words are in the language file."""
+    number, _, unit = text.rpartition(" ")
+    return number if number and unit.casefold() in get_language(language).unit_words else text
 
 
 @dataclass(frozen=True)
