@@ -893,9 +893,9 @@ A review found two Important problems and some smaller ones. One fix per commit,
 - Dependencies: RapidOCR, onnxruntime, numpy and Pillow are now service dependencies (numpy and Pillow were only in the `synthetic` group). docTR, pytesseract and PyMuPDF are in the `benchmarks` group.
 - Guide page `docs/guide/06-reading-scans.md`.
 
-**Benchmark result** (60 documents, 2,558 values, `scan` and `bad` levels): RapidOCR 98.1% with straightening (90.6% without); docTR 96.8% (90.4%); Tesseract **not run** (needs a system install, not installed without the owner's OK). The rule: within 2 points counts as tied, then no system install, then Indian languages, then speed. RapidOCR and docTR were tied on values and on installs, and RapidOCR supports Tamil and Telugu where docTR supports none, so **RapidOCR wins with straightening on**. A rerun with Tesseract is a single command once it is installed. The `bad` level exists in `synthetic/scans.py` already, so no change to the maker.
+**Benchmark result** (superseded: it was re-run with the shipped settings in "Task 15, fix round 1" below, 98.4% and 0.66 s) (60 documents, 2,558 values, `scan` and `bad` levels): RapidOCR 98.1% with straightening (90.6% without); docTR 96.8% (90.4%); Tesseract **not run** (needs a system install, not installed without the owner's OK). The rule: within 2 points counts as tied, then no system install, then Indian languages, then speed. RapidOCR and docTR were tied on values and on installs, and RapidOCR supports Tamil and Telugu where docTR supports none, so **RapidOCR wins with straightening on**. A rerun with Tesseract is a single command once it is installed. The `bad` level exists in `synthetic/scans.py` already, so no change to the maker.
 
-**Weak numbers.** 48 of 2,558 values (1.9%) were still not read. Hindi and Marathi read 52% and 78% of the letters in the language test, Kannada the wrong letters: only English is switched on in the service. Seconds per page 1.24 (RapidOCR) and 2.21 (docTR) with straightening, against 0.5 to 0.7 s in the design document's earlier trial without it. A five-page scan end to end took 7.8 s, one scanned bill 2.1 s. The benchmark's own table-writing step crashed on the Tesseract row (different columns) after the numbers were saved. The `.md` was written from the saved `.json`, and `table_rows` now fixes it for the next run. The saved results state this.
+**Weak numbers.** 48 of 2,558 values (1.9%) were still not read. Hindi and Marathi read 52% and 78% of the letters in the language test, Kannada 57% (first run: 52%): not supported. Only English is switched on in the service. Seconds per page 1.24 (RapidOCR) and 2.21 (docTR) with straightening, against 0.5 to 0.7 s in the design document's earlier trial without it. A five-page scan end to end took 7.8 s, one scanned bill 2.1 s. The benchmark's own table-writing step crashed on the Tesseract row (different columns) after the numbers were saved. The `.md` was written from the saved `.json`, and `table_rows` now fixes it for the next run. The saved results state this.
 
 **Decisions**
 - Recognition runs in the worker, not in a child process. The picture is drawn and opened in a child (30 s, 1 GiB, JSON-and-bytes answers, no pickle), with a pixel cap and the 30-page cap checked before drawing. The job's 300 s limit covers recognition. A child per page would add about a second of model loading each time. Open: this is weaker than the PDF reader's isolation.
@@ -930,3 +930,75 @@ For the three the script cannot undo, I removed each check by hand and saw its o
 - The Indian-language models are not shipped. Page language is always `en`.
 - The OCR models must be in `PADPP_MODELS_FOLDER` before documents are read (`ensure_models`). `uv run padpp` does not call it yet (Task 10's startup step should). Until then a scan fails with `ocr_unavailable`.
 - Merge: `setup_models.py` (with Task 10), `docs/guide/README.md`, `pyproject.toml`/`uv.lock` (with Task 10's dependencies).
+
+## Task 15, fix round 1
+
+A review found four Important problems and some smaller ones. One fix per commit, test first, proved with `scripts/prove_fix.py` where it can be (`PADPP_MODELS_FOLDER` set). Part 3(b) (one `ensure_models` for the detector and OCR models, called at startup) waits for Task 10 to be on main.
+
+| Finding | Commit | Test (failing before) | Proof |
+|---|---|---|---|
+| M2 the reader imported the downloader | `c20e3fb` | `test_ocr_models.py::test_the_reader_does_not_load_the_downloader` | `prove_fix` could not undo it (a later commit touched the lines); by hand: put the old import back, the test fails. Also in the removal script |
+| I3(a) tests failed without the models | `1363caf` | `tests/test_skips_without_ocr_models.py` (real pytest, empty models folder, five cases) | `prove_fix` says "not proved" by design: it keeps `tests/` at HEAD, and the fix lives in `tests/`. Proved by hand instead, in the removal script (three entries) |
+| I4 (part) a scanned page that gave no text was silently empty | `dc75198` | `test_pipeline.py::test_a_page_that_gave_no_text_is_flagged_not_silently_empty` | proved |
+| I4 a 16-bit grey PNG read as blank | `f9c7858` | `test_scans.py::test_a_16_bit_grey_picture_is_read_not_taken_for_a_blank_page` and `..._reaches_the_reader_with_its_dark_and_light_kept` | proved |
+| I2 total bytes of drawn pages | `952e194` | `test_scan_limits.py::test_the_pages_held_at_once_have_a_total_budget` | proved |
+| M5 fewer pages than asked for | `6c512f6` | `test_scan_limits.py::test_a_child_that_sends_fewer_pages...`, `::test_a_picture_must_give_one_page` | proved |
+| M3 and M10 each check has its own test; a re-runnable removal script | `a61a43e`, later additions | `scripts/check_removed_checks.py` (below) | the script is the proof |
+| I1 memory of recognition | `b4ca41e` | `tests/readers/test_ocr_memory.py`, `test_straighten.py::test_a_page_larger_than_a4...` | proved at the time of the commit (a later edit of the test's ceilings stops `prove_fix` from undoing it now) |
+| a hidden dependency: `opencv-python-headless` | `c279446` | `test_ocr_models.py::test_the_service_declares_every_package_the_ocr_engine_needs_to_start` | proved |
+
+**I1. Memory of recognition (Important).** The review measured 2.4 GB for one ordinary page. Measured here (macOS, Apple silicon, peak of the whole process, plain `uv sync` environment): ordinary bill page 1,050 MB after the fix (before: 2,455 MB, the reviewer's number); the same page on its side (four reading passes) 1,465 MB; three dense deed pages in a row about 1,520 MB (before about 2,200 MB); a five-page deed in one document 1,580 MB; the largest page the caps allow (40 million dots of dense text, made by enlarging a deed page) 1,175 MB (before about 3,500 MB, once 3,880). A crafted page of pure noise found no words and peaked about the same as an A4 page. Three changes did this: `image_prep.shrink` (a page over 8.7 million dots, A4 at 300 dpi, is shrunk to that size first), `MAX_SIDE = 2000` (the detector is shown at most 2,000 dots on its longer side), and `REC_BATCH = 1` (one line read at a time; at the default of six, dense pages peaked at about 2,200 MB, measured three times each with and without, and the 5-page deed was read in 4.2 s instead of 5.7 s). `tests/readers/test_ocr_memory.py` runs each case in a fresh process and fails above 1,800 MB (three dense pages) and 1,500 MB (the largest page). Each of the three settings is removed in turn by the removal script and a test fails.
+- **Measurement warning.** I first got numbers about 40% lower (for example 845 MB for the five-page deed) and almost no effect from `REC_BATCH`. They were taken while the venv still had the benchmark packages installed. After a plain `uv sync` the numbers were back to the earlier ones and the effect was clear. Only plain-environment numbers are reported here and in the guide.
+- Recognition is **still in the worker, not a child with a ceiling**, as ruled. The peak is still above the child's 1 GiB. The guide says so, as a known trade-off.
+- BILL-3, EDGE-1 and the benchmark were re-checked on these settings (below). The full suite passes.
+
+**I2.** `Limits.max_drawn_bytes` = 320 MB, added up in `_collect`. Thirty ordinary scanned pages pack to about 130 MB and thirty pure-noise A4 pages to about 260 MB, so real documents fit. A page of noise is the worst case for packing; a crafted PDF cannot hold more than the budget.
+
+**I3(a).** `tests/ocr_models.py` has `MODELS`, `skip_without_ocr_models` and `needs_ocr(data)`. The acceptance service skips on an upload that needs OCR when the models are missing; the readers' `tools` fixture skips on `ocr_unavailable`; the model-copying tests skip. With an empty models folder the suite gives `2081 passed, 54 skipped, 136 xfailed`, and the requirement report shows these as not checked. **3(b) is waiting for the go-ahead.**
+
+**I4.** `_grey` scales `I;16*` by 1/257 and `I`/`F` by their own range; a flat picture is white. And a scanned page that gives no text now adds a `page_not_read` warning (new code, no field names) and `unread_pages` in the trace's `read` step, instead of a quiet empty result.
+
+**M1. The benchmark was re-run with the shipped settings** (no line classifier, `MAX_SIDE`, `REC_BATCH`, imported by the candidate from the service). The rule text is byte-for-byte the one committed first (checked). The raw output is `benchmarks/results/ocr_engines.raw.txt`. The program writes the `.md` and `.json` and its note, including the Tesseract line; **nothing was edited by hand this time**. (The earlier files had been rewritten by hand after a crash; this run replaced them.) Result: RapidOCR 98.4% (2,518 of 2,558 values; `scan` 98.5%, `bad` 98.4%; 90.5% without clean-up), 0.66 s per page; docTR 96.8%, 2.27 s; Tesseract not run. With the classifier off, Hindi and Marathi now pass the language test (Tamil, Telugu, Hindi, Marathi yes; Kannada 57%, no), so RapidOCR still wins on languages (4 against 0). Seconds per page went from 1.24 to 0.66. The benchmark pages are exactly A4 at 300 dpi, so `shrink` does nothing to them. BILL-3 (three seeds) and EDGE-1 (five cases) pass on these settings.
+
+**M9.** Kannada now reads "57% of the letters, not supported" everywhere. ING-1's table keeps 15 for scans and the pending threshold is `task > 15`.
+
+**A hidden dependency, found while measuring.** After a plain `uv sync`, `import rapidocr` failed with `No module named 'cv2'`: RapidOCR imports OpenCV but does not list it, and it had been in the venv only through docTR (the benchmarks group). So the service on a clean install could not read a scan, and all my earlier test runs had passed on a venv with extras. `opencv-python-headless` is now a service dependency (the headless build, with no GUI libraries). Left as it is: the lock now holds OpenCV 5.1.
+
+**M3/M10. The removal script** (`scripts/check_removed_checks.py`, run with `PADPP_MODELS_FOLDER` set) replaces one check at a time in a copy of the repo and runs the tests named for it. Output of the last run (28 of 28 covered, exit 0). Each row is: what was removed, and the first test that then failed.
+
+| Check removed | First test that fails |
+|---|---|
+| picture: size from the header against the pixel limit | `readers/test_scan_limits.py::test_a_picture_that_claims_a_huge_size_is_refused_before_it_is_opened` |
+| parent: re-check of the size a child says a page is | `readers/test_scan_limits.py::test_the_parent_checks_the_size_a_child_says_a_page_is` |
+| pdf page: size checked before it is drawn | `readers/test_scan_limits.py::test_a_page_over_the_pixel_limit_is_refused_before_it_is_drawn` |
+| pdf: page count checked before any page is drawn | `readers/test_scan_limits.py::test_a_pdf_of_too_many_pages_is_refused_before_any_is_drawn` |
+| parent: byte budget for the pages held at once | `readers/test_scan_limits.py::test_the_pages_held_at_once_have_a_total_budget` |
+| parent: a child that sent fewer pages than asked for | `readers/test_scan_limits.py::test_a_child_that_sends_fewer_pages_than_were_asked_for_is_a_damaged_file` |
+| child: time limit on drawing | `readers/test_scan_limits.py::test_drawing_pages_stops_at_the_time_limit` |
+| child: memory ceiling on drawing | `readers/test_scan_limits.py::test_drawing_pages_stops_at_the_memory_ceiling` |
+| picture: 16-bit grey scaled to 8 bits | `readers/test_scans.py::test_a_16_bit_picture_reaches_the_reader_with_its_dark_and_light_kept` |
+| ocr: three tries | `readers/test_scans.py::test_ocr_failure_is_retried` |
+| ocr: a wait between tries | `readers/test_scans.py::test_ocr_failure_is_retried` |
+| ocr: the error is not chained to the library's | `readers/test_scans.py::test_ocr_that_keeps_failing_is_given_up_with_a_code_and_nothing_else` |
+| ocr: a coded refusal is not retried | `readers/test_scans.py::test_a_language_the_engine_lacks_is_refused_and_not_retried` |
+| engine: language check | `readers/test_scans.py::test_unsupported_language_is_refused` |
+| engine: model fingerprint | `readers/test_ocr_models.py::test_a_model_file_that_is_not_the_pinned_one_is_refused` |
+| engine: model file must exist | `readers/test_ocr_models.py::test_without_the_model_files_the_engine_says_so_and_fetches_nothing` |
+| engine: library loggers silenced | `readers/test_scans.py::test_what_an_ocr_library_logs_is_never_shown[RapidOCR]` |
+| setup: fingerprint of a download | `readers/test_ocr_models.py::test_setup_refuses_a_download_that_is_not_the_pinned_file` |
+| straighten: the scan is straightened before it is read | `acceptance/test_edge_cases.py::test_a_turned_or_tilted_scan_is_still_read[0-4]` |
+| straighten: the best lean is used | `readers/test_straighten.py::test_the_lean_of_a_page_is_found_to_a_quarter_degree[-4.5]` |
+| turn: other turns tried when unsure or sideways | `readers/test_upright.py::test_a_page_ocr_is_unsure_of_is_turned_until_it_reads[1]` |
+| memory: a page larger than A4 at 300 dpi is shrunk before it is read | `readers/test_scans.py::test_a_page_is_shrunk_to_at_most_a4_at_300_dpi_before_the_engine_sees_it` |
+| memory: the detector is shown at most 2,000 dots | `readers/test_ocr_memory.py::test_recognition_stays_under_a_memory_ceiling[ordinary]` |
+| memory: one line is recognised at a time | `readers/test_ocr_memory.py::test_recognition_stays_under_a_memory_ceiling[ordinary]` |
+| tests: an upload that needs OCR skips when the models are missing | `test_skips_without_ocr_models.py::test_a_test_that_needs_the_ocr_models_is_skipped_when_they_are_missing[tests/acceptance/test_reading.py::test_scanned_bills_get_at_least_nine_fields_in_ten_right]` |
+| tests: reading a scan in the reader tests skips when the models are missing | `test_skips_without_ocr_models.py::test_a_test_that_needs_the_ocr_models_is_skipped_when_they_are_missing[tests/readers/test_scans.py::test_turned_pages_are_read]` |
+| tests: copying models skips when the folder lacks them | `test_skips_without_ocr_models.py::test_a_test_that_needs_the_ocr_models_is_skipped_when_they_are_missing[tests/readers/test_ocr_models.py::test_a_model_file_that_is_not_the_pinned_one_is_refused]` |
+| pipeline: an unread scanned page is flagged | `test_pipeline.py::test_a_page_that_gave_no_text_is_flagged_not_silently_empty` |
+
+The script found one gap: the memory settings' `REC_BATCH` was not covered until the ordinary case read three dense pages. The page-size check test was rewritten because the old one was also caught by the memory ceiling (M3): `_pdf_pages` is now tested in the process with `render` made to fail if called.
+
+**Left for later (not in this round)**: M4 (zlib worst case per message), M6, M7, M8 (EXIF orientation), M11, M12.
+
+**Open**: 3(b). Recognition is not in a child. Word boxes are in dots of the straightened page.
