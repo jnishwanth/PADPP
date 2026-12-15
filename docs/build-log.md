@@ -980,7 +980,6 @@ Fewest missed is "All three" (14.4%). Within 1 point of it are GLiNER + Chitragu
 - `PiiFinder([])` (no detector at all) lets Presidio load its own recognisers, which fail on a ten-digit number (`UK_NHS`). It cannot happen in the service, which always has `IdShapes`. Tests use `Blind` instead.
 - Loading the models takes seconds and several GB, on the first document, in the worker only.
 - The `CleanText` guard is a convention enforced by a test that reads the source, plus a key. Code in `privacy/` can make one; nothing stops a person who imports `_MINT` on purpose.
-||||||| e392afd
 
 ## Task 10, fix round 1
 
@@ -1112,7 +1111,6 @@ PROVED      the vault masks an Aadhaar inside a value of another kind
 PROVED      the vault gives a twelve-digit consumer number back whole
 PROVED      the worker loads the models before its first job
 ```
-||||||| 03ebb79
 
 ## Task 10, fix round 2
 
@@ -1165,3 +1163,48 @@ How often the scan or the injection check would block a bill's prompt (all field
 **Left open**
 - Task 13: real connectors, `require_local`. Task 14: the pipeline asks the gateway and puts `policy`, `model` and `outcome` in the trace. Task 16: the `possible_injection` warning on deeds.
 - Injection phrases are a list; a new wording gets past it. The other guards hold (no tools, data marks, grounding).
+
+## Memory fix: the models load once per process
+
+The full suite with the real models grew to 46 GB and crashed the Mac twice. Cause: `services._LOADED` kept whole finders by (models folder, config folder). Many tests give their service a config folder of its own, so each one loaded another 6 to 7 GB of GLiNER and Chitragupta.
+
+- **Fix** (`00c1c9f`): `finder._model_detector` keeps each loaded model detector by (resolved models folder, name) in `_MODELS`. `build_finder` builds only the cheap, config-dependent layers (ID shapes, context words, `id_kind_order`) each time and reuses the cached models. `services._LOADED` is gone; the service still builds its finder when first asked, and the worker still asks at start. A model that fails to load or whose folder is missing is not cached, so a finder that is not ready holds nothing and a later one tries again. `ready` is unchanged: every model named in `tools.yaml` must be present.
+- **Tests** (all fake models, a counting loader; no real model was loaded): two config folders with one models folder load each model once and share the detector object; two services do the same; a context label only in the second folder's `en.yaml` is found by the second finder and not the first; a model that failed is tried again by the next finder. `prove_fix`: PROVED for the first three.
+- **Decision:** the cache key is per model name rather than the tuple of names, so two configs that name different subsets still share what they have in common.
+- **Open:** the log has two stray `|||||||` lines (near Task 10 fix round 1 and 2) left by an earlier merge.
+## Task 19: Erasure, expiry and metrics
+
+**Added.** `privacy/fingerprints.py`: `fingerprint(secret, kind, value)` (HMAC-SHA256 of `id:KIND:VALUE`, value reduced to capitals, letters and digits), `LINKABLE` (PAN, AADHAAR, PHONE, CONSUMER_NO) and `id_fingerprints`. The pipeline stores them after the vault is saved (`Documents.set_id_fingerprints`, which replaces an earlier run's and keeps the file fingerprint). `storage/retention.py`: `erase_document`, `erase_by_id`, `sweep` and `SweepReport`. The worker sweeps at start and every 10 minutes (`SWEEP_MINUTES`); a crashing sweep logs the error type and waits 10 minutes. API: `DELETE /documents/{id}` and `POST /erasure-requests` (admin), `GET /metrics` (no key). New table `counters`; the worker counts completed and failed documents and hidden values (from the trace's `hidden`), and `llm_calls` is counted from its own table.
+
+**Tests added.** `tests/privacy/test_fingerprints.py`, `tests/test_erasure.py`, `tests/test_retention.py`, `tests/api/test_metrics.py`. Each was seen failing first (missing module, then 405 for the missing routes, then 404 and 500 for the missing metrics route and the expired vault).
+
+**Decisions.**
+- Erase order: file, vault rows, document rows, then the key last, because `KeyRing.destroy` scrubs the database file and so also scrubs the rows deleted just before it.
+- Expiry: originals first (24 h). At 30 days the vault, any leftover file, the file fingerprint and the key go. The ID fingerprints stay, so an erasure by ID still reaches an expired document's result. The result stays.
+- Rehydrating a document whose key is gone is `410 {"error": "expired"}`, not 500. A vault entry that does not open (a changed row) is still 500 `vault_unreadable`.
+- A job whose key or file is gone when the worker reaches it fails with `original_gone` and is not retried (the pipeline now treats `KeyGone` like `OriginalGone`).
+- `EncryptedFiles.delete` now says whether there was a file.
+- Erasure by `FILE`, `PERSON` or any other kind that does not link documents is refused (422), and the error never repeats the value.
+- Counters live in the database, so they survive a restart, an erasure and an expiry.
+
+**Acceptance marks changed (said here as the rules require).** SEC-3 `test_originals_are_deleted_once_their_time_is_up` (both cases) and PII-4 `test_vault_entries_vanish_once_their_time_is_up` (both cases) lost `@pending("Task 19")` and pass. Two tests could not pass yet for reasons outside this task, so their marks moved to the task that finishes them, and no assertion was touched:
+- DPDP-1 `test_one_request_by_pan_erases_every_linked_document` is now `@pending("Task 16")`: it needs deeds to be read so a PAN is found (erased 0 without a deed handler). Whoever merges Task 16 must remove the mark. Erasure by ID itself is tested here with two bills that share a consumer number.
+- OBS-2 `test_documents_llm_calls_redactions_and_failures_are_counted` is now `@pending("Task 14")`: it needs the LLM to be asked (`padpp_llm_calls_total` equal to the number of prompts, above 0). The completed, failed and redaction counts in it are already right (checked by `tests/api/test_metrics.py`).
+Both new marks are earlier than the requirement's last task (19), so `test_no_test_is_left_pending_past_its_task` holds.
+
+**Left open.** Nothing writes the `llm_calls` rows yet (Task 12 and later); `/metrics` reads them. An erased document leaves no trace on disk apart from the audit tables; the unlinked sealed file is gone, but a file system may keep freed blocks (we do not overwrite them: without the key they are noise).
+
+**Proofs (Task 19).** `prove_fix` PROVED: `f69f8c9` (metrics and the expired reply; the metrics tests fail with it undone). "Can't tell": `e87f7e8` (the worker sweep: pytest exit code 4 once it was undone, as its test file arrives in the same commit) and `253bf62` (later commits touch the same lines). For those two, the tests were seen failing before the code existed (`ImportError` for `SWEEP_MINUTES`, then the missing routes), which shows the tests need the code. Tests run with `PADPP_MODELS_FOLDER=/Users/nish/ey/padpp-no-models`, so no detector model was loaded. The full suite there ends with 5 failures, all in `tests/acceptance/test_results.py` and all for one reason: the result carries the warning `pii_detection_unavailable` because no models are present. They are not caused by this task and should pass on main with the models.
+
+## Task 19, fix round 1
+
+Three Important findings from the review, one commit and one test each, each seen failing first.
+
+- **Erasure by phone missed spellings** (`70f1081`). A phone finding may include `+91`, `91` or `0`, so the four spellings hashed differently. `_plain` now keeps the last ten digits for PHONE, and turns digits of any script into 0-9 first (`values.numbers.to_ascii_digits`, which already existed). Tests: five phone spellings are one fingerprint, a different phone stays apart, a Devanagari PAN number and phone match their ASCII form. `prove_fix` PROVED.
+- **A crash between `forget` and `destroy` left a live key** (`c244768`). Chosen: destroy the key FIRST, and again at the end. Why not the other option (the sweep destroying keys with no document row): an upload makes the key a moment before it makes the document row, so a sweep running in the worker at that moment would destroy the key of a file just uploaded. Destroying first has no such race: from then on nothing sealed for the document can be opened, and the document row is still there, so a second erasure request finds it and finishes. The second `destroy` at the end is there only to scrub the database file again after the rows were deleted. Test: a simulated crash in `vault.delete` and in `documents.forget`; the key is gone each time, a retry returns True and leaves no row and no byte on disk. `prove_fix` PROVED.
+- **Erasure mid-processing left residue** (`bd7e719`). `Documents.finish` and `set_id_fingerprints` now insert only `WHERE EXISTS` a document row. Tests: the worker's pipeline has run, the document is erased, then `finish` and `set_id_fingerprints` are called; no table holds the ID. `prove_fix` PROVED (both checks undone together). Counters are still bumped after `finish` and so may count a document erased in between; that is a count, not a record of it.
+- Guide page 5 now says why `/metrics` needs no key, that erasure by consumer number may over-erase another board's document with the same number, that ID fingerprints stay after expiry, and how phones match.
+
+Not done (Minor in the review): wrapping each document in `sweep` so one failure does not stop the rest until the next run; the sweep still tries an unlink for every keyed document older than 24 hours.
+
+Suite after fix round 1 (no models): 2407 passed, 5 failed, 50 skipped, 158 xfailed. The same 5 no-model failures in `tests/acceptance/test_results.py` as before (`pii_detection_unavailable` warning); nothing new.

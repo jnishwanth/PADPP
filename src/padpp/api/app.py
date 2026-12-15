@@ -5,16 +5,19 @@ import time
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
+from pydantic import BaseModel
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from padpp.api.auth import ApiError, requires
-from padpp.api.reading import VaultUnreadable, load_document
+from padpp.api.metrics import render
+from padpp.api.reading import VaultExpired, VaultUnreadable, load_document
 from padpp.api.uploads import Refused, accept
 from padpp.logs import log_event
 from padpp.services import Services
+from padpp.storage.retention import erase_by_id, erase_document
 
 # The parts of a multipart body other than the file: a few headers and the boundaries.
 BODY_SLACK = 64 * 1024
@@ -25,10 +28,16 @@ STATUS_CODES = {
     404: "not_found",
     405: "method_not_allowed",
     411: "length_required",
+    410: "expired",
     413: "too_large",
     415: "unsupported_type",
     422: "invalid_request",
 }
+
+
+class ErasureRequest(BaseModel):
+    kind: str
+    value: str
 
 
 def _error(status: int, code: str) -> JSONResponse:
@@ -97,6 +106,11 @@ def create_app(services: Services) -> FastAPI:
     def health():
         return {"status": "ok"}
 
+    @app.get("/metrics")
+    def metrics():
+        # No key, like /health: counts only, for a monitoring tool.
+        return PlainTextResponse(render(services))
+
     @app.post("/documents", status_code=202)
     async def upload(request: Request, _role: str = viewer):
         data, name = await _read_upload(request, services.tools.limits.max_bytes)
@@ -117,11 +131,28 @@ def create_app(services: Services) -> FastAPI:
         role = privileged(request) if rehydrate else requires(settings, "viewer")(request)
         try:
             body = load_document(services, document_id, role if rehydrate else None)
+        except VaultExpired:
+            raise ApiError(410, "expired") from None
         except VaultUnreadable:
             raise ApiError(500, "vault_unreadable") from None
         if body is None:
             raise ApiError(404, "not_found")
         return body
+
+    @app.delete("/documents/{document_id}")
+    def erase(document_id: str, _role: str = Depends(requires(settings, "admin"))):
+        if not erase_document(services, document_id):
+            raise ApiError(404, "not_found")
+        return {"erased": 1}
+
+    @app.post("/erasure-requests")
+    def erase_by_value(request: ErasureRequest, _role: str = Depends(requires(settings, "admin"))):
+        # The ID is in the body, so it is never in a web address, and so never in a log.
+        try:
+            erased = erase_by_id(services, request.kind, request.value)
+        except ValueError:
+            raise ApiError(422, "invalid_request") from None
+        return {"erased": erased}
 
     return app
 

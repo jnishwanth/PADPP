@@ -651,3 +651,97 @@ def test_a_finder_forced_off_still_finds_what_its_layers_find():
     finder = PiiFinder([IdShapes()], required=["id_shapes"])
     finder.ready = False
     assert hidden("call 9876543210", finder) == ["9876543210"]
+
+
+# ---- The models are loaded once per process, whatever the config folder ----
+
+
+def _sub(tmp_path, name):
+    (tmp_path / name).mkdir()
+    return tmp_path / name
+
+
+@pytest.fixture
+def counted_models(fake_models):
+    """The fake loaders, wrapped to count how often each model is loaded."""
+    models, fakes = fake_models
+    calls = []
+
+    def counting(name, load):
+        def counted(folder):
+            calls.append(name)
+            return load(folder)
+
+        return counted
+
+    for name, (folder, load) in fakes.items():
+        fakes[name] = (folder, counting(name, load))
+    return models, calls
+
+
+def test_two_config_folders_with_one_models_folder_load_each_model_once(counted_models, tmp_path):
+    """Each model is 3 to 4 GB. A service with a config folder of its own (every test makes
+    one) must not load a second copy."""
+    from padpp.privacy.finder import build_finder
+
+    models, calls = counted_models
+    first = build_finder(models, tools_with(_sub(tmp_path, "one"), "[gliner, chitragupta]"))
+    second = build_finder(models, tools_with(_sub(tmp_path, "two"), "[gliner, chitragupta]"))
+    assert sorted(calls) == ["chitragupta", "gliner"]
+    assert first.ready and second.ready
+    assert first.detectors[2] is second.detectors[2]
+
+
+def test_services_with_two_config_folders_load_each_model_once(counted_models, env, tmp_path):
+    import shutil
+
+    from padpp.services import build_services
+    from padpp.settings import Settings
+
+    models, calls = counted_models
+    # Two whole copies of config/, which names both models.
+    other = tmp_path / "other"
+    shutil.copytree(env["PADPP_CONFIG_FOLDER"], other)
+    for config in (env["PADPP_CONFIG_FOLDER"], str(other)):
+        settings = Settings.from_env(
+            env | {"PADPP_MODELS_FOLDER": str(models), "PADPP_CONFIG_FOLDER": config}
+        )
+        assert build_services(settings).get_finder().ready
+    assert sorted(calls) == ["chitragupta", "gliner"]
+
+
+def test_a_second_config_folder_gets_its_own_words_but_the_same_models(counted_models, tmp_path):
+    from padpp.privacy.finder import build_finder
+
+    models, calls = counted_models
+    plain = tools_with(_sub(tmp_path, "plain"), "[gliner, chitragupta]")
+    changed = tools_with(_sub(tmp_path, "changed"), "[gliner, chitragupta]")
+    english = changed / "languages" / "en.yaml"
+    english.write_text(
+        english.read_text("utf-8").replace(
+            "  CONSUMER_NO:\n    - consumer no\n",
+            "  CONSUMER_NO:\n    - zzkundennummer\n    - consumer no\n",
+            1,
+        ),
+        "utf-8",
+    )
+    first = build_finder(models, plain)
+    second = build_finder(models, changed)
+    text = "zzkundennummer: 4821"
+    assert hidden(text, first) == []
+    assert hidden(text, second) == ["4821"]
+    assert sorted(calls) == ["chitragupta", "gliner"]
+
+
+def test_a_model_that_failed_to_load_is_tried_again_by_the_next_finder(counted_models, tmp_path):
+    """Only a model that loaded is kept, so a finder that is not ready is not kept either."""
+    import padpp.privacy.finder as module
+
+    models, calls = counted_models
+    config = tools_with(tmp_path, "[gliner, chitragupta]")
+    folder, load = module.MODEL_DETECTORS["gliner"]
+    module.MODEL_DETECTORS["gliner"] = (folder, lambda m: 1 / 0)
+    assert module.build_finder(models, config).ready is False
+    module.MODEL_DETECTORS["gliner"] = (folder, load)
+    assert module.build_finder(models, config).ready is True
+    assert calls.count("chitragupta") == 1
