@@ -12,7 +12,7 @@ from pathlib import Path
 
 from padpp.confidence import base_confidence
 from padpp.doctypes.base import FieldSpec
-from padpp.doctypes.blocks import lines_below, span_box
+from padpp.doctypes.blocks import Block, block_below, span_box
 from padpp.doctypes.eb_bill.boards import Board, load_boards
 from padpp.doctypes.eb_bill.checks import check_bill
 from padpp.doctypes.labels import find_labelled, label_spans, span_confidence
@@ -48,6 +48,8 @@ FIELDS = (
     FieldSpec("arrears", "amount", required=False),
     FieldSpec("total_amount", "amount"),
 )
+# How far to trust a value a rule is unsure of: below ASK_LLM (0.6), so the field is a gap.
+DOUBTFUL = 0.5
 # How far to trust a value that may be only part of what is printed. Below REVIEW (0.75), so a
 # person is asked to look, and above ASK_LLM (0.6), because an LLM would see only the same text.
 UNVERIFIED = 0.7
@@ -62,6 +64,9 @@ class _Found:
     # True when the value may be only part of what is printed: a wrapped address read from a
     # page that has no word boxes cannot be joined, so only its first line is here.
     unverified: bool = False
+    # True when a rule is unsure of the value (a block cut short by a label, say). The value is
+    # kept, but below ASK_LLM and flagged, so an LLM is asked and a person sees it.
+    doubtful: bool = False
 
 
 class EbBill:
@@ -188,14 +193,31 @@ class EbBill:
         return self._board_headings | {_plain_text(label) for labels in common for label in labels}
 
     def _starts_label(self, page: Page):
-        """A test of whether some text begins with a label, word for word."""
+        """A test of whether some text begins with a label, as a label and not as a word of
+        something longer. "Tariff: LT-1", "Tariff   LT-1", "Tariff LT-1" and "Tariff Due Date"
+        begin with the label Tariff. "Tariff Road" and "Tax Colony, Phase 2" do not."""
         common = self._language(page.language).labels.get("eb_bill", {}).values()
         known = {*self._board_labels, *(_words_of(l) for ls in common for l in ls)}
         known.discard(())
 
         def starts(text: str) -> bool:
-            words = _words_of(text)
-            return any(words[: len(label)] == label for label in known)
+            found = list(re.finditer(r"[^\W_]+", text.casefold()))
+            words = tuple(m[0] for m in found)
+            for label in known:
+                n = len(label)
+                if words[:n] != label:
+                    continue
+                after = text[found[n - 1].end() :].lstrip(".")
+                following = after.split()
+                if (
+                    not following
+                    or after.lstrip(" ").startswith(":")
+                    or after.startswith("  ")
+                    or any(c.isdigit() for c in following[0])
+                    or any(words[n : n + len(k)] == k for k in known)
+                ):
+                    return True
+            return False
 
         return starts
 
@@ -296,15 +318,18 @@ class EbBill:
             column = label_box[0] if label_box and same_line else None
             starts = self._starts_label(page)
             raw, cut = _cut_at_label(hit.raw, starts)
-            more = (
-                [] if cut or not box else lines_below(page, *first, column_from=column, stop=starts)
+            block = (
+                Block([])
+                if cut or not box
+                else block_below(page, *first, column_from=column, stop=starts)
             )
+            more = block.segments
             joined = _joined(
                 [raw, *(s.text for s in more)],
                 [hit.confidence, *(s.confidence for s in more)],
                 page,
             )
-            return replace(joined, unverified=box is None)
+            return replace(joined, unverified=box is None, doubtful=cut or block.shortened)
         return None
 
     def _stacked(self, pages: list[Page], board: Board):
@@ -317,7 +342,8 @@ class EbBill:
             starts = self._starts_label(page)
             for label in board.name_and_address:
                 for start, end, _ in label_spans(page, label, self._language(page.language)):
-                    lines = lines_below(page, start, end, left_only=True, stop=starts)
+                    block = block_below(page, start, end, left_only=True, stop=starts)
+                    lines = block.segments
                     if not lines:
                         continue
                     first = lines[0].text
@@ -325,7 +351,10 @@ class EbBill:
                     name = _joined([first], [lines[0].confidence], page) if named else None
                     rest = lines[1:] if named else lines
                     address = (
-                        _joined([s.text for s in rest], [s.confidence for s in rest], page)
+                        replace(
+                            _joined([s.text for s in rest], [s.confidence for s in rest], page),
+                            doubtful=block.shortened,
+                        )
                         if rest
                         else None
                     )
@@ -378,6 +407,8 @@ def _field(spec: FieldSpec, found: _Found | None) -> Field:
         return Field(None, 0.0, Source.deterministic, spec.kind)
     source = Source.ocr_rule if found.scan else Source.deterministic
     confidence = base_confidence(source, found.confidence)
+    if found.doubtful:
+        return Field(found.value, min(confidence, DOUBTFUL), source, spec.kind, needs_review=True)
     if found.unverified:
         return Field(found.value, min(confidence, UNVERIFIED), source, spec.kind, needs_review=True)
     return Field(found.value, confidence, source, spec.kind)

@@ -387,3 +387,93 @@ def test_text_that_is_not_a_value_gives_none_never_a_guess():
 
 def test_an_empty_page_gives_nothing():
     assert set(read([(50, "Thank you")]).values()) == {None}
+
+
+# ---- Round 2: when a rule is unsure it says so, below the line where the LLM is asked ----
+
+ASK_LLM = 0.6
+
+
+def settled(field, *right) -> None:
+    """The field is right, empty, or flagged: needs_review and below ASK_LLM, so an LLM is asked.
+    A wrong value at ASK_LLM or above is the one thing that must never happen."""
+    if field.value is None or field.value in right:
+        return
+    assert field.needs_review and field.confidence < ASK_LLM, (
+        f"{field.value!r} at {field.confidence}"
+    )
+
+
+def extract(*rows, **layout) -> dict:
+    return EB.extract(doc(*rows, **layout))
+
+
+def stacked(*lines, name="ASHA RAO", tail=()):
+    return extract([BESCOM], [HEAD], [(50, name)], *([(50, line)] for line in lines), *tail)
+
+
+# ---- R1. A stop or a cut that shortens a block is flagged ----
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        "Tax Colony, Phase 2",
+        "Units Layout",
+        "Tariff Road",
+        "Name Plate Street",
+        "Consumption Rd, Mysuru",
+        "Pay By Road, Hubballi",
+    ],
+)
+def test_an_address_line_that_only_starts_with_a_label_word_is_still_the_address(second):
+    got = stacked("FLAT 4, GREEN APARTMENTS,", second)
+    assert got["service_address"].value == f"FLAT 4, GREEN APARTMENTS, {second}"
+    assert not got["service_address"].needs_review
+
+
+def test_a_label_word_in_the_middle_of_a_line_is_not_a_cut():
+    got = stacked("12 Tariff Road, Mysuru")
+    assert got["service_address"].value == "12 Tariff Road, Mysuru"
+    assert not got["service_address"].needs_review
+
+
+@pytest.mark.parametrize(
+    "stopper",
+    [
+        [(50, "Tariff"), (250, "LT-1")],
+        [(50, "Tariff: LT-1")],
+        [(50, "Tariff LT-1")],
+        [(50, "Due Date"), (250, "03-07-2026")],
+        [(50, "Tariff Due Date 03-07-2026")],
+    ],
+)
+def test_a_block_that_a_label_row_cuts_short_is_flagged(stopper):
+    got = extract(
+        [BESCOM], [HEAD], [(50, "ASHA RAO")], [(50, "FLAT 4, GREEN APARTMENTS,")], stopper
+    )
+    settled(got["service_address"], "FLAT 4, GREEN APARTMENTS,")
+    assert got["service_address"].needs_review
+
+
+def test_a_label_cut_in_the_middle_of_a_line_is_flagged():
+    got = stacked("12 MG ROAD, BENGALURU - 560001 Tariff Due Date 03-07-2026")
+    assert got["service_address"].value == "12 MG ROAD, BENGALURU - 560001"
+    assert got["service_address"].needs_review and got["service_address"].confidence < ASK_LLM
+
+
+def test_the_same_line_address_is_flagged_when_a_label_cuts_it():
+    got = extract(
+        [
+            (50, "Service Address"),
+            (250, "12 MG ROAD, BENGALURU - 560001 Tariff Due Date 03-07-2026"),
+        ]
+    )
+    settled(got["service_address"], "12 MG ROAD, BENGALURU - 560001")
+    assert got["service_address"].needs_review
+
+
+def test_a_block_that_ends_by_distance_is_not_flagged():
+    got = stacked("FLAT 4, GREEN APARTMENTS,", "BENGALURU - 560001", tail=[(6, [(50, "Tariff")])])
+    assert got["service_address"].value == "FLAT 4, GREEN APARTMENTS, BENGALURU - 560001"
+    assert not got["service_address"].needs_review
