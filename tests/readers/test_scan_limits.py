@@ -152,12 +152,47 @@ def test_the_parent_checks_the_size_a_child_says_a_page_is():
     assert error.value.code == "too_large"
 
 
-def test_a_pdf_page_over_the_pixel_limit_is_refused_by_its_size_before_it_is_drawn():
-    """An ordinary page, and a limit that it breaks. Memory is nowhere near its ceiling, so only
-    the size check can be what refuses it."""
+def test_a_pdf_page_over_the_pixel_limit_is_refused_end_to_end():
+    """An ordinary page, and a limit that it breaks. The child's own check, the parent's re-check
+    and the message cap would each give an error here, so the size check on its own is tested
+    below, in the process, where nothing is drawn."""
     with pytest.raises(ReadError) as error:
         render_pages(make("bill_tangedco_scan", 1).data, "pdf", Limits(max_page_pixels=1_000_000))
     assert error.value.code == "too_large"
+
+
+def never_drawn(monkeypatch):
+    import pypdfium2
+
+    def drawn(*args, **kwargs):
+        raise AssertionError("a page was drawn that should have been refused first")
+
+    monkeypatch.setattr(pypdfium2.PdfPage, "render", drawn)
+
+
+def test_a_page_over_the_pixel_limit_is_refused_before_it_is_drawn(monkeypatch):
+    """Only the size check on the page can refuse it here: `render` fails the test if called,
+    and nothing is packed or sent."""
+    from padpp.readers.page_images import _pdf_pages
+
+    data = make("bill_tangedco_scan", 1).data
+    never_drawn(monkeypatch)
+    pages = _pdf_pages(data, Limits(max_page_pixels=1_000_000), None)
+    with pytest.raises(ReadError) as error:
+        next(pages)
+    assert error.value.code == "too_large"
+
+
+def test_a_pdf_of_too_many_pages_is_refused_before_any_is_drawn(monkeypatch):
+    from padpp.readers.page_images import _pdf_pages
+
+    one = make("bill_tangedco_scan", 1).data
+    many = joined(*[(one, [0])] * 31)
+    never_drawn(monkeypatch)
+    pages = _pdf_pages(many, Limits(), None)
+    with pytest.raises(ReadError) as error:
+        next(pages)
+    assert error.value.code == "too_many_pages"
 
 
 def test_the_pages_held_at_once_have_a_total_budget():
