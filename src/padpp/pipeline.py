@@ -43,7 +43,7 @@ class Pipeline:
                 data, _name = services.files.load(document_id)
             except OriginalGone:
                 raise ReadError("original_gone") from None
-            doc = read_document(data, services.tools)
+            doc = read_document(data, services.tools, services.sleep)
             record["pages"] = len(doc.pages)
 
         with self._step(trace, "classify") as record:

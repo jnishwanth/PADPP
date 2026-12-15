@@ -1,0 +1,49 @@
+{
+  "name": "ocr_engines",
+  "date": "2026-12-15",
+  "machine": "macOS-27.2.1-arm64-arm-64bit-Mach-O, arm64, Python 3.13.14",
+  "rule": "1. A candidate that cannot be run on the benchmark machine is not ranked. Its row says why\n   (\"not run: needs a system install\"), and it stays a candidate for a re-run. A candidate that\n   gives no position for a word is out, because the blacking-out of images and the layout rules\n   need positions. A candidate that must download its models when it reads is out too, because\n   the service loads models only from a local folder.\n2. Among the ranked candidates, the one that reads the highest share of values wins.\n3. If other candidates are within 2 points of it, the one that needs no system install wins\n   (a system install means software outside Python packages, such as a program put on the\n   machine with brew or apt).\n4. If they are still tied, the one that supports more of Tamil, Telugu, Kannada, Hindi and\n   Marathi wins. \"Supports\" is measured: a short line of each language (generic words, such as\n   \"electricity bill\", in a font installed on the machine) is drawn and read, and it counts if at\n   least 80% of the letters come back. A language is a measured fail if the engine has no model\n   for it. If no font for a language is installed, it is \"not measured\" and does not count.\n5. If they are still tied, the faster one (seconds per page) wins.\n\n\"Share of values read\": for every value in `truth.fields` and `truth.pii` of every document, the\nvalue counts as read if its letters and digits appear, in order, in the text that `build_page`\nmakes from the engine's words. Spaces, punctuation and line breaks may differ, and case may not.\nValues with fewer than four letters and digits are left out, because \"0.00\" turns up by chance.\nSo are a missing value and the two values the documents never print as such (the price in words\nand `other_charges`), as in benchmarks/pdf_readers.py. The share is counted over the pages of\nboth levels together. The levels have the same documents, so each counts the same.\n\nEach engine's score is the better of its two runs (raw or cleaned-up). Clean-up is switched on\nfor the winner only if it raises the share by at least 1 point. Otherwise it is off, because a\nstep that does not clearly help is a step that can go wrong.\n\nSeconds per page is the best of two passes over the cleaned-up pages of the `scan` level, and\nincludes the clean-up. Loading the model is not counted.",
+  "rows": [
+    {
+      "engine": "RapidOCR",
+      "licence": "Apache-2.0",
+      "system install needed": "no",
+      "values read, as is": "90.6%",
+      "values read, cleaned up": "98.1%",
+      "scan, better run": "98.7%",
+      "bad, better run": "97.6%",
+      "word positions": "yes",
+      "seconds per page": "1.24",
+      "Tamil": "yes",
+      "Telugu": "yes",
+      "Kannada": "no: 52% read",
+      "Hindi": "no: 52% read",
+      "Marathi": "no: 78% read",
+      "counts": "2510/2558 values, 60 documents"
+    },
+    {
+      "engine": "Tesseract",
+      "licence": "Apache-2.0",
+      "system install needed": "yes",
+      "result": "not run: needs a system install"
+    },
+    {
+      "engine": "docTR",
+      "licence": "Apache-2.0",
+      "system install needed": "no",
+      "values read, as is": "90.4%",
+      "values read, cleaned up": "96.8%",
+      "scan, better run": "98.4%",
+      "bad, better run": "95.3%",
+      "word positions": "yes",
+      "seconds per page": "2.21",
+      "Tamil": "no: 0% read",
+      "Telugu": "no: 0% read",
+      "Kannada": "no: 0% read",
+      "Hindi": "no: 0% read",
+      "Marathi": "no: 0% read",
+      "counts": "2477/2558 values, 60 documents"
+    }
+  ],
+  "note": "**Winner: RapidOCR. Image clean-up: on.** Versions: rapidocr 3.10.1, onnxruntime 1.32.0, python-doctr 1.2.0, torch 2.15.0, pytesseract 0.3.13, pymupdf 2.2.\n\nPages: 6 templates x 5 seeds x 2 levels, rendered at 300 dpi. The 'values read' columns pool both levels."
+}
