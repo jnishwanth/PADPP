@@ -84,7 +84,7 @@ def _read_pdf(data: bytes, tools: Tools) -> RawDocument:
     pages = []
     for number, words in enumerate(sheets, 1):
         page = build_page(words, number, False)
-        if len("".join(page.text.split())) < MIN_CHARACTERS:
+        if sum(c.isalnum() for c in page.text) < MIN_CHARACTERS:
             page = Page(number, "", [], True, page.language)
         pages.append(page)
     return RawDocument(pages)

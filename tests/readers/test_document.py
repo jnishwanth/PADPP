@@ -319,3 +319,17 @@ def test_the_text_limit_is_counted_by_the_guard_not_only_by_the_reader():
     with pytest.raises(ReadError) as e:
         read_document(pdf_of("a line with more than one hundred characters " * 4), tools)
     assert str(e.value) == "too_large"
+
+
+# ---- What counts as a page with no text layer ----
+
+
+def test_a_footer_of_punctuation_does_not_stop_a_scan_being_a_scan(tools):
+    # Less than 20 letters and digits, though more than 20 characters: a rule line and a page number.
+    page = read_document(pdf_of("Page 1 of 3 " + "- " * 20), tools).pages[0]
+    assert (page.is_scan, page.text, page.words) == (True, "", [])
+
+
+def test_twenty_letters_and_digits_make_a_page_with_text(tools):
+    assert not read_document(pdf_of("a" * 19 + " 1"), tools).pages[0].is_scan
+    assert read_document(pdf_of("a" * 19), tools).pages[0].is_scan
