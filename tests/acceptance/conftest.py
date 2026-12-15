@@ -36,7 +36,9 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -99,6 +101,11 @@ class Clock:
 
     def add(self, **duration: float) -> None:
         self.now += timedelta(**duration)
+
+
+def _is_sqlite(path: Path) -> bool:
+    with path.open("rb") as file:
+        return file.read(16) == b"SQLite format 3\x00"
 
 
 def random_key() -> str:
@@ -250,13 +257,11 @@ class Service:
                 raise AssertionError(f"a log line that isn't JSON: {line[:200]!r}") from None
         return lines
 
-    def database(self) -> Path:
-        [found] = [
-            p
-            for p in self.data.rglob("*")
-            if p.is_file() and p.read_bytes()[:15] == b"SQLite format 3"
-        ]
-        return found
+    def sql(self, query: str, *values: object) -> list[tuple]:
+        """Run SQL on the service's database file, as someone who stole it could."""
+        [path] = [p for p in self.data.rglob("*") if p.is_file() and _is_sqlite(p)]
+        with closing(sqlite3.connect(path)) as db, db:
+            return db.execute(query, values).fetchall()
 
     # ---- Changing config ----
 
@@ -363,6 +368,24 @@ def without_timings(body: object) -> object:
 def visible(body: object) -> str:
     """Everything in a reply that a person could read in it, as one piece of text."""
     return json.dumps(without_timings(body), ensure_ascii=False)
+
+
+def assert_not_on_disk(folder: Path, truth, *also: str) -> None:
+    """No private value, and none of `also`, can be read in any file in the folder.
+
+    Each value is looked for as printed, in capitals and in small letters, and an ID also
+    without its spaces, in the two ways text is usually stored: UTF-8 and UTF-16.
+    """
+    files = [(path, path.read_bytes()) for path in folder.rglob("*") if path.is_file()]
+    assert files, f"nothing was saved in {folder}"
+    for kind, value in [*truth.pii, *[("given", value) for value in also]]:
+        forms = {value, value.upper(), value.lower(), squash(value), squash(value).upper()}
+        # Short values, and short numbers above all, turn up by chance in any large file.
+        forms = {form for form in forms if len(form) >= (6 if form.isdigit() else 5)}
+        for form in forms:
+            for stored in (form.encode(), form.encode("utf-16-le")):
+                for path, data in files:
+                    assert stored not in data, f"the {kind} {value!r} can be read in {path.name}"
 
 
 def prompt_hash(prompt: str) -> str:
