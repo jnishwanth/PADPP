@@ -52,6 +52,8 @@ class Language:
     address_stops: frozenset[str] = frozenset()
     # Words that begin an address that follows a person's name and a comma ("No.", "Flat").
     address_starts: frozenset[str] = frozenset()
+    # Labels of an address in a box of its own ("Address"), whose later lines sit under its first.
+    address_labels: frozenset[str] = frozenset()
 
 
 def available_languages(folder: Path | None = None) -> list[str]:
@@ -115,6 +117,7 @@ def _build(data: dict) -> Language:
         address_triggers=_words(data.get("address_triggers")),
         address_stops=_words(data.get("address_stops")),
         address_starts=_words(data.get("address_starts")),
+        address_labels=_words(data.get("address_labels")),
     )
 
 

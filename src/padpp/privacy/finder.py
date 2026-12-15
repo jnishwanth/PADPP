@@ -10,12 +10,20 @@ the most specific layer: IDs, then values the rules read, then context, then nam
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from padpp.languages import available_languages
+from padpp.logs import log_event
 from padpp.models import Finding, Kind, Source
 from padpp.privacy.detectors.base import Detector, DetectorFailed, Rank
+from padpp.privacy.detectors.chitragupta_names import ChitraguptaNames, load_chitragupta
+from padpp.privacy.detectors.context import ContextDetector
+from padpp.privacy.detectors.gliner_names import GlinerNames, load_gliner
+from padpp.privacy.detectors.id_shapes import IdShapes
 from padpp.privacy.detectors.known import KnownValues
 from padpp.privacy.detectors.presidio_engine import analyze, build_engine
 from padpp.privacy.leftovers import find_leftovers
+from padpp.setup_models import CHITRAGUPTA_FOLDER, DONE, GLINER_FOLDER
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[3] / "config"
 
@@ -106,4 +114,32 @@ def _settle(pieces: list[_Piece]) -> list[Finding]:
     return settled
 
 
-__all__ = ["DetectorFailed", "PiiFinder"]
+# Each detector config/tools.yaml may name: its folder in models/ and how to load it. Written
+# out, so that the file cannot make us run anything else. A loser of a benchmark is not here.
+MODEL_DETECTORS = {
+    "gliner": (GLINER_FOLDER, lambda models: GlinerNames(load_gliner(models))),
+    "chitragupta": (CHITRAGUPTA_FOLDER, lambda models: ChitraguptaNames(load_chitragupta(models))),
+}
+
+
+def build_finder(models: Path, config: Path = DEFAULT_CONFIG) -> PiiFinder:
+    """The ID rules and the context rules, which need nothing, and the model detectors named in
+    `pii_detectors` of config/tools.yaml, which are loaded from `models`. The finder is not
+    `ready` when one of them is missing or cannot be loaded."""
+    names = yaml.safe_load((Path(config) / "tools.yaml").read_text("utf-8"))["pii_detectors"]
+    detectors: list[Detector] = [IdShapes(), ContextDetector()]
+    ready = True
+    for name in names:
+        if name not in MODEL_DETECTORS:
+            raise ValueError("pii_detectors names a detector we do not have")
+        folder, load = MODEL_DETECTORS[name]
+        if not (Path(models) / folder / DONE).exists():
+            ready = False
+            log_event("detector_unavailable", "warning", error=name)
+            continue
+        try:
+            detectors.append(load(Path(models)))
+        except Exception:  # noqa: BLE001  the library's message is not logged
+            ready = False
+            log_event("detector_unavailable", "warning", error=name)
+    return PiiFinder(detectors, ready=ready)

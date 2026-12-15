@@ -313,3 +313,10 @@ address_starts:
   - door
   - plot
   - h.no
+
+# A label that is followed, on the page, by an address in a box of its own: "Address   NO. 5,
+# GANDHI ROAD,". The next lines of the address sit under its first line, with other boxes' words
+# to their left. A label counts only at the start of a line or after a wide gap, so "Email
+# Address" is not one.
+address_labels:
+  - address

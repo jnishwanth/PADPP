@@ -7,9 +7,9 @@ from tests.acceptance.conftest import MODELS
 
 @pytest.fixture(scope="session")
 def models():
-    from padpp.setup_models import DONE, GLINER_FOLDER, SPACY_FOLDER
+    from padpp.setup_models import CHITRAGUPTA_FOLDER, DONE, GLINER_FOLDER
 
-    if not all((MODELS / name / DONE).exists() for name in (SPACY_FOLDER, GLINER_FOLDER)):
+    if not all((MODELS / name / DONE).exists() for name in (GLINER_FOLDER, CHITRAGUPTA_FOLDER)):
         pytest.skip(f"the detector models are not in {MODELS}. Run `uv run padpp` once first.")
     return MODELS
 
@@ -19,6 +19,13 @@ def gliner(models):
     from padpp.privacy.detectors.gliner_names import load_gliner
 
     return load_gliner(models)
+
+
+@pytest.fixture(scope="session")
+def chitragupta(models):
+    from padpp.privacy.detectors.chitragupta_names import load_chitragupta
+
+    return load_chitragupta(models)
 
 
 @pytest.fixture(scope="session")

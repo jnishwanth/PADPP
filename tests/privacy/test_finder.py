@@ -245,9 +245,9 @@ def test_a_missing_model_means_not_ready(tmp_path):
 
 def test_a_model_folder_without_the_finished_mark_is_not_used(tmp_path):
     from padpp.privacy.finder import build_finder
-    from padpp.setup_models import GLINER_FOLDER, SPACY_FOLDER
+    from padpp.setup_models import CHITRAGUPTA_FOLDER, GLINER_FOLDER
 
-    for name in (GLINER_FOLDER, SPACY_FOLDER):
+    for name in (GLINER_FOLDER, CHITRAGUPTA_FOLDER):
         (tmp_path / name).mkdir()
         (tmp_path / name / "half").write_bytes(b"x")
     assert not build_finder(models=tmp_path).ready

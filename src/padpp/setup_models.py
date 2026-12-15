@@ -6,34 +6,28 @@ told never to look anything up, so a missing file is an error and not a download
 
 Two traps this closes:
 - Presidio's own engine downloads a spaCy model when it cannot find one. We never build that
-  engine: spaCy is loaded from the folder below.
-- GLiNER's loader may fetch the tokenizer of the model it was built on. GLiNER PII ships its
-  tokenizer and its settings, so everything is in its folder, and a test loads it offline with
-  an empty cache to prove it.
+  engine (spaCy lost the benchmark), so there is nothing to download.
+- A loader may fetch the tokenizer or settings of the model it was built on. Both models ship
+  everything they need in their own folder, and a test loads each offline with an empty cache
+  to prove it.
 """
 
-import hashlib
 import os
 import shutil
-import tempfile
-import urllib.request
-import zipfile
 from pathlib import Path
-
-# The spaCy model, as a wheel on GitHub. We read it as a zip and take only its data, so the
-# wheel's Python code is never installed or run.
-SPACY_FOLDER = "en_core_web_lg-3.8.0"
-SPACY_URL = (
-    "https://github.com/explosion/spacy-models/releases/download/"
-    "en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl"
-)
-SPACY_SHA256 = "293e9547a655b25499198ab15a525b05b9407a75f10255e405e8c3854329ab63"
 
 GLINER_FOLDER = "gliner-pii-large-v1.0"
 GLINER_REPO = "knowledgator/gliner-pii-large-v1.0"
 GLINER_REVISION = "f847f54fbc97ad6e78bfa20ed9c5e5d5c43327b9"
 # The ONNX copies are another 1.8 GB that we do not use.
 GLINER_FILES = ["*.json", "pytorch_model.bin"]
+
+# Only its settings, tokenizer and weights. The repository also holds Python files, which we
+# never download, so none of its code can run here.
+CHITRAGUPTA_FOLDER = "chitragupta-pii-indic"
+CHITRAGUPTA_REPO = "LatentAILabs/chitragupta-pii-indic"
+CHITRAGUPTA_REVISION = "ad42bdadf9f4ec9884c4bdbf3c1b710ee52aa795"
+CHITRAGUPTA_FILES = ["*.json", "model.safetensors"]
 
 # Written last. A folder without it may hold half a download, and is fetched again.
 DONE = ".complete"
@@ -52,7 +46,10 @@ def ensure_models(folder: Path) -> None:
     """
     folder = Path(folder)
     try:
-        for name, fetch in ((SPACY_FOLDER, _fetch_spacy), (GLINER_FOLDER, _fetch_gliner)):
+        for name, fetch in (
+            (GLINER_FOLDER, _fetch_gliner),
+            (CHITRAGUPTA_FOLDER, _fetch_chitragupta),
+        ):
             _ensure(folder / name, name, fetch)
     finally:
         _go_offline()
@@ -79,34 +76,6 @@ def _go_offline() -> None:
     constants.HF_HUB_OFFLINE = True
 
 
-def _download(url: str, to: Path) -> None:
-    if not url.startswith("https://"):
-        raise ValueError("only https")
-    with urllib.request.urlopen(url, timeout=120) as reply, to.open("wb") as file:
-        shutil.copyfileobj(reply, file)
-
-
-def _fetch_spacy(target: Path) -> None:
-    with tempfile.TemporaryDirectory() as scratch:
-        wheel = Path(scratch) / "model.whl"
-        _download(SPACY_URL, wheel)
-        if hashlib.sha256(wheel.read_bytes()).hexdigest() != SPACY_SHA256:
-            raise ValueError("checksum")
-        prefix = f"en_core_web_lg/{SPACY_FOLDER}/"
-        target.mkdir(parents=True)
-        root = target.resolve()
-        with zipfile.ZipFile(wheel) as archive:
-            for member in archive.infolist():
-                if not member.filename.startswith(prefix) or member.is_dir():
-                    continue
-                destination = (root / member.filename[len(prefix) :]).resolve()
-                if not destination.is_relative_to(root):
-                    continue  # a name with ".." in it
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(member) as source, destination.open("wb") as file:
-                    shutil.copyfileobj(source, file)
-
-
 def _fetch_gliner(target: Path) -> None:
     from huggingface_hub import snapshot_download
 
@@ -115,4 +84,15 @@ def _fetch_gliner(target: Path) -> None:
         revision=GLINER_REVISION,
         local_dir=target,
         allow_patterns=GLINER_FILES,
+    )
+
+
+def _fetch_chitragupta(target: Path) -> None:
+    from huggingface_hub import snapshot_download
+
+    snapshot_download(
+        CHITRAGUPTA_REPO,
+        revision=CHITRAGUPTA_REVISION,
+        local_dir=target,
+        allow_patterns=CHITRAGUPTA_FILES,
     )

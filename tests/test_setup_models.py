@@ -4,10 +4,7 @@ The fetching itself is replaced by small fakes, so these tests need no network a
 models. The one test that does need the real models is in tests/privacy/test_detectors.py.
 """
 
-import hashlib
-import io
 import os
-import zipfile
 
 import pytest
 
@@ -30,25 +27,25 @@ def fakes(monkeypatch, offline_env):
     """Both downloads replaced. Each call is written down."""
     calls = []
 
-    def spacy(folder):
-        calls.append("spacy")
+    def chitragupta(folder):
+        calls.append("chitragupta")
         folder.mkdir(parents=True)
-        (folder / "meta.json").write_text("{}")
+        (folder / "model.safetensors").write_bytes(b"x")
 
     def gliner(folder):
         calls.append("gliner")
         folder.mkdir(parents=True)
         (folder / "pytorch_model.bin").write_bytes(b"x")
 
-    monkeypatch.setattr(setup_models, "_fetch_spacy", spacy)
+    monkeypatch.setattr(setup_models, "_fetch_chitragupta", chitragupta)
     monkeypatch.setattr(setup_models, "_fetch_gliner", gliner)
     return calls
 
 
 def test_a_missing_model_is_fetched_and_the_libraries_go_offline(tmp_path, fakes):
     ensure_models(tmp_path)
-    assert fakes == ["spacy", "gliner"]
-    assert (tmp_path / setup_models.SPACY_FOLDER / "meta.json").exists()
+    assert fakes == ["gliner", "chitragupta"]
+    assert (tmp_path / setup_models.CHITRAGUPTA_FOLDER / "model.safetensors").exists()
     assert (tmp_path / setup_models.GLINER_FOLDER / "pytorch_model.bin").exists()
     assert os.environ["HF_HUB_OFFLINE"] == "1"
     assert os.environ["TRANSFORMERS_OFFLINE"] == "1"
@@ -93,37 +90,3 @@ def test_the_libraries_go_offline_even_when_a_fetch_fails(tmp_path, monkeypatch,
     with pytest.raises(ModelsUnavailable):
         ensure_models(tmp_path)
     assert os.environ["HF_HUB_OFFLINE"] == "1"
-
-
-def wheel(files: dict[str, bytes]) -> bytes:
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as archive:
-        for name, data in files.items():
-            archive.writestr(name, data)
-    return out.getvalue()
-
-
-def test_the_spacy_wheel_must_match_its_pinned_checksum(tmp_path, monkeypatch):
-    data = wheel({"x/y": b"1"})
-    monkeypatch.setattr(setup_models, "_download", lambda url, to: to.write_bytes(data))
-    monkeypatch.setattr(setup_models, "SPACY_SHA256", "0" * 64)
-    with pytest.raises(ValueError, match="checksum"):
-        setup_models._fetch_spacy(tmp_path / "spacy")
-    assert not (tmp_path / "spacy").exists()
-
-
-def test_only_the_model_folder_is_taken_from_the_spacy_wheel(tmp_path, monkeypatch):
-    inner = f"en_core_web_lg/{setup_models.SPACY_FOLDER}"
-    data = wheel(
-        {
-            f"{inner}/meta.json": b"{}",
-            f"{inner}/ner/model": b"weights",
-            "en_core_web_lg/__init__.py": b"print('code that must not run')",
-            f"{inner}/../../../escape.txt": b"outside",
-        }
-    )
-    monkeypatch.setattr(setup_models, "_download", lambda url, to: to.write_bytes(data))
-    monkeypatch.setattr(setup_models, "SPACY_SHA256", hashlib.sha256(data).hexdigest())
-    setup_models._fetch_spacy(tmp_path / "spacy")
-    assert sorted(p.name for p in (tmp_path / "spacy").iterdir()) == ["meta.json", "ner"]
-    assert not (tmp_path / "escape.txt").exists()

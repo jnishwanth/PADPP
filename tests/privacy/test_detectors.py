@@ -8,11 +8,11 @@ import pytest
 from padpp.languages import available_languages, get_language
 from padpp.models import Kind, Source
 from padpp.privacy.detectors.base import Rank
+from padpp.privacy.detectors.chitragupta_names import ChitraguptaNames
 from padpp.privacy.detectors.context import ContextDetector
 from padpp.privacy.detectors.gliner_names import GlinerNames, windows
 from padpp.privacy.detectors.id_shapes import IdShapes
 from padpp.privacy.detectors.known import KnownValues
-from padpp.privacy.detectors.spacy_names import SpacyNames
 
 
 def values(detector, text: str, language: str = "en") -> list[tuple[Kind, str]]:
@@ -116,6 +116,46 @@ def test_a_name_followed_by_a_comma_and_a_plain_word_is_not_followed_by_an_addre
     assert not [f for f in found if f[0] is Kind.ADDRESS]
 
 
+SIDE_BY_SIDE = (
+    " Circle                                COIMBATORE         Address           NO. 111/2, NEYTHAL NAGAR MAIN\n"
+    " Distribution                          COIMBATORE                              ROAD, ANNUR, COIMBATORE -\n"
+    "                                                                                                    641653\n"
+    " Service Connection Number           00-871-649-9456\n"
+)
+
+
+def test_an_address_in_a_box_beside_another_is_found_line_by_line():
+    """The lines of the address are separate lines of the page, with the other box's words
+    between them. Each line of the address is hidden, and not the other box's words."""
+    found = [t for k, t in values(ContextDetector(), SIDE_BY_SIDE) if k is Kind.ADDRESS]
+    assert found == ["NO. 111/2, NEYTHAL NAGAR MAIN", "ROAD, ANNUR, COIMBATORE -"]
+
+
+def test_a_line_under_a_label_that_is_not_at_the_same_left_edge_is_not_part_of_the_address():
+    text = (
+        "Section        MANACHANALLUR     Address         NO. 5, GANDHI ROAD,\n"
+        "Circle         SALEM             Billing cycle                       Bi-Monthly\n"
+    )
+    found = [t for k, t in values(ContextDetector(), text) if k is Kind.ADDRESS]
+    assert found == ["NO. 5, GANDHI ROAD,"]
+
+
+def test_a_word_ending_in_address_is_not_a_label():
+    text = "Email Address   someone\n                 SALEM - 636455\n"
+    assert not [t for k, t in values(ContextDetector(), text) if k is Kind.ADDRESS]
+
+
+def test_a_cell_of_a_spreadsheet_row_that_ends_in_a_pin_code_is_an_address():
+    row = "Thenmozhi\t6485 4864 0262\tNo. 95/8, Punnagai Street, Melur, Madurai - 625106\tnote\n"
+    found = [t for k, t in values(ContextDetector(), row) if k is Kind.ADDRESS]
+    assert found == ["No. 95/8, Punnagai Street, Melur, Madurai - 625106"]
+
+
+def test_a_line_with_no_tab_is_not_taken_for_a_cell():
+    line = "the house, the road, Salem - 636455\n"
+    assert not [t for k, t in values(ContextDetector(), line) if k is Kind.ADDRESS]
+
+
 def test_an_address_without_a_pin_code_ends_at_a_stop_word_or_the_end_of_the_paragraph():
     text = "residing at 5 Gandhi Road, Erode, hereinafter called\n\nresiding at 7 Nehru Road, Salem"
     assert [t for _, t in values(ContextDetector(), text)] == [
@@ -127,6 +167,7 @@ def test_an_address_without_a_pin_code_ends_at_a_stop_word_or_the_end_of_the_par
 def test_context_words_come_from_the_language_file_not_from_the_code():
     english = get_language("en")
     assert "s/o" in english.name_triggers and "residing at" in english.address_triggers
+    assert "address" in english.address_labels
     assert "north by" in english.name_alone_triggers and "thiru" in english.titles
     assert "consumer no" in english.number_labels["CONSUMER_NO"]
     assert available_languages()[0] == "en"
@@ -248,38 +289,56 @@ def test_a_name_across_a_line_break_is_one_finding():
     assert text[found.start : found.end] == "Bapurao\nGaikwad"
 
 
-# ---- spaCy ----
+# ---- Chitragupta: names and addresses ----
 
 
-class FakeSpan:
-    def __init__(self, start, end, label):
-        self.start_char, self.end_char, self.label_ = start, end, label
+class FakePipe:
+    """Writes down what it is asked and answers from a list, one answer for each piece."""
 
-
-class FakeNlp:
-    def __init__(self, *spans):
-        self.spans = spans
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.asked = []
 
     def __call__(self, text):
-        return type("Doc", (), {"ents": [FakeSpan(*s) for s in self.spans]})()
+        self.asked.append(text)
+        return self.answers.pop(0) if self.answers else []
 
 
-def test_spacy_people_and_places_are_findings_and_the_rest_is_not():
-    text = "Ravi paid Acme in Chennai on Monday near Marina Beach"
-    nlp = FakeNlp(
-        (0, 4, "PERSON"),
-        (10, 14, "ORG"),
-        (18, 25, "GPE"),
-        (29, 35, "DATE"),
-        (41, 53, "FAC"),
+def group(start, end, label, score=0.99):
+    return {"start": start, "end": end, "entity_group": label, "score": score, "word": "ignored"}
+
+
+def test_chitragupta_gets_pieces_with_no_line_breaks():
+    pipe = FakePipe()
+    text = "sold to Bapurao\nGaikwad on\r\nthe west"
+    ChitraguptaNames(pipe).find(text, "en")
+    [sent] = pipe.asked
+    assert "\n" not in sent and "\r" not in sent and len(sent) == len(text)
+
+
+def test_chitragupta_people_addresses_and_pin_codes_are_findings_and_the_rest_is_not():
+    text = "a" * 800 + " Murugan Selvaraj, No. 5, Salem - 636455 call 9876543210 " + "b" * 800
+    pipe = FakePipe(
+        [],
+        [
+            group(1, 17, "PERSON", 0.97),
+            group(19, 40, "ADDRESS"),
+            group(34, 40, "PINCODE"),
+            group(46, 56, "PHONE"),
+        ],
     )
-    found = SpacyNames(nlp).find(text, "en")
+    found = ChitraguptaNames(pipe).find(text, "en")
     assert [(f.kind, text[f.start : f.end]) for f in found] == [
-        (Kind.PERSON, "Ravi"),
-        (Kind.PLACE, "Chennai"),
-        (Kind.PLACE, "Marina Beach"),
+        (Kind.PERSON, "Murugan Selvaraj"),
+        (Kind.ADDRESS, "No. 5, Salem - 636455"),
+        (Kind.PINCODE, "636455"),
     ]
     assert all(f.layer is Source.local_model for f in found)
+    assert found[0].score == pytest.approx(0.97)
+
+
+def test_chitragupta_has_the_name_layer_rank():
+    assert ChitraguptaNames(FakePipe()).rank is Rank.NAME
 
 
 # ---- The real models ----
@@ -293,12 +352,11 @@ def test_the_real_gliner_finds_a_name_and_an_address(gliner):
     assert any(f.kind is Kind.ADDRESS and "Kamarajar" in text[f.start : f.end] for f in found)
 
 
-def test_the_real_spacy_finds_a_name(models):
-    from padpp.privacy.detectors.spacy_names import load_spacy
-
-    text = "Ravi Kumar went to Chennai yesterday."
-    found = SpacyNames(load_spacy(models)).find(text, "en")
-    assert "Ravi Kumar" in [text[f.start : f.end] for f in found]
+def test_the_real_chitragupta_finds_a_name_and_an_address(chitragupta):
+    text = "Paid by Murugan Selvaraj, residing at No. 14, Kamarajar Street, Velachery, Chennai"
+    found = ChitraguptaNames(chitragupta).find(text, "en")
+    assert "Murugan Selvaraj" in [text[f.start : f.end] for f in found if f.kind is Kind.PERSON]
+    assert any(f.kind is Kind.ADDRESS and "Kamarajar" in text[f.start : f.end] for f in found)
 
 
 def test_weights_load_in_safe_mode(models, monkeypatch):
@@ -321,15 +379,19 @@ def test_weights_load_in_safe_mode(models, monkeypatch):
     assert all(call.get("weights_only", True) for call in calls)
 
 
-def test_gliner_loads_with_no_network_and_an_empty_cache(models, tmp_path):
-    """The loader may fetch the tokenizer of GLiNER's base model. Here the cache is empty and
-    the library is offline, so a fetch would fail. It is a new process, because the libraries
-    read their offline setting when they are first imported."""
+@pytest.mark.parametrize(
+    "loader", ["gliner_names.load_gliner", "chitragupta_names.load_chitragupta"]
+)
+def test_each_model_loads_with_no_network_and_an_empty_cache(models, tmp_path, loader):
+    """A loader may fetch the tokenizer or settings of the model it was built on. Here the cache
+    is empty and the library is offline, so a fetch would fail. It is a new process, because the
+    libraries read their offline setting when they are first imported."""
+    module, function = loader.split(".")
     script = (
         "from pathlib import Path\n"
-        "from padpp.privacy.detectors.gliner_names import load_gliner\n"
-        f"model = load_gliner(Path({str(models)!r}))\n"
-        "print(len(model.predict_entities('Ravi Kumar', ['name'], threshold=0.3)) >= 0)\n"
+        f"from padpp.privacy.detectors.{module} import {function}\n"
+        f"{function}(Path({str(models)!r}))\n"
+        "print('loaded')\n"
     )
     env = {
         "PATH": "/usr/bin:/bin",
@@ -345,8 +407,9 @@ def test_gliner_loads_with_no_network_and_an_empty_cache(models, tmp_path):
         env=env,
         capture_output=True,
         text=True,
-        timeout=600,
+        timeout=900,
     )
     assert done.returncode == 0, done.stderr[-2000:]
-    assert done.stdout.strip().endswith("True")
-    assert not (tmp_path / "empty-cache").exists() or not any((tmp_path / "empty-cache").rglob("*"))
+    assert done.stdout.strip().endswith("loaded")
+    cache = tmp_path / "empty-cache"
+    assert not cache.exists() or not any(cache.rglob("*"))

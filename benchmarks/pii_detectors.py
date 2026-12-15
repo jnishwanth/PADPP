@@ -96,7 +96,7 @@ def run_detector(name: str, texts: list[str], queue) -> None:
     """In a process of its own, so that its peak memory is its own. Puts back the spans of
     every text, the seconds the reading took and the peak memory in MB."""
     if name == "spacy":
-        from padpp.privacy.detectors.spacy_names import SpacyNames, load_spacy
+        from benchmarks.candidates.spacy_names import SpacyNames, load_spacy
 
         detector = SpacyNames(load_spacy(MODELS))
         find = lambda text: [(f.start, f.end) for f in detector.find(text, "en")]
@@ -106,9 +106,10 @@ def run_detector(name: str, texts: list[str], queue) -> None:
         detector = GlinerNames(load_gliner(MODELS))
         find = lambda text: [(f.start, f.end) for f in detector.find(text, "en")]
     else:
-        from benchmarks.candidates.chitragupta import Chitragupta
+        from padpp.privacy.detectors.chitragupta_names import ChitraguptaNames, load_chitragupta
 
-        find = Chitragupta(MODELS).find
+        detector = ChitraguptaNames(load_chitragupta(MODELS))
+        find = lambda text: [(f.start, f.end) for f in detector.find(text, "en")]
     find("Warm up Ravi Kumar, Chennai.")  # the first call is slow in every library
     start = time.perf_counter()
     spans = [find(text) for text in texts]

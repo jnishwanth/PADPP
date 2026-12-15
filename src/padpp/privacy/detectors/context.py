@@ -19,6 +19,12 @@ _VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-/]*(?:[ ]\d{3,}[A-Za-z0-9\-/]*)*")
 _PIN = re.compile(r"(?<!\d)[1-9]\d{5}(?!\d)")
 _BLANK_LINE = re.compile(r"\n\s*\n")
 MIN_DIGITS = 3
+# A gap this wide, or a tab, is a gap between boxes or cells, not between words.
+_GAP = re.compile(r" {3,}|\t")
+# Page text puts a word where it sat, to within a few characters, so lines of one box begin
+# at about the same column.
+EDGE_TOLERANCE = 6
+MAX_BOX_LINES = 5
 
 
 def _phrases(words: frozenset[str]) -> re.Pattern | None:
@@ -43,7 +49,13 @@ class ContextDetector:
             words = get_language(language)
         except KeyError:
             words = get_language("en")
-        found = [*_numbers(text, words), *_names(text, words), *_addresses(text, words)]
+        found = [
+            *_numbers(text, words),
+            *_names(text, words),
+            *_addresses(text, words),
+            *_boxed_addresses(text, words),
+            *_cell_addresses(text),
+        ]
         return sorted(found, key=lambda f: (f.start, f.end))
 
 
@@ -149,4 +161,69 @@ def _addresses(text: str, language: Language) -> list[Finding]:
         begin = name.end + after.end() if after else None
         if begin and starts.match(text, begin) and (address := _address_from(text, begin, stops)):
             found.append(address)
+    return found
+
+
+def _boxed_addresses(text: str, language: Language) -> list[Finding]:
+    """An address in a box beside other boxes: the first line follows its label, and the lines
+    below begin at the same left edge. Each line is a finding of its own, so that the words of
+    the box beside it, which sit between them in the text, are not hidden."""
+    labels = _phrases(language.address_labels)
+    if not labels:
+        return []
+    lines, offset = [], 0
+    for line in text.split("\n"):
+        lines.append((offset, line))
+        offset += len(line) + 1
+    found = []
+    for number, (start, line) in enumerate(lines):
+        for label in labels.finditer(line):
+            wide = label.start() == 0 or line[max(0, label.start() - 2) : label.start()] == "  "
+            column = label.end() + len(re.match(r"[ :\-]*", line[label.end() :]).group())
+            if not wide or column >= len(line) or label.end() == column:
+                continue
+            found += _box(lines, number, column)
+    return found
+
+
+def _box(lines: list[tuple[int, str]], number: int, column: int) -> list[Finding]:
+    found = []
+    for start, line in lines[number : number + MAX_BOX_LINES]:
+        edge = _edge(line, column, first=not found)
+        if edge is None:
+            break
+        gap = _GAP.search(line, edge)
+        end = gap.start() if gap else len(line)
+        segment = line[edge:end].rstrip()
+        found.append(_finding(Kind.ADDRESS, start + edge, start + edge + len(segment)))
+        if _PIN.search(segment):
+            break
+    return found
+
+
+def _edge(line: str, column: int, first: bool) -> int | None:
+    """Where the box's text begins on this line: at the column on its first line, and on the
+    later ones the first word that begins within a few columns of it after a space."""
+    if first:
+        return column
+    for at in range(max(1, column - EDGE_TOLERANCE), column + EDGE_TOLERANCE + 1):
+        if at < len(line) and line[at] != " " and line[at - 1] == " ":
+            return at
+    return None
+
+
+def _cell_addresses(text: str) -> list[Finding]:
+    """In a row of tab-separated cells, a cell that ends in a PIN code and holds commas is an
+    address. Whatever its heading says."""
+    found, offset = [], 0
+    for line in text.split("\n"):
+        if "\t" in line:
+            at = 0
+            for cell in line.split("\t"):
+                stripped = cell.strip()
+                if stripped.count(",") >= 2 and re.search(_PIN.pattern + r"$", stripped):
+                    begin = offset + at + cell.index(stripped)
+                    found.append(_finding(Kind.ADDRESS, begin, begin + len(stripped)))
+                at += len(cell) + 1
+        offset += len(line) + 1
     return found
