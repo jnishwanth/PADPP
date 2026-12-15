@@ -25,6 +25,9 @@ from tests.acceptance.conftest import (
     MODELS,
     Service,
     assert_not_on_disk,
+    blobs_of,
+    pieces,
+    rows_about,
     stored_originals,
     visible,
     without_timings,
@@ -320,10 +323,6 @@ def stored_files(folder: Path) -> list[Path]:
     return [path for path in folder.rglob("*") if path.is_file()]
 
 
-def pieces(data: bytes, size: int = 32, every: int = 1024) -> list[bytes]:
-    return [data[at : at + size] for at in range(0, len(data) - size, every)]
-
-
 @req("SEC-2")
 @pending("Task 9")
 def test_the_stored_file_holds_none_of_the_original(service):
@@ -414,20 +413,6 @@ def test_originals_are_deleted_once_their_time_is_up(service, hours):
 # ---- DPDP-1: erasing a person ----
 
 
-def blobs_of(service: Service, *document_ids: str) -> list[bytes]:
-    """Every stored blob that belongs to these documents, in any table."""
-    found = []
-    for (table,) in service.sql("SELECT name FROM sqlite_master WHERE type = 'table'"):
-        columns = [row[1] for row in service.sql(f"PRAGMA table_info('{table}')")]
-        if "document_id" in columns:
-            marks = ",".join("?" * len(document_ids))
-            rows = service.sql(
-                f"SELECT * FROM '{table}' WHERE document_id IN ({marks})", *document_ids
-            )
-            found += [v for row in rows for v in row if isinstance(v, bytes) and len(v) >= 16]
-    return found
-
-
 @req("DPDP-1")
 @pending("Task 19")
 def test_one_request_by_pan_erases_every_linked_document(service):
@@ -457,6 +442,7 @@ def test_one_request_by_pan_erases_every_linked_document(service):
             service.get(f"/documents/{document_id}?rehydrate=true", "privileged").status_code == 404
         )
     assert service.read(other_id)["status"] == "completed"
+    assert rows_about(service, first_id, second_id) == []
 
     left = [path.read_bytes() for path in stored_files(service.data)]
     for trace in traces:

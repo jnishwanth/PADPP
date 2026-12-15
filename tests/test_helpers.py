@@ -15,6 +15,7 @@ from PIL import Image
 
 from synthetic.common import Truth, rupees
 from synthetic.generate import TEMPLATES, make
+from tests.acceptance.conftest import pieces
 from tests.helpers import (
     as_docx,
     as_image,
@@ -340,3 +341,16 @@ def test_pdf_of_prints_its_lines():
     assert len(pypdfium2.PdfDocument(data)) == 1
     assert "Grahak Kramank" in page_texts(data)[0] and "7700112233" in page_texts(data)[0]
     assert rupees(1) == "1.00"
+
+
+# ---- pieces: what the erasure and encryption checks search for ----
+
+
+@pytest.mark.parametrize(
+    "length,count", [(31, 0), (32, 1), (33, 1), (1024, 1), (1055, 1), (1056, 2)]
+)
+def test_a_blob_of_exactly_one_piece_gives_one_piece(length, count):
+    """A raw key or an HMAC is 32 bytes. Leaving it out would leave it unchecked."""
+    data = bytes(range(256)) * 5
+    assert len(pieces(data[:length])) == count
+    assert all(len(piece) == 32 for piece in pieces(data[:length]))

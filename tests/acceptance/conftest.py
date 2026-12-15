@@ -419,6 +419,47 @@ def stored_originals(folder: Path, sample) -> list[Path]:
     ]
 
 
+def pieces(data: bytes, size: int = 32, every: int = 1024) -> list[bytes]:
+    """Short slices of `data`, at every `every` bytes. A blob of exactly `size` bytes (a raw key,
+    an HMAC) gives one slice: the whole of it."""
+    return [data[at : at + size] for at in range(0, len(data) - size + 1, every)]
+
+
+# Tables that only say that something happened, and may keep the ID of a document after it has
+# been erased. They hold no personal value.
+AUDIT_TABLES = ("access_log", "llm_calls")
+
+
+def blobs_of(service: Service, *document_ids: str) -> list[bytes]:
+    """Every stored value that belongs to these documents, in any table: bytes, and text of 32
+    characters or more (a fingerprint, or ciphertext written as base64)."""
+    found = []
+    for (table,) in service.sql("SELECT name FROM sqlite_master WHERE type = 'table'"):
+        columns = [row[1] for row in service.sql(f"PRAGMA table_info('{table}')")]
+        if "document_id" in columns:
+            marks = ",".join("?" * len(document_ids))
+            rows = service.sql(
+                f"SELECT * FROM '{table}' WHERE document_id IN ({marks})", *document_ids
+            )
+            for value in (v for row in rows for v in row):
+                if isinstance(value, bytes) and len(value) >= 16:
+                    found.append(value)
+                elif isinstance(value, str) and len(value) >= 32:
+                    found.append(value.encode())
+    return found
+
+
+def rows_about(service: Service, *document_ids: str) -> list[str]:
+    """The tables, other than the audit log, with any value equal to one of these IDs."""
+    left = []
+    for (table,) in service.sql("SELECT name FROM sqlite_master WHERE type = 'table'"):
+        if table in AUDIT_TABLES or table.startswith("sqlite_"):
+            continue
+        if any(v in document_ids for row in service.sql(f"SELECT * FROM '{table}'") for v in row):
+            left.append(table)
+    return left
+
+
 def prompt_hash(prompt: str) -> str:
     return hashlib.sha256(prompt.encode()).hexdigest()
 
