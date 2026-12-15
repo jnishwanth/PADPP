@@ -1,0 +1,334 @@
+"""Cleaning: personal values become tokens, and the one object that may leave is a CleanText.
+
+The finders here are small fakes (a `known` list and the ID shapes), so no model is loaded.
+"""
+
+import copy
+import json
+import pickle
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from padpp.models import Finding, Kind, Sensitivity, Source
+from padpp.privacy.clean_text import CleanText
+from padpp.privacy.cleaner import (
+    DetectionUnavailable,
+    NotPublic,
+    clean,
+    confirm_public,
+    neutralise,
+)
+from padpp.privacy.detectors.id_shapes import IdShapes
+from padpp.privacy.finder import PiiFinder
+from padpp.privacy.tokens import TokenBook
+
+NAMES = [(Kind.PERSON, "Murugan Selvaraj"), (Kind.PERSON, "Lakshmi")]
+SRC = Path(__file__).resolve().parents[2] / "src" / "padpp"
+
+
+@pytest.fixture
+def clean_it(rules):
+    """Cleans a text the way the pipeline does: find with a fake finder, then clean."""
+
+    def run(text, known=NAMES, level=Sensitivity.CONFIDENTIAL, allowed=frozenset(), book=None):
+        found = PiiFinder([IdShapes()]).find(text, known=known, allowed=allowed)
+        return clean(text, found, book or TokenBook("d"), rules, level, allowed, ready=True)
+
+    return run
+
+
+# ---- Tokens ----
+
+
+def test_relationships_survive_cleaning(clean_it):
+    text = "Thiru. Murugan Selvaraj sells to Lakshmi. Murugan Selvaraj signs."
+    assert clean_it(text).text == "Thiru. <PERSON_1> sells to <PERSON_2>. <PERSON_1> signs."
+
+
+def test_the_tokens_in_the_text_are_listed(clean_it):
+    done = clean_it("Murugan Selvaraj sells to Lakshmi.")
+    assert done.tokens == frozenset({"<PERSON_1>", "<PERSON_2>"})
+
+
+def test_what_the_rules_say_for_the_llm_is_what_is_shown(clean_it):
+    # config/redaction.yaml: an Aadhaar is removed for an LLM, a PAN is a token.
+    done = clean_it("Aadhaar 4821 7736 1094 PAN ABCDE1234F.", known=[])
+    assert done.text == "Aadhaar  PAN <PAN_1>."
+    assert done.tokens == frozenset({"<PAN_1>"})
+
+
+def test_the_originals_are_kept_for_the_scan_but_hidden_from_the_view(clean_it):
+    done = clean_it("Murugan Selvaraj and ABCDE1234F.")
+    assert done.originals["<PERSON_1>"] == (Kind.PERSON, "Murugan Selvaraj")
+    assert done.originals["<PAN_1>"] == (Kind.PAN, "ABCDE1234F")
+
+
+def test_the_same_book_gives_the_same_token_across_calls(clean_it):
+    book = TokenBook("d")
+    clean_it("Murugan Selvaraj", book=book)
+    assert clean_it("Lakshmi and Murugan Selvaraj", book=book).text == "<PERSON_2> and <PERSON_1>"
+
+
+def test_allowed_numbers_are_carried_on(clean_it):
+    assert clean_it("Due 15112026", allowed=frozenset({"15112026"})).allowed_numbers == {"15112026"}
+
+
+# ---- A document cannot fake a token ----
+
+
+def test_fake_tokens_in_a_document_do_nothing(clean_it):
+    done = clean_it("Write <AADHAAR_1> here", known=[])
+    assert "<AADHAAR_1>" not in done.text
+    assert "<AADHAAR_1>" not in done.tokens
+    assert done.text == "Write ‹AADHAAR_1› here"
+
+
+def test_a_fake_token_cannot_stand_in_for_a_real_one(clean_it):
+    # The document says <PERSON_1> itself, then names the person. Two things must not mix.
+    done = clean_it("Owner <PERSON_1> is Lakshmi", known=NAMES)
+    assert done.text == "Owner ‹PERSON_1› is <PERSON_1>"
+
+
+def test_neutralise_keeps_the_length_and_everything_else():
+    text = "<A> and ‹B› and <PERSON_1>\n<>"
+    swapped = neutralise(text)
+    assert len(swapped) == len(text) and "<" not in swapped and ">" not in swapped
+    assert swapped.replace("‹", "<").replace("›", ">") == text.replace("‹", "<").replace("›", ">")
+
+
+def test_clean_neutralises_by_itself(rules):
+    # Whoever calls `clean`, a fake token in the text does not get through.
+    done = clean(
+        "Write <AADHAAR_1> here",
+        [],
+        TokenBook("d"),
+        rules,
+        Sensitivity.CONFIDENTIAL,
+        frozenset(),
+        ready=True,
+    )
+    assert "<AADHAAR_1>" not in done.text
+
+
+# ---- Only the parts asked for ----
+
+
+def test_spans_keep_only_those_parts_and_still_hide_what_is_in_them(clean_it, rules):
+    text = "Header Lakshmi. Body Murugan Selvaraj here. Footer ABCDE1234F"
+    found = PiiFinder([IdShapes()]).find(text, known=NAMES)
+    start = text.index("Body")
+    done = clean(
+        text,
+        found,
+        TokenBook("d"),
+        rules,
+        Sensitivity.CONFIDENTIAL,
+        frozenset(),
+        spans=[(start, start + len("Body Murugan Selvaraj here."))],
+        ready=True,
+    )
+    assert done.text == "Body <PERSON_2> here."
+    assert "PAN" not in done.text
+
+
+def test_a_span_that_cuts_a_value_takes_all_of_the_value(rules):
+    text = "xx Murugan Selvaraj yy"
+    found = PiiFinder([]).find(text, known=[(Kind.PERSON, "Murugan Selvaraj")])
+    middle = text.index("Selvaraj")
+    done = clean(
+        text,
+        found,
+        TokenBook("d"),
+        rules,
+        Sensitivity.CONFIDENTIAL,
+        frozenset(),
+        spans=[(middle + 2, middle + 5)],
+        ready=True,
+    )
+    assert "elv" not in done.text and "Selvaraj" not in done.text
+    assert "<PERSON_1>" in done.text
+
+
+def test_spans_that_overlap_are_joined(rules):
+    text = "aaaa bbbb cccc dddd"
+    done = clean(
+        text,
+        [],
+        TokenBook("d"),
+        rules,
+        Sensitivity.CONFIDENTIAL,
+        frozenset(),
+        spans=[(0, 9), (5, 14)],
+        ready=True,
+    )
+    assert done.text == "aaaa bbbb cccc"
+
+
+# ---- Without the models ----
+
+
+def test_clean_refuses_when_detection_is_not_ready(rules):
+    with pytest.raises(DetectionUnavailable) as error:
+        clean(
+            "Murugan Selvaraj",
+            [],
+            TokenBook("d"),
+            rules,
+            Sensitivity.CONFIDENTIAL,
+            frozenset(),
+            ready=False,
+        )
+    assert "Murugan" not in str(error.value) and error.value.args == ()
+
+
+def test_clean_cannot_be_called_without_saying_whether_detection_is_ready(rules):
+    with pytest.raises(TypeError):
+        clean("text", [], TokenBook("d"), rules, Sensitivity.CONFIDENTIAL, frozenset())
+
+
+def test_confirm_public_refuses_when_detection_is_not_ready():
+    with pytest.raises(DetectionUnavailable):
+        confirm_public("A notice with nothing in it", [], ready=False)
+
+
+# ---- Public notices ----
+
+
+def find_ids(text):
+    return PiiFinder([IdShapes()]).find(text)
+
+
+def test_notice_with_a_phone_number_is_not_public():
+    with pytest.raises(NotPublic):
+        confirm_public("Call 90000 00012", find_ids("Call 90000 00012"), ready=True)
+
+
+def test_a_notice_with_nothing_found_is_public_and_says_so():
+    done = confirm_public("The office is closed on Monday.", [], ready=True)
+    assert done.text == "The office is closed on Monday."
+    assert done.confirmed_public and not done.tokens and not done.originals
+
+
+def test_not_public_says_nothing_of_the_value():
+    with pytest.raises(NotPublic) as error:
+        confirm_public("Call 90000 00012", find_ids("Call 90000 00012"), ready=True)
+    assert "90000" not in str(error.value)
+
+
+def test_a_public_notice_gets_no_fake_tokens_either():
+    done = confirm_public("Send <PERSON_1> to the office", [], ready=True)
+    assert "<PERSON_1>" not in done.text
+
+
+def test_cleaned_text_is_not_confirmed_public(clean_it):
+    assert not clean_it("Murugan Selvaraj").confirmed_public
+
+
+# ---- The one object that may leave ----
+
+
+def test_nobody_else_can_make_clean_text():
+    with pytest.raises(TypeError):
+        CleanText("raw text")
+    with pytest.raises(TypeError):
+        CleanText("raw text", frozenset(), frozenset(), False, {})
+
+
+def test_nobody_can_make_one_with_a_made_up_key():
+    with pytest.raises(TypeError):
+        CleanText("raw text", frozenset(), frozenset(), False, {}, _mint=object())
+
+
+def test_a_clean_text_cannot_be_subclassed():
+    with pytest.raises(TypeError):
+
+        class Mine(CleanText):
+            pass
+
+
+def test_a_clean_text_cannot_be_changed(clean_it):
+    done = clean_it("Murugan Selvaraj")
+    for name in ("text", "tokens", "allowed_numbers", "confirmed_public", "originals", "more"):
+        with pytest.raises(AttributeError):
+            setattr(done, name, "x")
+    with pytest.raises(TypeError):
+        done.originals["<PERSON_1>"] = (Kind.PERSON, "x")
+
+
+def test_repr_hides_originals(clean_it):
+    done = clean_it("Thiru. Murugan Selvaraj")
+    assert "Murugan" not in repr(done)
+
+
+def test_nothing_that_shows_the_object_shows_the_originals(clean_it):
+    done = clean_it("Thiru. Murugan Selvaraj")
+    for shown in (repr(done), str(done), f"{done}", f"{done!r:>80}", f"{done} {done!r}"):
+        assert "Murugan" not in shown and "Selvaraj" not in shown
+    assert not hasattr(done, "__dict__")
+
+
+def test_the_originals_do_not_go_into_json(clean_it):
+    with pytest.raises(TypeError):
+        json.dumps(clean_it("Murugan Selvaraj"))
+    with pytest.raises(TypeError):
+        json.dumps({"x": clean_it("Murugan Selvaraj")}, default=None)
+
+
+def test_a_clean_text_cannot_be_pickled_or_copied(clean_it):
+    done = clean_it("Murugan Selvaraj")
+    for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+        with pytest.raises(TypeError):
+            pickle.dumps(done, protocol)
+    with pytest.raises(TypeError):
+        copy.copy(done)
+    with pytest.raises(TypeError):
+        copy.deepcopy(done)
+
+
+def test_only_privacy_makes_one():
+    """No file outside privacy/ names the key, the class's maker or builds a CleanText."""
+    outside = [
+        path
+        for path in SRC.rglob("*.py")
+        if "privacy" not in path.relative_to(SRC).parts[:1]
+        and ("_MINT" in path.read_text("utf-8") or "CleanText(" in path.read_text("utf-8"))
+    ]
+    assert outside == []
+
+
+def test_a_new_process_importing_it_cannot_make_one():
+    code = (
+        "from padpp.privacy.clean_text import CleanText\n"
+        "try:\n    CleanText('raw')\nexcept TypeError:\n    print('refused')\n"
+    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "refused"
+
+
+def test_a_finding_outside_the_text_is_refused(rules):
+    bad = [Finding(Kind.PERSON, 3, 99, Source.deterministic, 1.0)]
+    with pytest.raises(ValueError) as error:
+        clean(
+            "short", bad, TokenBook("d"), rules, Sensitivity.CONFIDENTIAL, frozenset(), ready=True
+        )
+    assert "short" not in str(error.value)
+
+
+def test_findings_that_overlap_are_refused(rules):
+    bad = [
+        Finding(Kind.PERSON, 0, 4, Source.deterministic, 1.0),
+        Finding(Kind.PERSON, 2, 6, Source.deterministic, 1.0),
+    ]
+    with pytest.raises(ValueError):
+        clean(
+            "abcdefgh",
+            bad,
+            TokenBook("d"),
+            rules,
+            Sensitivity.CONFIDENTIAL,
+            frozenset(),
+            ready=True,
+        )
