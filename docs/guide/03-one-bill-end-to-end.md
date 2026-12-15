@@ -14,9 +14,9 @@ If the file cannot be read, the service says why with a short code and nothing e
 
 A digital PDF stores its words as text, each with a position. That stored text is the **text layer**. Reading it is quick and exact: no guessing.
 
-A scan is a photograph of paper, kept inside a PDF. It holds pixels, not letters, so there is no text layer. Reading it needs **OCR** (optical character recognition: software that reads letters out of a picture). That arrives in Task 15. Until then, a PDF page with fewer than 20 letters and digits is marked `is_scan=True` with empty text, which means "still to be read by OCR".
+A scan is a photograph of paper, kept inside a PDF. It holds pixels, not letters, so there is no text layer. Reading it needs **OCR** (optical character recognition: software that reads letters out of a picture). That arrives in Task 15. Until then, a PDF page with fewer than 20 letters and digits (punctuation does not count, so a page of a rule line and a page number is still a scan) is marked `is_scan=True` with empty text, which means "still to be read by OCR".
 
-A Word file has a text layer too, but no pages and no positions. Its words get an empty box.
+A Word file has a text layer too, but no pages and no positions. Its words get an empty box. Text in DOCX text boxes, footnotes and content controls is not read yet.
 
 ### How words become lines
 
@@ -25,8 +25,9 @@ Every reader returns only words with a box each. One function, `build_page` in `
 1. Words whose middles are within half a line height share a line. Lines go top to bottom.
 2. Within a line, words go left to right.
 3. A normal gap becomes one space. A gap of three characters or more is a gap between columns, so it becomes at least three spaces, in proportion to its width. That keeps a value in the column of its heading.
+4. A line that starts away from the left edge of the page starts with spaces, in proportion to the distance. So a heading over the right-hand column ("Reading Date Status") stays above its values, and the last line of an address in the right-hand box does not look as if it were in the left one.
 
-The two-box layout of the Tamil Nadu bill, the wide header row of the BESCOM bill and the meter table all come out as lines with the label first and its value after it.
+Most of the Tamil Nadu bill's two boxes, the wide header row of the BESCOM bill and the meter table come out as lines with the label first and its value after it. The address is the exception: it wraps over several lines in a box with another column beside it, so a line of the other column can sit between two lines of the address (see below).
 
 Each word keeps `start` and `end`, its place in the page text, so `page.text[word.start:word.end]` is that word. Later steps use this to hide a value and to black it out in a picture.
 
@@ -40,15 +41,15 @@ Three libraries can read a PDF's words: pdfplumber, pypdfium2 and PyMuPDF. The r
 
 PyMuPDF's licence is AGPL (or paid). That means a service built on it may have to publish its own source, so it would win only if clearly better.
 
-Ten seeds of each of the two bills and the sale deed, 50 pages. Run on 15 Dec 2026.
+Ten seeds of each of the two bills and the sale deed, 50 pages. Run on 15 Dec 2026, and run again after the indent fix with the same rule and the same numbers.
 
-| Reader | Licence | Values found | Label and value on the same line | ms per page |
-|---|---|---|---|---|
-| **pdfplumber** | MIT | **97.4%** | 98.9% | 13.0 |
-| pypdfium2 | Apache-2.0 or BSD-3-Clause | 96.1% | 98.9% | 3.0 |
-| PyMuPDF | AGPL-3.0 or paid | 96.1% | 98.9% | 2.3 |
+| Reader | Licence | Values found | Label and value on the same line | ms per page | All words of the value present (not in the rule) | Median word box height (not in the rule) |
+|---|---|---|---|---|---|---|
+| **pdfplumber** | MIT | **97.4%** | 98.9% | 13.1 | 100.0% | 9.0 pt |
+| pypdfium2 | Apache-2.0 or BSD-3-Clause | 96.1% | 98.9% | 2.9 | 100.0% | 12.2 pt |
+| PyMuPDF | AGPL-3.0 or paid | 96.1% | 98.9% | 2.5 | 100.0% | 12.3 pt |
 
-pdfplumber wins on rule 1, by 1.3 points. It is also the slowest, at 13 ms a page, which does not matter under a 30-page limit. Weak spots, as they are: every value missed (26 for pdfplumber, 40 for the other two) is a service address. An address on a bill wraps onto two or three lines inside a box that has another column beside it, so a line of that other column comes between the address's lines, and the address is not found as one run of text. The bill rules (Tasks 8 and 16) must join an address across lines. Three of the 270 label and value pairs fail for every reader: in the deed, a PAN printed at the end of a line of running text wraps, so its value is on the next line but not under its label.
+pdfplumber wins on rule 1, by 1.3 points. But read the last two columns: that lead is not because pdfplumber reads more text. All three readers have every word of every value. pdfplumber draws each word's box about 9 points tall, the others about 12. `build_page` puts words on one line when their middles are within half a line height, so shorter boxes group the rows a little differently, and on the bills that happens to keep the lines of an address together more often. The rule was fixed before the run, so pdfplumber is still the default. It is a measure of the pair (reader, `build_page`), not of the reader alone, and under a measure that only asked whether the words are there, the three would tie. It is also the slowest, at 13 ms a page, which does not matter under a 30-page limit. Weak spots, as they are: every value missed (26 for pdfplumber, 40 for the other two) is a service address. An address on a bill wraps onto two or three lines inside a box that has another column beside it, so a line of that other column comes between the address's lines, and the address is not found as one run of text. The bill rules (Tasks 8 and 16) must join an address across lines. Three of the 270 label and value pairs fail for every reader: in the deed, a PAN printed at the end of a line of running text wraps, so its value is on the next line but not under its label.
 
 The full table and rule are in `benchmarks/results/pdf_readers.md`.
 
@@ -56,7 +57,7 @@ The reader is named in `config/tools.yaml`. Changing it is one line plus a file 
 
 ### Limits
 
-20 MB and 30 pages per file, set in one place (`Limits` in `src/padpp/readers/document.py`) so settings can override them. A Word file is also refused if it unpacks to more than 100 MB, since a small zip can hide a huge file.
+20 MB, 30 pages per file and 20,000 characters on any one PDF page, set in one place (`Limits` in `src/padpp/readers/document.py`) so settings can override them. The character limit is there because a PDF a few kilobytes long can hold a page of hundreds of thousands of characters, which took gigabytes of memory to read. Before the full reader runs, pypdfium2 counts the characters of each page cheaply, and a page over the limit is refused with `too_large`. A Word file is also refused if it unpacks to more than 100 MB, since a small zip can hide a huge file.
 
 ### The type comes from the content
 
@@ -80,6 +81,7 @@ uv run --group benchmarks python -m benchmarks.pdf_readers
 
 - **Why not just take the text the PDF library gives?** Libraries order text differently, and some put a label and its value on different lines. We take words and positions and build the text ourselves, so every reader, and later OCR, gives the same layout.
 - **Why pdfplumber and not the faster ones?** The rule said to maximise the values found. It found more. Speed would only matter at a much larger scale.
+- **Is pdfplumber really better at reading?** No. All three find every word. The 1.3-point lead comes from how word boxes of different heights group into lines in `build_page`, so I report it as an artefact of that pair, and I kept the winner the frozen rule gave.
 - **Why not PyMuPDF?** It was not better, and its licence is AGPL.
 - **What stops an error from leaking a name?** Every library error is replaced by a code, with `from None` so the original is not chained, and tests check this.
 - **What about a scanned PDF?** It is marked as a scan with empty text. OCR reads it in Task 15.

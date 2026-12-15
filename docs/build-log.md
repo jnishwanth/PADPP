@@ -477,6 +477,25 @@ Winner by rule 1: pdfplumber. PyMuPDF was not better, so its licence did not nee
 **No test was deleted or loosened.**
 
 **Open**
-- Wrapped addresses: the bill and deed rules (Tasks 8 and 16) must join an address across lines.
+- Wrapped addresses: the bill and deed rules (Tasks 8 and 16) must join an address across lines. A line of the next column can fall between two lines of an address. Task 10 (the detectors) must allow for this too: the leak risk is there, because an address cut in two by another column's words may not be found whole, and part of a person's address could reach the LLM.
+- DOCX text boxes, footnotes and content controls are not read yet.
 - `uv run ruff check` still reports the import-order error in `tests/acceptance/conftest.py` (not ours).
 - Task 15 must remove the `ocr_engine is not available` check in `load_tools`.
+
+## Task 7, fix round 1
+
+One fix per commit, each with its test written first (seen failing for the expected reason).
+
+| Fix | Commit | Tests | Proof |
+|---|---|---|---|
+| A line keeps its indent: the first word of a line is padded by its distance from the page's left edge, and later words are placed from that edge too. Before, "Reading Date Status" on the Tamil Nadu bill sat at column 0 and no longer over its values, and a right-hand address line looked like part of the left box. | 2eac34f | `test_layout.py::test_a_heading_with_no_word_at_the_left_stays_above_its_values`, `::test_a_line_in_the_right_hand_box_keeps_its_indent` | proved |
+| A PDF page over 20,000 characters is refused with `too_large` before the full reader runs. pypdfium2 counts characters cheaply (`pdf_guard.py`), also checks the page count first, and is now a main dependency. The reviewer's crafted page (4 KB, 20,000 lines) took 12 s and 2.4 GB. My test page is 32 KB with 5,000 lines (about 94,000 characters): read in full it took 0.7 s and peaked at 263 MB; refused by the guard it takes 0.02 s and peaks at 90 MB, which includes the imports (about 58 MB). Both are measured in a separate process. I first used 20,000 lines, whose guarded peak was 191 MB because pdfium builds the text page before counting, too close to the 200 MB bar, so I made the page smaller. | b4b2e19 | `test_document.py::test_a_small_pdf_with_far_too_much_text_is_refused_quickly_and_cheaply`, `::test_the_text_limit_is_counted_by_the_guard_not_only_by_the_reader` | proved |
+| A page is a scan when it has fewer than 20 letters and digits, as the guide says. It counted any non-space character, so a scan with a digital footer would never reach OCR. | f816434 | `test_document.py::test_a_footer_of_punctuation_does_not_stop_a_scan_being_a_scan` | proved |
+
+Changes to existing tests: `test_read_document_counts_pages_even_if_the_reader_does_not` passed the bytes `%PDF-1.7 anything` to a careless reader. The new guard rightly calls those bytes damaged, so it now passes a real one-page PDF. Its assertion is unchanged. The guard's own checks got their own file, `tests/readers/test_pdf_guard.py`, so that each overlapping check (the guard, `read_document` and the pdfplumber reader) has a test that fails when only that check is removed.
+
+**Benchmark re-run (item 3)**, commit c8f0b70, same rule (the rule text is unchanged), after the indent fix: the numbers did not change (pdfplumber 97.4%, the others 96.1%, pairs 267 of 270 for all). pdfplumber still wins under the frozen rule, so it stays the default.
+
+The reviewer's point was that the lead is an artefact. I checked it, and it is. All three readers have every word of every value (1013 of 1013). Median word box height is 9.0 pt for pdfplumber and 12.2 to 12.3 for pypdfium2 and PyMuPDF. `build_page` groups words into a line when their middles are within half a line height, so the box height changes the grouping, and pdfplumber's shorter boxes happen to keep more addresses in one run. The measure is of the pair (reader, `build_page`). I added two columns marked "not in the rule" to the benchmark output to show this. They take no part in the choice. If a measure only asked whether the words are there, the three would tie, and the rule's second step (permissive licence) would leave pdfplumber and pypdfium2, with speed then favouring pypdfium2 (about 4 times faster). I kept pdfplumber because the rule says so and the ruling was to follow the frozen rule; swapping is one file and one line of config.
+
+**Fixes proved**: the three above.

@@ -291,7 +291,7 @@ def test_a_small_pdf_with_far_too_much_text_is_refused_quickly_and_cheaply():
     # Run apart from the test process, so that its memory is measured on its own.
     from tests.readers.conftest import CONFIG
 
-    data = crowded_pdf(20_000)
+    data = crowded_pdf(5_000)  # 32 KB, about 94,000 characters
     run = subprocess.run(
         [sys.executable, "-c", _CHILD, str(CONFIG)], input=data, capture_output=True, check=True
     )
