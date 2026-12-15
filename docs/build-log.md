@@ -1258,7 +1258,7 @@ Not in this round: two-character known values with a digit, digit groups over-hi
 - A column is "found personal" by the finder only when its cells are, all but one letter, personal data. The first version (80% covered) hid a Notes column that held one name and a phone: fixed in `d8a8f47`, **PROVED** with `prove_fix.py`.
 - Excel is read in the service process, not in a sandbox like the PDF reader. The unpacked size is checked first and the rows are limited.
 
-**Left open.** `sniff` does not recognise a one-column CSV (the brief's Notes example), so it is refused with `unsupported_type`. A 10,000 by 15 table takes about 15 seconds with the light finder. Only the first Excel sheet is read. `docs/build-log.md` holds two stray `|||||||` lines from the Task 11 branch's merge (lines near 983 and 1115): not touched here.
+**After the merge with main.** `sniff` now reads a delimiter-free file of short lines as a one-column CSV (`21ffc19`, PROVED). A 10,000 by 15 table takes about 15 seconds with the light finder. Only the first Excel sheet is read. `docs/build-log.md` holds two stray `|||||||` lines from the Task 11 branch's merge (lines near 983 and 1115): not touched here.
 
 ## Memory fix: the models load once per process
 

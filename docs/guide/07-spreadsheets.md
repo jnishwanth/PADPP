@@ -30,4 +30,4 @@ uv run pytest tests/readers/test_tables.py tests/doctypes/test_structured.py tes
 - **What if the heading is "ref1" and the column holds names?** The finder finds the names; a column that is mostly found is hidden whole. That needs the name models.
 - **Why not hide every cell the finder found, and nothing else?** One missed name would then show. A whole column is hidden when the heading or most of the values say so.
 - **What about a second sheet?** Only the first sheet is read, and only it is shown.
-- **What is left open?** A one-column CSV is not recognised as a table by `sniff` (it looks like plain lines). Names in a notes column need the models.
+- **What is left open?** A file with no delimiter is read as a one-column CSV only if every line is short (200 characters) and holds no comma, semicolon, tab or bar. Names in a notes column need the models.
