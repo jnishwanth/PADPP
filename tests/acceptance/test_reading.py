@@ -51,6 +51,19 @@ def test_spreadsheets_are_read_with_no_llm(service, kind):
     assert service.prompts == []
 
 
+@req("STR-1")
+@pending("Task 17")
+@pytest.mark.parametrize("kind", ["csv", "xlsx", "json"])
+def test_no_spreadsheet_reaches_an_llm_even_when_the_rules_find_nothing(service, kind):
+    service.forget_rule_results()
+    service.upload(make("bill_bescom", 1))
+    asked = len(service.prompts)
+    assert asked, "with no rule results a bill should have been sent, so silence means something"
+
+    service.upload(table_as(make("table_customers", 1), kind))
+    assert len(service.prompts) == asked
+
+
 def column_values(sample: Sample, heading: str) -> list[object]:
     headings, *rows = openpyxl.load_workbook(io.BytesIO(sample.data)).active.values
     return [row[headings.index(heading)] for row in rows]
