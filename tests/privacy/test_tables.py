@@ -184,3 +184,20 @@ def test_a_name_found_without_its_initial_still_counts():
     found = [finding(Kind.PERSON, start + 3, end) for _, _, start, end in spans]
     kind = hide_found_columns(fields_of(table), table, 0, found)["columns"].value[0]["kind"]
     assert kind == "PERSON"
+
+
+def test_cells_of_a_text_column_are_blank_when_the_search_was_not_complete():
+    table = Table(["n", "note", "due"], [["1", "Zed Quux", "10.50"]])
+    fields = fields_of(table)
+    fields["columns"].value[0]["value_type"] = "int"
+    fields["columns"].value[2]["value_type"] = "amount"
+    text = table.text()
+    finder = Finder(lambda _: [])
+    finder.ready = False
+    searched = search(finder, text)
+    shown = {n: Shown(f.value, 0.9, "deterministic", False) for n, f in fields.items()}
+    rules = RedactionRules.load(CONFIG / "redaction.yaml")
+    out = hide_in_table(
+        table, text, 0, shown, searched, TokenBook("d1"), rules, Sensitivity.INTERNAL
+    )
+    assert out["rows"].value == [["1", None, "10.50"]]

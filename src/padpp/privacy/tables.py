@@ -102,7 +102,7 @@ def hide_in_table(
 ) -> dict[str, Shown]:
     """`shown` with the headings and cells cleaned. `text` is the document's text and `offset`
     is where the table starts in it. Fields the rules did not fill are left as they are, and a
-    cell the rules emptied stays empty."""
+    cell the rules emptied stays empty. When the search was not complete, no text cell is shown."""
     check(searched, text)
     columns, rows = shown.get("columns"), shown.get("rows")
     if columns is None or rows is None or columns.value is None or rows.value is None:
@@ -131,6 +131,13 @@ def hide_in_table(
             grid[row][column] = text[start:end]  # the same, with < and > made harmless
 
     listed = [{**column, "name": name} for column, name in zip(columns.value, grid[0], strict=True)]
+    if not searched.ready:
+        # A detector is missing, so a name or an address in free text would go unseen. Only the
+        # columns that read as numbers, amounts or dates are shown, and the rest are blanked.
+        for number, column in enumerate(listed):
+            if column["value_type"] == "text":
+                for row in grid[1:]:
+                    row[number] = None
     return shown | {
         "columns": replace(columns, value=listed),
         "rows": replace(rows, value=grid[1:]),

@@ -229,3 +229,13 @@ def test_a_spreadsheet_that_the_finder_cannot_search_still_hides_personal_column
     assert result.clean_text is None
     assert "Aadhaar" in json.dumps(seen(result)["columns"])
     assert all(row[2] is None for row in seen(result)["rows"]["value"])
+
+
+def test_without_a_full_search_no_free_text_is_shown(services, fake_finder):
+    fake_finder.ready = False  # a name detector is missing, so a name in a note would show
+    notes = ["S/o Zed Quux, ward 4", "Meter replaced in June"]
+    result = run(services, csv_bytes({"S.No": ["1", "2"], "Notes": notes, "Due": ["10.50", "0"]}))
+    assert [w.code for w in result.warnings] == ["pii_detection_unavailable"]
+    rows = seen(result)["rows"]["value"]
+    assert rows == [[1, None, "10.50"], [2, None, "0"]]
+    assert "Zed" not in json.dumps(result.to_json())
