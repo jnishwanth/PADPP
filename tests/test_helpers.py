@@ -1,0 +1,331 @@
+"""Tests for the test helpers. A helper that misses a mistake would hide it in every test."""
+
+import functools
+import io
+import json
+import re
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+
+import openpyxl
+import pypdfium2
+import pytest
+from PIL import Image
+
+from synthetic.common import Truth, rupees
+from synthetic.generate import TEMPLATES, make
+from tests.helpers import (
+    as_docx,
+    as_image,
+    assert_no_pii,
+    digital,
+    flat_fields,
+    joined,
+    mask_aadhaar,
+    mask_pan,
+    page_texts,
+    pdf_of,
+    redraw,
+    share_right,
+    table_as,
+    wrong_fields,
+)
+
+
+def truth_with(kind: str, value: str) -> Truth:
+    return Truth(doc_type="", fields={}, pii=[(kind, value)], lookalikes=[])
+
+
+# ---- assert_no_pii: one value at a time ----
+
+FLAT = "Flat B2, Vaigai Enclave, No. 106/2, Punnagai Street, Melur, Madurai - 625106"
+
+
+@pytest.mark.parametrize(
+    "kind,value,leaks",
+    [
+        (
+            "PERSON",
+            "Murugan Selvaraj",
+            [
+                "Thiru.MuruganSelvaraj,S/o",
+                "murugan_bill.pdf",
+                "Murugan2026",
+                "SELVARAJ M",
+                "(Selvaraj)",
+            ],
+        ),
+        ("PERSON", "Jacintha D'Souza", ["DSOUZA", "D’Souza", "J. D'Souza", "jacintha.dsouza@"]),
+        ("PERSON", "S. Manimaran", ["MANIMARAN S", "S Mani maran"]),
+        ("PERSON", "Vetrivel", ["by Vetrivel.", "VETRIVEL"]),
+        (
+            "ADDRESS",
+            FLAT,
+            [FLAT.upper(), FLAT.replace(", ", ",\n"), "Punnagai Street", "VaigaiEnclave"],
+        ),
+        ("PLACE", "MELUR", ["Section Melur", "melur,"]),
+        ("PINCODE", "625106", ["Madurai-625106", "Madurai625106", "625 106", "PIN 6-2-5-1-0-6"]),
+        ("AADHAAR", "3841 2753 5946", ["No.384127535946", "3841-2753-5946", "3841 2753 XXXX"]),
+        ("PAN", "OSHDG8235O", ["oshdg 8235 o", "PANOSHDG8235O", "33OSHDG8235O1Z5"]),
+        ("GSTIN", "33ODXDU0327H1ZO", ["GSTIN:33 ODXDU0327H 1ZO"]),
+        ("IFSC", "ZZZZ0384512", ["zzzz 0384512"]),
+        ("PHONE", "90000 00072", ["+91-90000-00072", "9000000072"]),
+        ("EMAIL", "v.b.sawant@example.com", ["V.B.Sawant@Example.com"]),
+        ("CONSUMER_NO", "0000200432", ["ZB93450000200432", "0000 200 432", "ID0000200432"]),
+        ("CONSUMER_NO", "ZB93450000200432", ["ZB 9345 0000200432"]),
+        ("CONSUMER_NO", "ZZ83798", ["RRNoZZ83798", "zz-83798"]),
+        ("METER_NO", "ZZ2243598", ["MeterZZ2243598"]),
+        ("SURVEY_NO", "9780/14C", ["SyNo.9780/14C", "9780-14-c"]),
+        ("PLOT_NO", "30-H", ["PlotNo.30-H", "plot 30h,", "30 H."]),
+        (
+            "AMOUNT",
+            "23,02,000",
+            ["Rs.23,02,000/-", "₹2302000", '"2302000.00"', ": 2302000,", "Rs2302000", "2,302,000"],
+        ),
+        ("AMOUNT", "Twenty Three Lakh Two Thousand", ["TWENTY-THREE LAKH TWO THOUSAND"]),
+        ("EXTENT", "2,400 Sq. Ft.", ["2400 sqft", "area 2,400", '"2400"', "2,400.00"]),
+        ("EXTENT", "7 Acres 23 Guntas", ["7 acres, 23 guntas"]),
+        ("NUMBER", "0000 1234 5678", ["000012345678"]),
+        ("SOME_NEW_KIND", "KA-01-9999", ["ka019999"]),  # a kind nobody has thought of yet
+    ],
+)
+def test_every_kind_of_leak_is_caught(kind, value, leaks):
+    for leak in [value, *leaks]:
+        # Also as it looks inside JSON, where a line break is a backslash and the letter n.
+        for text in (leak, f"x {leak} y", json.dumps({"a": f"to\n{leak}\nof"})):
+            with pytest.raises(AssertionError):
+                assert_no_pii(text, truth_with(kind, value))
+                pytest.fail(f"missed {value!r} in {text!r}", pytrace=False)
+
+
+@pytest.mark.parametrize(
+    "kind,value,harmless",
+    [
+        ("PERSON", "Gurmukh Singh Dhaliwal", ["using his own funds", "<PERSON_1>", "G. S. D."]),
+        ("PERSON", "Navpreet Kaur Khangura", ["the Kauravas"]),
+        ("PERSON", "G. Koteswara Rao", ["Rao"]),  # three letters: too short to search for alone
+        ("ADDRESS", FLAT, ["<ADDRESS_1>", "Melur Taluk, Madurai District", "Flat 3, 2nd Street"]),
+        ("PINCODE", "560066", ["5,600.66", "15600661", "56006", "Rs 56,00,660"]),
+        ("AADHAAR", "3841 2753 5946", ["XXXX-XXXX-5946", "<AADHAAR_1>"]),
+        ("PAN", "OSHDG8235O", ["XXXXX8235X", "<PAN_1>"]),
+        ("PLOT_NO", "30-H", ["aged 30 hereinafter", "130-H", "30 Hours", "30-HJ"]),
+        ("SURVEY_NO", "9780/15", ["9780/151", "19780/15"]),
+        ("AMOUNT", "872", ["1,872.00", "8,72,000", "ab872f", "12.872", "872.50", "5872", "8721"]),
+        ("EXTENT", "872 Sq. Ft.", ["1,872.00", "c872e01b", "87.2", "872.10"]),
+        ("EXTENT", "7 Acres 23 Guntas", ["clause 7 and clause 23"]),
+        ("PLACE", "MELUR", ["Melurian"]),
+    ],
+)
+def test_harmless_text_raises_no_alarm(kind, value, harmless):
+    for text in harmless:
+        assert_no_pii(f"x {text} y", truth_with(kind, value))
+
+
+# ---- assert_no_pii: whole documents ----
+
+
+@functools.cache
+def all_text(template: str, seed: int) -> str:
+    sample = make(template, seed)
+    if template.startswith("table"):
+        sheet = openpyxl.load_workbook(io.BytesIO(sample.data)).active
+        return " | ".join(str(v) for row in sheet.values for v in row if v is not None)
+    return re.sub(r"\s+", " ", " ".join(page_texts(digital(template, seed).data)))
+
+
+def cleaned(text: str, truth: Truth) -> str:
+    """Every private value swapped for its place in the list, longest first: ‹3›."""
+    for n, (_, value) in sorted(enumerate(truth.pii), key=lambda item: -len(item[1][1])):
+        text = re.sub(rf"(?<!\w){re.escape(value)}(?!\w)", f"‹{n}›", text)
+    return text
+
+
+@pytest.mark.parametrize("seed", range(1, 6))
+@pytest.mark.parametrize("template", TEMPLATES)
+def test_a_cleaned_document_passes_and_one_value_left_in_does_not(template, seed):
+    """The real wording of every sample raises no false alarm, and no value slips by in it."""
+    truth = make(template, seed).truth
+    text = cleaned(all_text(template, seed), truth)
+
+    def with_tokens(text: str) -> str:
+        return re.sub(r"‹\d+›", "<HIDDEN_1>", text)
+
+    assert_no_pii(with_tokens(text), truth)
+    left_in = 0
+    for n, (_, value) in enumerate(truth.pii):
+        if f"‹{n}›" not in text:
+            continue  # a PIN code is hidden along with the address around it
+        left_in += 1
+        with pytest.raises(AssertionError):
+            assert_no_pii(with_tokens(text.replace(f"‹{n}›", value)), truth)
+            pytest.fail(f"missed {value!r}", pytrace=False)
+    assert left_in >= len(truth.pii) / 2
+
+
+# ---- Comparing a result with the truth ----
+
+
+def result_for(truth: Truth, **changes: object) -> dict:
+    """A perfect reply, with some fields changed. Written out by hand, not with the helpers."""
+    fields: dict = {}
+    for name, value in (truth.fields | changes).items():
+        if isinstance(value, Decimal) or name == "consideration_in_words":
+            value = f"{value:.2f}"
+        elif isinstance(value, date):
+            value = value.isoformat()
+        elif name.endswith("aadhaar"):
+            value = f"XXXX-XXXX-{value[-4:]}"
+        *path, last = name.split(".")
+        place = fields
+        for part, following in zip(path, [*path, last][1:], strict=True):
+            empty: list | dict = [] if following.isdigit() else {}
+            if isinstance(place, list):
+                if len(place) <= int(part):
+                    place.append(empty)
+                place = place[int(part)]
+            else:
+                place = place.setdefault(part, empty)
+        leaf = {"value": value, "confidence": 0.9, "source": "deterministic", "needs_review": False}
+        place.append(leaf) if isinstance(place, list) else place.update({last: leaf})
+    return {"extracted_fields": fields}
+
+
+@pytest.mark.parametrize(
+    "template", ["bill_bescom", "bill_tangedco", "deed_simple", "deed_multi_scan"]
+)
+def test_a_right_result_has_no_wrong_fields(template):
+    truth = digital(template, 1).truth
+    assert wrong_fields(result_for(truth), truth) == {}
+    assert share_right(result_for(truth), truth) == 1
+
+
+def test_every_single_wrong_field_is_noticed():
+    for template in ("bill_bescom", "deed_multi_scan"):
+        truth = digital(template, 1).truth
+        right = flat_fields(result_for(truth))
+        for name in truth.fields:
+            for wrong in ("something else", None, 7):
+                body = result_for(truth)
+                flat_fields(body)[name]["value"] = wrong
+                if wrong != right[name]["value"]:
+                    assert list(wrong_fields(body, truth)) == [name]
+
+
+def test_swapped_people_missing_people_and_extra_people_are_noticed():
+    truth = digital("deed_multi_scan", 1).truth
+    body = result_for(truth)
+    body["extracted_fields"]["buyers"].reverse()
+    assert "buyers.0.name" in wrong_fields(body, truth, "buyers")
+    assert wrong_fields(body, truth, "sellers") == {}
+
+    body = result_for(truth)
+    del body["extracted_fields"]["buyers"][2]
+    assert "buyers.2.name" in wrong_fields(body, truth)
+
+    body = result_for(truth)
+    body["extracted_fields"]["sellers"].append(body["extracted_fields"]["buyers"][0])
+    assert "sellers.2.name" in wrong_fields(body, truth, "sellers")
+
+
+def test_numbers_and_text_are_not_mixed_up():
+    """Amounts are text, so no digit is lost. Counts, readings and ages are numbers."""
+    truth = digital("bill_bescom", 1).truth
+    body = result_for(truth)
+    body["extracted_fields"]["units_consumed"]["value"] = str(truth.fields["units_consumed"])
+    body["extracted_fields"]["total_amount"]["value"] = float(truth.fields["total_amount"])
+    assert set(wrong_fields(body, truth)) == {"units_consumed", "total_amount"}
+
+
+def test_a_misspelt_field_name_is_an_error():
+    truth = digital("deed_simple", 1).truth
+    with pytest.raises(ValueError, match="selers"):
+        wrong_fields(result_for(truth), truth, "selers")
+
+
+def test_share_right_counts_only_what_is_printed_or_returned():
+    truth = replace(
+        digital("bill_tangedco", 1).truth, fields={"a": 1, "b": 2, "c": None, "d": None}
+    )
+    assert share_right(result_for(truth), truth) == 1
+    assert share_right(result_for(truth, b=3), truth) == 1 / 2  # c and d, rightly empty, don't help
+    assert share_right(result_for(truth, c=3), truth) == 2 / 3  # but filling one in counts against
+
+
+def test_masks():
+    assert mask_aadhaar("4821 7736 1094") == "XXXX-XXXX-1094"
+    assert mask_pan("ABCDE5678F") == "XXXXX5678X"
+
+
+# ---- Awkward documents ----
+
+
+def test_redraw_changes_the_words_asked_for():
+    seen = " ".join(page_texts(redraw("bill_bescom", 1, {"878.00": "888.00"}).data))
+    assert "888.00" in seen and "878.00" not in seen
+    old = digital("deed_simple", 1).truth.fields["buyers.0.pan"]
+    seen = " ".join(
+        page_texts(redraw("deed_simple", 1, {old: "ABCDE1234F"}, add="One more line").data)
+    )
+    assert "ABCDE1234F" in seen and old not in seen and "One more line" in seen
+    with pytest.raises(ValueError, match="nowhere"):
+        redraw("bill_bescom", 1, {"is printed nowhere": "x"})
+
+
+def test_redraw_with_no_change_is_the_same_document():
+    for template in (
+        "bill_bescom",
+        "bill_tangedco",
+        "deed_simple",
+        "deed_multi_scan",
+        "notice_circular",
+    ):
+        assert redraw(template, 2) == digital(template, 2)
+
+
+def test_pictures_and_turned_pages():
+    sample = digital("bill_tangedco", 1)
+    for kind, start in (("PNG", b"\x89PNG"), ("JPEG", b"\xff\xd8")):
+        assert as_image(sample, kind).data.startswith(start)
+    size = {t: Image.open(io.BytesIO(as_image(sample, turn=t).data)).size for t in (0, 90, 180)}
+    assert size[0] == size[180] == size[90][::-1] and size[0][0] < size[0][1]
+
+
+def test_docx_holds_the_words():
+    import docx
+
+    sample = digital("bill_bescom", 1)
+    file = docx.Document(io.BytesIO(as_docx(sample).data))
+    words = "\n".join(p.text for p in file.paragraphs)
+    assert sample.truth.fields["consumer_name"] in words and "Net Payable Amount" in words
+
+
+def test_joined_takes_the_pages_asked_for():
+    deed, bill = digital("deed_multi_scan", 1).data, digital("bill_bescom", 1).data
+    pages = page_texts(joined((deed, [0, 4]), (bill, [0])))
+    assert len(pages) == 3 and "WITNESSES" in pages[1] and "BESCOM" in pages[2]
+
+
+@pytest.mark.parametrize("kind", ["csv", "json", "xlsx"])
+def test_table_as_keeps_the_rows_and_renames_columns(kind):
+    sample = make("table_customers", 1)
+    changed = table_as(sample, kind, rename={"Customer Name": "ref1"})
+    assert list(changed.truth.fields["columns"])[1] == "ref1"
+    name = sample.truth.pii[0][1]
+    if kind == "csv":
+        lines = changed.data.decode().splitlines()
+        assert lines[0].startswith("S.No,ref1,") and name in lines[1]
+        assert len(lines) == sample.truth.fields["row_count"] + 1
+    elif kind == "json":
+        rows = json.loads(changed.data)
+        assert rows[0]["ref1"] == name and len(rows) == sample.truth.fields["row_count"]
+    else:
+        sheet = openpyxl.load_workbook(io.BytesIO(changed.data)).active
+        assert [sheet["B1"].value, sheet["B2"].value] == ["ref1", name]
+
+
+def test_pdf_of_prints_its_lines():
+    data = pdf_of("Annual sports day", ("Grahak Kramank", "7700112233"))
+    assert len(pypdfium2.PdfDocument(data)) == 1
+    assert "Grahak Kramank" in page_texts(data)[0] and "7700112233" in page_texts(data)[0]
+    assert rupees(1) == "1.00"
