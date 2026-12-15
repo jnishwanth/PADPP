@@ -3,3 +3,22 @@
 pdf_reader: pdfplumber
 # Task 15 sets the engine for scans. Until then a page with no text layer stays unread.
 ocr_engine: null
+# The detectors that find names and addresses, besides our own ID and context rules.
+# Chosen by benchmarks/pii_detectors.py: see benchmarks/results/pii_detectors.md. Each name is
+# in MODEL_DETECTORS in src/padpp/privacy/finder.py, and its model is fetched at startup.
+pii_detectors: [gliner, chitragupta]
+
+# When pieces found by the ID rules merge into one stretch (as in "Mobile/Aadhaar: 90000-00012/
+# 3841-2753-5946"), the stretch is given the kind that comes first here: the most sensitive. It
+# sets the sensitivity level and how the vault masks the value. Government IDs first, then the
+# numbers that reach a person, then the rest.
+id_kind_order:
+  - AADHAAR
+  - PAN
+  - GSTIN
+  - IFSC
+  - PHONE
+  - EMAIL
+  - CONSUMER_NO
+  - METER_NO
+  - PINCODE

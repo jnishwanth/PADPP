@@ -28,6 +28,7 @@ from padpp.settings import (
     Settings,
     SettingsError,
 )
+from padpp.setup_models import ModelsUnavailable, ensure_models
 from padpp.worker import run_worker
 
 STARTUP_FAILED = 2
@@ -101,6 +102,12 @@ def main() -> int:
         return STARTUP_FAILED
     if made:
         log_event("keys_made", count=len(KEY_NAMES))
+
+    try:
+        ensure_models(settings.models_folder)
+    except ModelsUnavailable as error:
+        # The service goes on: without the detector models, no document goes to an LLM.
+        log_event("models_unavailable", "warning", error=type(error).__name__)
 
     try:
         services = build_services(settings)
