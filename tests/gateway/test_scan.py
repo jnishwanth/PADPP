@@ -166,3 +166,10 @@ def test_a_hit_holds_no_value():
         assert not any(
             word in shown.casefold() for word in ("murugan", "selvaraj", "abcde", "8812")
         )
+
+
+def test_a_town_in_a_short_piece_of_address_is_not_a_street():
+    # The finder can give part of an address on its own, the town and district. A bill prints
+    # the town again as the name of its section office, which is not a leak.
+    text = clean_text(originals={"<ADDRESS_1>": (Kind.ADDRESS, "PERUNDURAI, ERODE - 638052")})
+    assert scan_prompt("Section  PERUNDURAI   Name <ADDRESS_1>", text) == []

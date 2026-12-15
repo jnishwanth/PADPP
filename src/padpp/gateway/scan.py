@@ -82,11 +82,14 @@ def _name_parts(name: str) -> set[str]:
 
 
 def _streets(address: str) -> set[str]:
-    """The parts of an address before its town and district, which may be shown elsewhere in a
-    document. A short address has only a town, so its street counts."""
+    """The parts of a whole address before its town and district, which may be shown elsewhere
+    in a document. Only an address of four parts or more: a shorter one may be a piece of an
+    address that the finder gave on its own, such as "PERUNDURAI, ERODE - 638052", whose first
+    part is a town that a bill prints again as its section office."""
     parts = address.split(",")
-    kept = parts[: -2 if len(parts) >= 4 else -1]
-    return {part for part in map(_squash, kept) if len(part) >= LONG}
+    if len(parts) < 4:
+        return set()
+    return {part for part in map(_squash, parts[:-2]) if len(part) >= LONG}
 
 
 def _alone(value: str, plain: str) -> bool:

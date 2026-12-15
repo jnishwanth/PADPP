@@ -180,6 +180,13 @@ CHECKS = [
         (f"{TS}::test_each_part_of_the_scan_catches_what_only_it_can",),
     ),
     Check(
+        "scan: a short piece of address has no street",
+        SC,
+        "    if len(parts) < 4:\n        return set()\n",
+        "",
+        (f"{TS}::test_a_town_in_a_short_piece_of_address_is_not_a_street",),
+    ),
+    Check(
         "scan: ID shapes",
         SC,
         "    hits = id_shape_hits(prompt)\n",

@@ -48,7 +48,7 @@ When something is found, the outcome is `ok`. When the model answered but found 
 
 The scan reads the **finished prompt**: our instructions, the list of fields and the document's text. It does not run the detectors again, which would miss the same things. It looks for three things:
 
-1. **Original values** of this document, the ones the cleaning hid, in every spelling the document used. Case, spaces and punctuation are ignored, so "murugan  SELVARAJ" and "M-U-R-U-G-A-N" are found. Also any part of a name with four letters or more, on its own ("Selvaraj"), and the street part of an address.
+1. **Original values** of this document, the ones the cleaning hid, in every spelling the document used. Case, spaces and punctuation are ignored, so "murugan  SELVARAJ" and "M-U-R-U-G-A-N" are found. Also any part of a name with four letters or more, on its own ("Selvaraj"), and the street part of a whole address (four parts or more: in a shorter piece, the first part is often a town, which a bill prints again as its office).
 2. **ID shapes, loosely**: Aadhaar, PAN, phone, IFSC and email, with odd spacing ("ABCDE 1234 F") or with letters OCR reads for digits (O for 0, I and l for 1, S for 5, B for 8: "4821-7736-1O94").
 3. **Long numbers**: any run of six digits or more, with separators, that is not a date or amount the rules read ("88123456").
 
