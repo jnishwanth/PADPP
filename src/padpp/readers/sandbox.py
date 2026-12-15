@@ -15,6 +15,8 @@ code, because a library's message may quote the document.
 This uses `multiprocessing`, not `subprocess`: it starts our own code, not a program.
 """
 
+import json
+import math
 import multiprocessing
 import os
 import sys
@@ -24,7 +26,7 @@ from multiprocessing.connection import Connection
 
 import psutil
 
-from padpp.readers.base import PageWords, PdfReader, ReadError
+from padpp.readers.base import PageWords, PdfReader, RawWord, ReadError
 from padpp.readers.limits import Limits
 from padpp.readers.quiet import silence_pdf_loggers, silence_this_process
 
@@ -101,21 +103,97 @@ def _limit_the_child(parent: int, limits: Limits) -> None:
 
 
 def _work(pipe: Connection, reader: PdfReader, data: bytes, limits: Limits, parent: int) -> None:
-    """Runs in the child. Sends ("ok", words) or ("error", code), and nothing else."""
+    """Runs in the child. Sends JSON: the pages, or an error code, and nothing else."""
     silence_this_process()
     _limit_the_child(parent, limits)
     from padpp.readers.pdf_guard import check_pdf
 
     try:
         check_pdf(data, limits)
-        answer: tuple = ("ok", reader.read_words(data))
+        answer = encode_pages(reader.read_words(data))
     except ReadError as error:
-        answer = ("error", error.code)
+        answer = encode_error(error.code)
     except MemoryError:
-        answer = ("error", "too_large")  # the address-space limit was reached
+        answer = encode_error("too_large")  # the address-space limit was reached
     except Exception:  # noqa: BLE001 - whatever the library raised, only a code leaves
-        answer = ("error", "damaged_file")
-    pipe.send(answer)
+        answer = encode_error("damaged_file")
+    pipe.send_bytes(answer)
+
+
+# ---- The answer ----
+# JSON, not pickle. Unpickling runs whatever code the sender chose, and the child is the
+# process that has just read a hostile file. The parent checks the shape of every field.
+
+CODES = frozenset(
+    {
+        "unsupported_type",
+        "damaged_file",
+        "password_protected",
+        "too_many_pages",
+        "too_large",
+        "empty_document",
+    }
+)
+# More than a full 30 pages of words can come to.
+MAX_ANSWER_BYTES = 128 * 1024 * 1024
+
+
+def encode_error(code: str) -> bytes:
+    return json.dumps({"error": code}).encode()
+
+
+def encode_pages(pages: list[PageWords]) -> bytes:
+    return json.dumps(
+        {
+            "pages": [
+                {
+                    "width": page.width,
+                    "height": page.height,
+                    "words": [
+                        {"text": w.text, "box": list(w.box), "confidence": w.confidence}
+                        for w in page.words
+                    ],
+                }
+                for page in pages
+            ]
+        }
+    ).encode()
+
+
+def parse_answer(answer: bytes) -> list[PageWords]:
+    """The pages in an answer, or ReadError: the child's code if it sent one, and
+    `damaged_file` for anything that is not exactly what was asked for."""
+    try:
+        body = json.loads(answer)
+        if isinstance(body, dict) and "error" in body:
+            code = body["error"]
+            raise ReadError(code if isinstance(code, str) and code in CODES else "damaged_file")
+        return [_page(page) for page in body["pages"]]
+    except ReadError:
+        raise
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        raise ReadError("damaged_file") from None
+
+
+def _number(value: object) -> float:
+    # A bool is an int in Python, and NaN is not a place on a page.
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        raise ValueError("not a number")
+    return float(value)
+
+
+def _page(page: dict) -> PageWords:
+    return PageWords(
+        _number(page["width"]), _number(page["height"]), [_word(w) for w in page["words"]]
+    )
+
+
+def _word(word: dict) -> RawWord:
+    text, box = word["text"], word["box"]
+    if not isinstance(text, str) or not isinstance(box, list) or len(box) != 4:
+        raise ValueError("not a word")
+    left, top, right, bottom = (_number(edge) for edge in box)
+    return RawWord(text, (left, top, right, bottom), _number(word["confidence"]))
 
 
 def _wait(child: multiprocessing.Process, pipe: Connection, limits: Limits) -> list[PageWords]:
@@ -125,12 +203,10 @@ def _wait(child: multiprocessing.Process, pipe: Connection, limits: Limits) -> l
     while True:
         if pipe.poll(POLL_SECONDS):
             try:
-                kind, value = pipe.recv()
+                answer = pipe.recv_bytes(MAX_ANSWER_BYTES)
             except (EOFError, OSError):
                 raise ReadError("damaged_file") from None
-            if kind == "ok":
-                return value
-            raise ReadError(value)
+            return parse_answer(answer)
         if not child.is_alive():
             # It may have sent its answer and exited between the poll and now.
             if pipe.poll():
