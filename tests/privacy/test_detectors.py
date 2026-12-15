@@ -1,6 +1,7 @@
 """The detectors one by one. The models are replaced by fakes except in the tests that say so."""
 
 import itertools
+import os
 import subprocess
 import sys
 
@@ -699,7 +700,13 @@ def test_importing_any_privacy_module_first_prints_nothing_that_is_not_json(firs
     done = subprocess.run(
         [sys.executable, "-c", f"import {first}"],
         check=False,
-        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "VIRTUAL_ENV": ""},
+        # The code under test is the one on PYTHONPATH when there is one (a copy of the repo).
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(tmp_path),
+            "VIRTUAL_ENV": "",
+            "PYTHONPATH": os.environ.get("PYTHONPATH", ""),
+        },
         capture_output=True,
         text=True,
         timeout=300,
