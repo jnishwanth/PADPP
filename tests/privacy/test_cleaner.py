@@ -24,6 +24,7 @@ from padpp.privacy.cleaner import (
 from padpp.privacy.detectors.id_shapes import IdShapes
 from padpp.privacy.finder import PiiFinder
 from padpp.privacy.tokens import TokenBook
+from tests.helpers import Blind
 
 NAMES = [(Kind.PERSON, "Murugan Selvaraj"), (Kind.PERSON, "Lakshmi")]
 SRC = Path(__file__).resolve().parents[2] / "src" / "padpp"
@@ -136,7 +137,7 @@ def test_spans_keep_only_those_parts_and_still_hide_what_is_in_them(clean_it, ru
 
 def test_a_span_that_cuts_a_value_takes_all_of_the_value(rules):
     text = "xx Murugan Selvaraj yy"
-    found = PiiFinder([]).find(text, known=[(Kind.PERSON, "Murugan Selvaraj")])
+    found = PiiFinder([Blind()]).find(text, known=[(Kind.PERSON, "Murugan Selvaraj")])
     middle = text.index("Selvaraj")
     done = clean(
         text,

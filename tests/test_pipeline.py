@@ -3,12 +3,12 @@ from contextlib import closing
 
 import pytest
 
-from padpp.models import DocType, Sensitivity
+from padpp.models import DocType, Kind, Sensitivity
 from padpp.pipeline import Pipeline, StepFailed
 from padpp.readers.base import ReadError
 from padpp.results import rehydrate
 from synthetic.generate import make
-from tests.helpers import assert_no_pii
+from tests.helpers import Blind, assert_no_pii, redraw
 
 NAME = "Murugan bill.pdf"
 
@@ -135,16 +135,191 @@ def test_running_again_replaces_the_old_vault_entries(services):
     sample = make("bill_bescom", 1)
     document_id = submit(services, sample)
     first = Pipeline(services).process(document_id)
+    kept = len(services.vault.load(document_id))
     again = Pipeline(services).process(document_id)
     assert again.fields == first.fields
     with closing(services.db.connect()) as conn:
         (count,) = conn.execute(
             "SELECT count(*) FROM vault WHERE document_id = ?", (document_id,)
         ).fetchone()
-    assert count == len(services.vault.load(document_id)) == 3
+    # Task 11: the vault holds every value hidden in the text too, not only the three fields'.
+    assert count == len(services.vault.load(document_id)) == kept >= 3
 
 
 def test_a_type_the_service_does_not_know_stays_unknown(services, monkeypatch):
     monkeypatch.setattr(services, "handlers", {})
     result = Pipeline(services).process(submit(services, make("bill_bescom", 1)))
     assert result.document_type == DocType.UNKNOWN
+
+
+# ---- Task 11: all of the text is cleaned, and the level follows what was found ----
+
+
+class Spy:
+    """A finder that sees what the pipeline gives it, and finds as the real one does."""
+
+    def __init__(self, inner):
+        self.inner, self.seen = inner, []
+        self.ready, self.detectors = inner.ready, inner.detectors
+
+    def find(self, text, language="en", known=(), allowed=frozenset()):
+        self.seen.append((text, list(known), allowed))
+        return self.inner.find(text, language, known, allowed)
+
+
+def watch(services):
+    spy = Spy(services.finder)
+    services.get_finder = lambda: spy
+    return spy
+
+
+def run(services, sample):
+    return Pipeline(services).process(submit(services, sample))
+
+
+def test_the_clean_text_hides_what_the_rules_read_wherever_it_is_printed(services):
+    from padpp.privacy.finder import PiiFinder
+
+    sample = make("bill_bescom", 1)
+    # A finder with no detector that finds anything: only the values the rules read hide them.
+    blind = PiiFinder([Blind()])
+    services.get_finder = lambda: blind
+    text = run(services, sample).clean_text.text
+    fields = sample.truth.fields
+    assert fields["consumer_name"].split()[0].casefold() not in text.casefold()
+    assert "<PERSON_1>" in text and "<ADDRESS_1>" in text and "<CONSUMER_NO_1>" in text
+    assert_no_pii(text, sample.truth)
+
+
+def test_the_rules_values_are_given_to_the_finder_as_known(services):
+    spy = watch(services)
+    sample = make("bill_bescom", 1)
+    run(services, sample)
+    [(_, known, _)] = spy.seen
+    values = {kind: value for kind, value in known}
+    assert values[Kind.PERSON] == sample.truth.fields["consumer_name"]
+    assert Kind.ADDRESS in values and Kind.CONSUMER_NO in values
+
+
+def test_the_clean_text_is_the_same_tokens_as_the_fields(services):
+    sample = make("bill_bescom", 1)
+    result = run(services, sample)
+    assert result.fields["consumer_name"].token in result.clean_text.tokens
+    originals = result.clean_text.originals
+    assert originals["<PERSON_1>"][1] == sample.truth.fields["consumer_name"]
+
+
+def test_the_finder_is_given_text_with_no_angle_brackets(services):
+    spy = watch(services)
+    sample = redraw("bill_bescom", 1, add="Note: <AADHAAR_1> and <PERSON_9>")
+    result = run(services, sample)
+    [(seen, _, _)] = spy.seen
+    assert "<" not in seen and ">" not in seen
+    assert "<AADHAAR_1>" not in result.clean_text.text.replace("<AADHAAR_", "")  # no real one
+    assert "‹AADHAAR_1›" in result.clean_text.text
+
+
+def test_dates_and_amounts_the_rules_read_are_not_hidden_as_unknown_numbers(services):
+    sample = make("bill_bescom", 1)
+    spy = watch(services)
+    result = run(services, sample)
+    [(_, _, allowed)] = spy.seen
+    total = f"{sample.truth.fields['total_amount']:.2f}"
+    assert total.replace(".", "") in allowed
+    # The bill prints the amount, and it is still there for an LLM to read.
+    assert total.split(".")[0] in result.clean_text.text.replace(",", "")
+
+
+def test_a_number_nobody_explained_is_hidden_from_the_clean_text(services):
+    sample = redraw("bill_bescom", 1, add="Internal ref 98765432109876")
+    result = run(services, sample)
+    assert "98765432109876" not in result.clean_text.text
+    assert result.trace[-1]["hidden"]["NUMBER"] >= 1
+
+
+def test_the_trace_counts_what_was_hidden_by_kind_and_never_shows_it(services):
+    sample = make("bill_bescom", 1)
+    result = run(services, sample)
+    step = next(s for s in result.trace if s["step"] == "clean")
+    assert step["hidden"]["PERSON"] >= 1 and step["hidden"]["ADDRESS"] >= 1
+    assert all(isinstance(n, int) for n in step["hidden"].values())
+    assert_no_pii(json.dumps(result.to_json()), sample.truth)
+
+
+def test_a_bill_holding_a_pan_is_restricted(services):
+    plain = run(services, make("bill_bescom", 1))
+    with_pan = run(services, redraw("bill_bescom", 1, add="PAN of the account holder: ABCDE1234F"))
+    assert plain.sensitivity == Sensitivity.CONFIDENTIAL
+    assert with_pan.sensitivity == Sensitivity.RESTRICTED
+    assert "ABCDE1234F" not in with_pan.clean_text.text
+
+
+def test_what_the_text_hides_is_in_the_vault_too(services):
+    sample = redraw("bill_bescom", 1, add="PAN of the account holder: ABCDE1234F")
+    document_id = submit(services, sample)
+    result = Pipeline(services).process(document_id)
+    token = next(t for t in result.clean_text.tokens if t.startswith("<PAN_"))
+    assert services.vault.load(document_id)[token] == "ABCDE1234F"
+
+
+# ---- When a detector is missing ----
+
+
+@pytest.fixture
+def blind(services, fake_finder):
+    """The service as it runs when the models could not be loaded."""
+    fake_finder.ready = False
+    return services
+
+
+def test_without_the_models_no_clean_text_is_made_and_the_result_says_so(blind):
+    sample = make("bill_bescom", 1)
+    result = run(blind, sample)
+    assert result.clean_text is None
+    assert [w.code for w in result.warnings] == ["pii_detection_unavailable"]
+    step = next(s for s in result.trace if s["step"] == "clean")
+    assert step["pii_detection"] == "unavailable"
+
+
+def test_without_the_models_the_rules_output_is_still_hidden(blind):
+    sample = make("bill_bescom", 1)
+    result = run(blind, sample)
+    assert result.fields["consumer_name"].value == "<PERSON_1>"
+    assert_no_pii(json.dumps(result.to_json()), sample.truth)
+
+
+def test_without_the_models_the_level_still_follows_what_could_be_found(blind):
+    sample = redraw("bill_bescom", 1, add="PAN of the account holder: ABCDE1234F")
+    assert run(blind, sample).sensitivity == Sensitivity.RESTRICTED
+
+
+def test_the_pipeline_gives_clean_the_finders_ready_flag(services, fake_finder, monkeypatch):
+    # The refusal is in `clean`. If the pipeline stopped passing the flag on, this would fail.
+    from padpp import pipeline as module
+    from padpp.privacy.cleaner import DetectionUnavailable
+
+    asked = []
+    real = module.clean
+
+    def watch(*args, ready, **kwargs):
+        asked.append(ready)
+        if not ready:
+            raise DetectionUnavailable
+        return real(*args, ready=ready, **kwargs)
+
+    monkeypatch.setattr(module, "clean", watch)
+    run(services, make("bill_bescom", 1))
+    fake_finder.ready = False
+    run(services, make("bill_bescom", 1))
+    assert asked == [True, False]
+
+
+def test_an_unknown_document_has_no_clean_text(services):
+    from synthetic.common import Truth
+    from synthetic.generate import Sample
+    from tests.helpers import pdf_of
+
+    letter = Sample(
+        "l.pdf", pdf_of("Minutes of the annual sports day"), Truth("UNKNOWN", {}, [], [])
+    )
+    assert run(services, letter).clean_text is None

@@ -9,6 +9,7 @@ from datetime import date
 from decimal import Decimal
 
 from padpp.models import DocType, Issue, Sensitivity
+from padpp.privacy.clean_text import CleanText
 
 
 def json_value(value: object) -> object:
@@ -56,6 +57,9 @@ class Result:
     warnings: list[Issue] = field(default_factory=list)
     validation_errors: list[Issue] = field(default_factory=list)
     trace: list[dict] = field(default_factory=list)
+    # The text for an LLM. Never stored or sent in a reply: it is for the code that asks the
+    # gateway. None when it could not be made safely.
+    clean_text: CleanText | None = field(default=None, repr=False, compare=False)
 
     def to_json(self, private: bool = False) -> dict:
         """The reply. `private=True` is for the database only: it keeps each field's token."""
