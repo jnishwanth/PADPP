@@ -51,6 +51,10 @@ FIELDS = (
 # A wrapped address is at most this many lines, unless the board's file says otherwise. A longer
 # block has probably run into something else, so it is cut here and flagged.
 MAX_ADDRESS_LINES = 4
+# A row of at most this many words with another cell beside it, and no comma or PIN code, is a
+# label and its value, not a line of an address.
+SHORT_ROW = 3
+_PIN = re.compile(r"\b\d{6}\b")
 # How far to trust a value a rule is unsure of: below ASK_LLM (0.6), so the field is a gap.
 DOUBTFUL = 0.5
 # How far to trust a value that may be only part of what is printed. Below REVIEW (0.75), so a
@@ -228,6 +232,23 @@ class EbBill:
 
         return starts
 
+    def _foreign(self, page: Page):
+        """Whether a line under an address is a different kind of line. An address line has a
+        comma or a PIN code. One that has neither is another kind if it is a short label with
+        something beside it, or contains a word like "meter" or "voltage". (A line much shorter
+        than the one above is not taken for another kind: "Tariff Road" can be a last line.)"""
+        block_words = self._language(page.language).block_words
+
+        def foreign(text: str, others_follow: bool) -> bool:
+            if "," in text or _PIN.search(text):
+                return False
+            words = text.split()
+            if any(w.casefold().strip(".:") in block_words for w in words):
+                return True
+            return len(words) <= SHORT_ROW and others_follow
+
+        return foreign
+
     def _heading_test(self, page: Page):
         """Whether a cell is a heading: a label alone, or a label and a colon ("Due Date: ..."),
         as in a list of "Label: value" lines."""
@@ -337,7 +358,9 @@ class EbBill:
             block = (
                 Block([])
                 if cut or not box
-                else block_below(page, *first, column_from=column, stop=starts)
+                else block_below(
+                    page, *first, column_from=column, stop=starts, foreign=self._foreign(page)
+                )
             )
             limit = (board.max_address_lines if board else None) or MAX_ADDRESS_LINES
             more = block.segments[: limit - 1]
@@ -360,7 +383,15 @@ class EbBill:
             starts = self._starts_label(page)
             for label in board.name_and_address:
                 for start, end, _ in label_spans(page, label, self._language(page.language)):
-                    block = block_below(page, start, end, left_only=True, stop=starts)
+                    block = block_below(
+                        page,
+                        start,
+                        end,
+                        left_only=True,
+                        stop=starts,
+                        foreign=self._foreign(page),
+                        check_from=1,
+                    )
                     lines = block.segments
                     if not lines:
                         continue

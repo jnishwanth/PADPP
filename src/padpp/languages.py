@@ -31,6 +31,9 @@ class Language:
     range_words: frozenset[str] = frozenset()
     # Words after a number that say what it counts: "104 kWh". They are not part of the number.
     unit_words: frozenset[str] = frozenset()
+    # Words that mark a row of a bill as something other than an address line: "Meter Readings
+    # for Meter ID", "Supply Voltage 230V Single Phase".
+    block_words: frozenset[str] = frozenset()
     # Words that mark a rate: "104 kWh at Rs 5.80 per unit". With the unit words they tell a
     # quantity and a rate from the amount at the end of a row.
     rate_words: frozenset[str] = frozenset()
@@ -75,6 +78,7 @@ def _build(data: dict) -> Language:
         range_words=_words(data.get("range_words")),
         unit_words=_words(data.get("unit_words")),
         rate_words=_words(data.get("rate_words")),
+        block_words=_words(data.get("block_words")),
         keywords={
             str(kind): _numbers(words) for kind, words in (data.get("keywords") or {}).items()
         },

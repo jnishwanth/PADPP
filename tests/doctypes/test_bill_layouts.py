@@ -761,3 +761,57 @@ def test_a_colon_list_gives_the_name_without_a_flag(rows):
 def test_a_colon_list_still_flags_when_the_next_cell_is_not_a_label():
     got = extract([(50, "Consumer Name: RAVI KUMAR")], [(50, "Remarks: 9000000001")])
     settled(got["consumer_name"], "RAVI KUMAR")
+
+
+# ---- C3. Short rows of something else under a stacked address ----
+
+TWO_LINES = ([(50, "FLAT 4, GREEN APARTMENTS,")], [(50, "BENGALURU - 560001")])
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        [(50, "Phase"), (250, "Single")],
+        [(50, "Billing Cycle"), (250, "Monthly")],
+        [(50, "Supply Voltage 230V Single Phase")],
+        [(50, "Meter Readings for Meter ID ZZ2243598")],
+        [(50, "Type"), (250, "Domestic")],
+        [(50, "Sanctioned Load kW")],
+    ],
+)
+def test_a_short_row_of_something_else_under_a_stacked_address_is_cut_and_flagged(row):
+    got = extract([BESCOM], [HEAD], [(50, "ASHA RAO")], *TWO_LINES, row)
+    assert got["service_address"].value == ADDRESS
+    assert got["service_address"].needs_review and got["service_address"].confidence < ASK_LLM
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        [(50, "Phase"), (250, "Single")],
+        [(50, "Supply Voltage 230V Single Phase")],
+        [(50, "Meter Readings for Meter ID ZZ2243598")],
+    ],
+)
+def test_the_same_rows_under_a_labelled_address_are_cut_and_flagged_too(row):
+    got = extract(
+        [(50, "Service Address"), (250, "FLAT 4, GREEN APARTMENTS,")],
+        [(250, "BENGALURU - 560001")],
+        row[:1] and [(250, text) if i == 0 else (400, text) for i, (_, text) in enumerate(row)],
+    )
+    assert got["service_address"].value == ADDRESS
+    assert got["service_address"].needs_review
+
+
+@pytest.mark.parametrize(
+    "last",
+    [
+        [(50, "BENGALURU - 560001"), (300, "Sanctioned Load (kW)"), (440, "2.00")],
+        [(50, "WHITEFIELD, BENGALURU"), (300, "Tariff"), (400, "LT-1")],
+        [(50, "560001")],
+    ],
+)
+def test_a_short_last_line_of_an_address_with_a_comma_or_a_pin_code_is_still_joined(last):
+    got = extract([BESCOM], [HEAD], [(50, "ASHA RAO")], [(50, "FLAT 4, GREEN APARTMENTS,")], last)
+    assert got["service_address"].value.startswith("FLAT 4, GREEN APARTMENTS, ")
+    assert not got["service_address"].needs_review

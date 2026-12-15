@@ -78,6 +78,8 @@ def block_below(
     left_only: bool = False,
     column_from: float | None = None,
     stop: Callable[[str], bool] | None = None,
+    foreign: Callable[[str, bool], bool] | None = None,
+    check_from: int = 0,
 ) -> Block:
     """The lines that continue the text at [start, end), top to bottom.
 
@@ -88,6 +90,11 @@ def block_below(
     `stop` says whether some text begins with a label. A line that begins with one is not part
     of the block and ends it. A line with one in the middle is cut there, because in a tight
     layout a label set close beside the text lands in the same cell, and then the block ends.
+
+    `foreign(text, others_follow)` says whether a line is of another kind, such as a short label
+    with its value beside it. It ends the block. `others_follow` is whether another cell stands
+    right of the line on its row. The first `check_from` joined lines are not asked: under a
+    name label the first line is the name.
     """
     anchor = span_box(page, start, end)
     if anchor is None:
@@ -130,6 +137,11 @@ def block_below(
         if at + 1 < len(cells) and _lone_value(cells[at + 1], page):
             shortened = True
             break
+        if foreign is not None and len(joined) >= check_from:
+            text = page.text[candidate[0].start : candidate[-1].end]
+            if foreign(text, at + 1 < len(cells)):
+                shortened = True
+                break
         ends_here = False
         if stop is not None:
             cut = next(
