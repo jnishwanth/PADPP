@@ -126,7 +126,17 @@ The reader is named in `config/tools.yaml`. Changing it is one line plus a file 
 
 ### Limits
 
-20 MB, 30 pages per file and 20,000 characters on any one PDF page, set in one place (`Limits` in `src/padpp/readers/document.py`) so settings can override them. The page limits are there because a PDF a few kilobytes long can hold a page that costs gigabytes to read: its text is compressed, and the same words can be drawn a million times on one spot. Before the full reader runs, `pdf_guard.py` makes three cheap checks, and a page that fails any of them is refused with `too_large`. They are: how much content the page has once decompressed (2 MB, measured a piece at a time, so a 400 MB string is never held in memory); how many objects it draws (5,000); and how many characters pdfium finds (20,000). The first two are needed because pdfium's character count ignores text drawn on top of other text and builds the whole text page before counting, while the reader we use (pdfminer) keeps every piece. A page with a filter the guard cannot measure cheaply counts as too large. A Word file is also refused if it unpacks to more than 100 MB, since a small zip can hide a huge file.
+20 MB, 30 pages per file and 20,000 characters on any one PDF page, set in one place (`Limits` in `src/padpp/readers/document.py`) so settings can override them. The page limits are there because a PDF a few kilobytes long can hold a page that costs gigabytes to read. Its text is compressed, so a few kilobytes can unpack to hundreds of megabytes. The same words can be drawn a million times on one spot. A "form" (a stored drawing that a page can draw again and again) can be drawn 4,000 times, or can draw other forms. Even a setting that moves each letter back onto the last one makes 1.9 million letters look like one.
+
+**Why a size check alone cannot protect a PDF reader.** Each of those tricks needs its own check, and each check I added was got round by a cleverer file in the next review. A check can only guess what a file will cost by looking at it, and the file can be built so that it looks cheap and is not. So the checks (`pdf_guard.py`) are only a quick front door: the page count, what the page costs to draw once forms are counted each time they are drawn, how many objects it draws, how many characters it has. They turn away the obvious files early, with a clear code.
+
+**What a process ceiling does.** What stops the rest is `sandbox.py`. It reads each PDF in a separate Python process, started fresh (`spawn`), which shares nothing with the service. The parent looks at the child's memory ten times a second, and watches the clock. If the child runs for more than 30 seconds, or holds more than 1 GB, the parent kills it and refuses the document with `too_large`. If the child dies some other way, the code is `damaged_file`. It does not matter what the file does inside the child, because nothing it does can get past the kill. The answer comes back through a pipe, and an error from a library is never sent back, only a code, because the library's message may quote the document.
+
+It costs time: about 76 ms to start the child for each document, measured on this machine. A bill takes about 15 to 30 ms to read, so reading is now several times slower. For an upload service that is the price of being able to say a hostile file cannot bring the worker down. The limits (30 seconds, 1 GB) are in `Limits`, so settings can change them. The kill is checked every 0.1 seconds, so a child can pass the ceiling a little before it is stopped: in the tests, with a 400 MB ceiling, the child peaked at about 450 MB.
+
+One thing for whoever starts the service: a spawned child imports the starting script again, so a script that reads documents needs `if __name__ == "__main__":` around its start, as any Python program that uses `multiprocessing` does. The `padpp` command is a function in a module, so it is fine.
+
+A Word file is also refused if it unpacks to more than 100 MB, since a small zip can hide a huge file.
 
 ### The type comes from the content
 
@@ -150,6 +160,7 @@ uv run --group benchmarks python -m benchmarks.pdf_readers
 
 - **Why not just take the text the PDF library gives?** Libraries order text differently, and some put a label and its value on different lines. We take words and positions and build the text ourselves, so every reader, and later OCR, gives the same layout.
 - **Why pdfplumber and not the faster ones?** The rule said to maximise the values found. It found more. Speed would only matter at a much larger scale.
+- **Why a separate process for every PDF?** Because I could not make a size check that no file could get round. The process is watched from outside and killed at a time and memory limit, so the guarantee does not depend on understanding the file. It costs about 76 ms a document.
 - **Is pdfplumber really better at reading?** No. All three find every word. The 1.3-point lead comes from how word boxes of different heights group into lines in `build_page`, so I report it as an artefact of that pair, and I kept the winner the frozen rule gave.
 - **Why not PyMuPDF?** It was not better, and its licence is AGPL.
 - **What stops an error from leaking a name?** Every library error is replaced by a code, with `from None` so the original is not chained, and tests check this.

@@ -682,3 +682,47 @@ A review found that the rules were perfect on our two generated layouts but gave
 - The meter factor (MF) is not applied: units = current - previous, as the bill's own check does. A bill with MF above 1 would raise `units_mismatch`, which is a safe failure (it asks the LLM).
 - Two board files with the same `board_name` are not refused; the later one wins in `not_charged`. Should be an error.
 - `HANDLERS` builds the handler from the packaged config at import. Task 9 should use `EbBill.from_config(settings.config_folder)`.
+## Task 7, fix round 3
+
+Round 2 was still open in three ways (files in the re-review folder, 2 KB or less each):
+- A. `tc.pdf`: negative character spacing stacks 1.9 million letters on one spot. One object, under 2 MB, and pdfium sees almost no characters. Read in full: 19.5 s, 4.3 GB.
+- B. A 100,000-character form drawn 4,000 times (938 bytes), also 1,000 characters 5,000 times and seven nested forms of 10: the content check counted a form once, and `get_textpage().count_chars()` itself then took 25 s and 22.9 GB.
+- C. (regression from round 2) A resource that is the reference `6 0 R` to itself made `_forms` loop for ever in `resolve1`.
+
+Ruling: stop adding size checks; run the PDF in a child process with hard ceilings, and keep cheap checks in front.
+
+**Commit 69e6fa8, the guard** (`pdf_guard.py`): (C) objects are resolved with our own `_resolve`: a seen set and a hop count, so a loop is `damaged_file` at once; (B) the cost of a page is its own content plus each form it draws, times the number of `Do` operators that draw it, forms inside forms by multiplying (memoised, so 10 million draws are one multiplication), refused over 2 MB; a form that draws itself is `too_large`; `count_chars` is no longer called on a page that draws forms. A name in `Do` may use `#41` escapes, and is decoded.
+Proof: `prove_fix.py --change 69e6fa8 --tests tests/readers/test_pdf_checks.py`: proved.
+
+**Commit f03830d, the sandbox** (`sandbox.py`, `Limits.max_seconds = 30`, `Limits.max_memory_bytes = 1 GiB`, `psutil` in the main dependencies): the guard and `read_words` both run in a child started with multiprocessing's `spawn`; words come back through a pipe; the parent polls the child's resident memory every 0.1 s and the clock, kills it at a limit and raises `too_large`; a child that dies gives `damaged_file`; only a code comes back from the child, never exception text. It uses `multiprocessing`, not `subprocess`, so GW-1 (which flags `subprocess`, `os.system` and asyncio subprocesses outside the gateway) is not touched.
+Proof: `prove_fix.py` said "can't tell" (undoing the commit removes `sandbox.py`, so the test file cannot even be imported). By hand in a scratch copy I put back only `document.py` as it was before the commit (so it reads in-process) and ran the negative-spacing test: it reads the file (code `read`) in more than 6 s and with a parent over 300 MB, so it fails. Each of the sandbox's parts was also seen to fail its own test when only it was removed: the time limit, the memory ceiling, the `damaged_file` code for a dead child, the reference-loop check, counting a form each time, and skipping the text page on pages with forms.
+
+**Tests** (written first, seen failing: guard tests timed out or counted wrongly; sandbox tests raised NotImplementedError from a stub): `test_pdf_sandbox.py` (the sandbox with fake readers that sleep, hog memory, crash, raise with a name in the message, and refuse; the eight tricks run end to end in a separate process with a 3 s and 400 MB limit, where the test measures both the parent and the largest child with `getrusage`; and the digital samples give exactly the same pages as reading them directly), `test_pdf_checks.py` (more checks), `crafted.py` (new builders), `fakes.py`.
+
+**Measured with the reviewer's 29 files** (limits 3 s and 400 MB): every one gives `read`, `too_large` or `damaged_file` in at most 2.1 s; the parent peaks at 49 MB and the largest child at 449 MB. Most are refused by the guard in 0.1 s. `tc.pdf` (1.2 s, 449 MB) and `nest_d3_f200.pdf` / `nest_d8_f4.pdf` (about 2 s, 430 MB) are stopped by the sandbox, which is what it is for. Files that read normally: `inline.pdf`, `manystreams.pdf`, `repeatstream.pdf`, `type3.pdf`, `unused_forms.pdf`, `xref_self.pdf`, `selfref_unused.pdf` (a reference nobody follows).
+**Cost**: starting the child takes 76 ms per document (measured, 3 documents).
+
+**Changes to existing tests**: the two readers defined inside tests (`Careless`, `Trusting`) moved to `tests/readers/fakes.py`, because the sandbox sends the reader to a new process by name; `Trusting` is replaced by `Fine`, which does the same job for that test. `test_a_pdf_that_breaks_the_reader_gives_no_detail_of_it` checked `__suppress_context__`; the error is now made in the parent from a code, so it has no context at all. The assertion became "no cause, and no context or a suppressed one": the same promise (nothing chained), written so that it holds for both. Nothing else was weakened.
+
+**Known risks**: the ceiling is polled every 0.1 s, so a child that takes memory very fast can pass it before it is stopped. On Linux a hard limit (`RLIMIT_AS`) in the child would close that, and is worth adding if the service runs there. Task 9's worker should still run every job with its own time limit, as the sandbox covers only the PDF step (not DOCX, and not what comes later). A script that starts the service must have `if __name__ == "__main__":`.
+
+## Task 7, fix round 4
+
+Four things found in the sandbox of round 3. One fix per commit, tests first, each proved with `scripts/prove_fix.py`.
+
+| Fix | Commit | Tests | Proof |
+|---|---|---|---|
+| The child was orphaned and unbounded when its parent was killed (SIGKILL or SIGTERM during a spinning read left it at 99% CPU with no limits). The child now watches `os.getppid()` from a thread and exits when the parent changes. As a backstop it has `RLIMIT_CPU` of the time limit plus 5 s. | b917bbb | `test_pdf_orphan.py::test_a_child_stops_when_its_parent_is_killed` (a helper process starts a spinning read; the test SIGKILLs the helper and asks that the child is gone within 6 s) | proved |
+| pdfminer warnings quote the document (`Cannot set non-stroke color: /'Lakshmikanth' is an invalid float value`, printed by `logging.lastResort`, in the child and in-process). The child calls `logging.disable(CRITICAL)` and points fd 1, fd 2 and `sys.stdout` and `sys.stderr` at the null device. In the parent, and in the guard and the pdfplumber reader on import, the `pdfminer`, `pdfplumber` and `pypdfium2` loggers are raised above CRITICAL, so in-process reads are quiet too (`quiet.py`). | 7e021de | `test_pdf_quiet.py`: a crafted file (`crafted.warning_pdf`) read in-process and through `read_document` prints nothing to stdout or stderr; a reader that prints from inside the child prints nothing | proved |
+| Memory reading failed open: `_memory` returned 0 on a `psutil` error, so a hog ran until the clock stopped it. Now two failed looks in a row are `too_large`, one is forgiven. On Linux the child also gets `RLIMIT_AS` (4 times the ceiling plus 2 GiB, since address space is more than memory in use), and a `MemoryError` there is `too_large`. | a65111e | `test_pdf_memory_reading.py` (two failures refuse within 3 s instead of waiting for the clock; one is forgiven) | proved |
+| The answer was unpickled in the parent, so a compromised child could run code there, and a wrong shape escaped as `AttributeError`. The child sends JSON with `send_bytes`; the parent reads it with `recv_bytes` (at most 128 MiB), checks every field (numbers are not booleans and are finite, a box has four numbers, text is text), takes an error code only if it is one of ours, and turns anything else into `damaged_file`. | 912141e | `test_pdf_answer.py` (a pickle, empty, not JSON, and 12 wrong shapes, each `damaged_file`; a reader that returns the wrong thing) | proved |
+
+Mutation checks: with only the parent watch taken out the orphan test fails; with only the logger silencing taken out of the reader the in-process test fails; with only the child's silencing taken out the chatty-reader test fails; with the two-in-a-row rule taken out, or changed so that it never reaches two, the memory test fails.
+
+**Not tested here, said plainly**: the `RLIMIT_AS` cap and the `RLIMIT_CPU` backstop. I am on macOS, which does not keep `RLIMIT_AS`. The test for it is skipped off Linux, so it has not run. The CPU backstop is set but the parent's clock always stops the child first, so no test can show it working on its own. `test_pdf_orphan.py` shows the parent watch, which is the main fix.
+
+**Notes for later tasks**
+- Concurrent reads multiply the ceiling. Each read has its own child with a ceiling of 1 GiB, so ten at once may use ten times that. Task 9's worker must limit how many PDFs it reads at once (or lower `max_memory_bytes`).
+- The service entry point needs `if __name__ == "__main__":`, because the spawned child imports the starting script again. The `padpp` command is a function in a module, so it is fine; a plain script that calls `read_document` at the top level is not.
+
+No existing test was changed or loosened this round.

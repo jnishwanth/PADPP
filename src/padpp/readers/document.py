@@ -12,7 +12,7 @@ from padpp.readers.base import OcrEngine, PdfReader, ReadError
 from padpp.readers.docx import read_docx
 from padpp.readers.layout import build_page
 from padpp.readers.limits import Limits
-from padpp.readers.pdf_guard import check_pdf
+from padpp.readers.sandbox import read_pdf_words
 from padpp.readers.sniff import sniff
 
 # A page with fewer letters and digits than this has no text layer worth reading: it is a
@@ -59,13 +59,7 @@ def read_document(data: bytes, tools: Tools) -> RawDocument:
 
 
 def _read_pdf(data: bytes, tools: Tools) -> RawDocument:
-    check_pdf(data, tools.limits)
-    try:
-        sheets = tools.pdf_reader.read_words(data)
-    except ReadError:
-        raise
-    except Exception:  # noqa: BLE001 - a library may raise anything, and says too much
-        raise ReadError("damaged_file") from None
+    sheets = read_pdf_words(tools.pdf_reader, data, tools.limits)
     if len(sheets) > tools.limits.max_pages:
         raise ReadError("too_many_pages")
     if not sheets:

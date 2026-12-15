@@ -12,12 +12,13 @@ from reportlab.lib import pdfencrypt
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen.canvas import Canvas
 
-from padpp.readers.base import PageWords, ReadError
+from padpp.readers.base import ReadError
 from padpp.readers.document import Limits, Tools, read_document
 from padpp.readers.pdf_pdfplumber import Reader as PdfplumberReader
 from padpp.readers.sniff import sniff
 from synthetic.generate import make
 from tests.helpers import as_docx, digital, pdf_of, table_as
+from tests.readers.fakes import Fine, ThirtyOnePages
 
 # ---- Files to feed it ----
 
@@ -88,7 +89,9 @@ def test_a_pdf_that_breaks_the_reader_gives_no_detail_of_it(tools):
     with pytest.raises(ReadError) as e:
         read_document(data[: len(data) // 2], tools)
     assert str(e.value) == "damaged_file"
-    assert e.value.__cause__ is None and e.value.__suppress_context__
+    # Nothing chained: the error is made in the parent from a code, so it has no context at all.
+    assert e.value.__cause__ is None
+    assert e.value.__context__ is None or e.value.__suppress_context__
 
 
 def test_a_word_file_that_is_not_a_zip_is_damaged(tools):
@@ -239,15 +242,9 @@ def test_the_pdf_reader_stops_by_itself_at_the_page_limit():
 
 
 def test_read_document_counts_pages_even_if_the_reader_does_not():
-    class Careless:
-        name = "careless"
-
-        def read_words(self, data):
-            return [PageWords(600, 800, [])] * 31
-
     with pytest.raises(ReadError) as e:
         read_document(
-            pdf_of("A page with enough words that it is not blank"), Tools(Careless(), None)
+            pdf_of("A page with enough words that it is not blank"), Tools(ThirtyOnePages(), None)
         )
     assert str(e.value) == "too_many_pages"
 
@@ -309,13 +306,7 @@ def test_a_page_just_under_the_text_limit_is_still_read(tools):
 
 
 def test_the_text_limit_is_counted_by_the_guard_not_only_by_the_reader():
-    class Trusting:
-        name = "trusting"
-
-        def read_words(self, data):
-            return [PageWords(600, 800, [])]
-
-    tools = Tools(Trusting(), None, Limits(max_page_chars=100))
+    tools = Tools(Fine(), None, Limits(max_page_chars=100))
     with pytest.raises(ReadError) as e:
         read_document(pdf_of("a line with more than one hundred characters " * 4), tools)
     assert str(e.value) == "too_large"

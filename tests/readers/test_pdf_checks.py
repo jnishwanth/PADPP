@@ -5,6 +5,7 @@ import base64
 import binascii
 import io
 
+import pytest
 from reportlab.lib import pdfencrypt
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen.canvas import Canvas
@@ -111,3 +112,76 @@ def test_an_encrypted_page_is_measured_too():
     canvas.save()
     only_size = only(max_page_bytes=2_000_000)
     assert refused(file.getvalue(), only_size) == "too_large"
+
+
+# ---- The page draws forms: what that costs is counted, and the text page is not built ----
+
+_IN_A_CHILD = """
+import sys
+from padpp.readers.base import ReadError
+from padpp.readers.limits import Limits
+from padpp.readers.pdf_guard import check_pdf
+try:
+    check_pdf(sys.stdin.buffer.read(), Limits(**eval(sys.argv[1])))
+    print("passed")
+except ReadError as error:
+    print(error)
+"""
+
+
+def refused_quickly(data: bytes, **limits: int) -> str:
+    """The guard in a process of its own with five seconds to answer, so that a guard that
+    loops fails the test instead of hanging it."""
+    import subprocess
+    import sys
+
+    nothing = {"max_page_objects": NO_LIMIT, "max_page_bytes": NO_LIMIT, "max_page_chars": NO_LIMIT}
+    run = subprocess.run(
+        [sys.executable, "-c", _IN_A_CHILD, repr(nothing | limits)],
+        input=data,
+        capture_output=True,
+        timeout=5,
+        check=True,
+    )
+    return run.stdout.decode().strip()
+
+
+def test_a_form_is_counted_each_time_it_is_drawn():
+    only_cost = {"max_page_bytes": 2_000_000}
+    assert refused_quickly(crafted.form_drawn(100_000, 10), **only_cost) == "passed"
+    assert refused_quickly(crafted.form_drawn(100_000, 40), **only_cost) == "too_large"
+    assert refused_quickly(crafted.form_drawn(1_000, 5_000), **only_cost) == "too_large"
+
+
+def test_forms_inside_forms_are_counted_by_multiplying():
+    only_cost = {"max_page_bytes": 2_000_000}
+    assert refused_quickly(crafted.forms_nested(3, 10), **only_cost) == "passed"
+    assert refused_quickly(crafted.forms_nested(7, 10), **only_cost) == "too_large"
+
+
+def test_a_form_that_draws_itself_is_refused():
+    assert refused_quickly(crafted.form_drawing_itself(), max_page_bytes=2_000_000) == "too_large"
+
+
+def test_the_text_page_is_not_built_for_a_page_that_draws_forms():
+    # 30,000 characters in a form drawn once: under the cost limit, over the character limit.
+    # The character count builds pdfium's text page, which is what must not happen here.
+    data = crafted.form_drawn(30_000, 1)
+    assert refused_quickly(data, max_page_chars=20_000) == "passed"
+    # Without forms the character count still runs.
+    assert refused_quickly(crafted.one_string(30_000), max_page_chars=20_000) == "too_large"
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: crafted.refers_to_itself(True),
+        crafted.reference_loop,
+    ],
+)
+def test_a_reference_that_never_ends_is_refused_at_once_as_damaged(make):
+    assert refused_quickly(make(), max_page_bytes=2_000_000) == "damaged_file"
+
+
+def test_a_reference_that_is_never_followed_does_not_hold_the_guard_up():
+    assert refused_quickly(crafted.refers_to_itself(False)) in ("passed", "damaged_file")
