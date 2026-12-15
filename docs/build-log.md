@@ -1061,3 +1061,67 @@ PROVED      models fetched at startup
 ```
 
 **Full suite after the last fix** (`PADPP_MODELS_FOLDER` set to the models): 2252 passed, 1 skipped, 163 xfailed, no XPASS.
+
+## Task 11, fix round 1
+
+The review (Needs fixes: 1 Critical latent, 3 Important) and the minor items ruled in. One fix per commit, each with its test. Task 10's fix round was merged on the way (the finder's `_settle` now gives a merged ID stretch its most sensitive kind, and the finder reads its words from the config folder it is given).
+
+**C1. A personal amount or date let past the safety net** (`b435048`). `allowed_of` collected the digits of every date and amount field, including those with a `kind`. A sale price read as "1234567.00" is hidden by the known-values layer only where printed so; its other spelling "12,34,567" was left to the safety net, which was told to let it through. Now only fields with no kind add to `allowed`. Tests in `tests/privacy/test_fields.py` (new): the reviewer's case (`Rs. 1234567.00 (Rs. 12,34,567/-)`) and a personal date; both were seen failing first, with the helpers moved verbatim. M9 in the same commit: `known_of`, `kinds_of`, `allowed_of` now live in `privacy/fields.py`, not `pipeline.py`.
+
+**I2. `ready` and `findings` were taken on the caller's word** (`1bb174e`). New `privacy/searched.py`: `search(finder, text, ...)` runs the finder on the neutralised text and returns a `Searched` (findings, the finder's own `ready`, a SHA-256 of that exact text). `clean(text, searched, ...)` and `confirm_public(text, searched)` take that and nothing else: no `ready=` keyword, no list of findings. A hand-made `Searched` (no key, or made with `object.__new__`), findings for another or a changed text, and a plain list are all refused, with messages that say nothing of the text. `neutralise` moved to `privacy/neutralise.py` (so `searched.py` can use it without a cycle). Tests: `test_cleaner.py` (the hand-made empty list, the other text, the changed text, the hand-built object, immutability, readiness from the finder). The old pipeline test that watched `clean`'s `ready=` keyword went: the keyword no longer exists. Its job is done by `test_search_takes_readiness_from_the_finder` and the pipeline's not-ready tests. Light design not chosen: the full one costs one small file.
+
+**I3. A CleanText could be forged without the key** (`d7de0d0`). Every CleanText the constructor makes goes into a private `WeakSet`; `is_genuine(x)` (in `privacy/clean_text.py`) is True only for those. A forged object (`object.__new__` + `object.__setattr__`) and a class-swapped look-alike are not genuine; tests make both. **Task 12 must call `is_genuine` on every text it is given.** The source scan now also looks for `object.__new__`, `__class__ =` and `object.__setattr__` in any file outside `privacy/` that names `CleanText` or `Searched`, plus `Searched(`. The guide's answer to "can anything else make one?" is corrected: privacy/ is the only maker and the gateway checks that each is genuine; Python cannot stop deliberate in-process tampering, and the last line is the gateway check plus the final scan. M1 in the same commit: `__getstate__` refuses too.
+
+**I1. A merged ID stretch dropped the Aadhaar from the level and the vault.** The finder side was Task 10's (`399dce9`): both of the reviewer's strings now come out AADHAAR, so the level is RESTRICTED. My part (`7847e22`), as a second line: the vault masks any run of twelve digits (as one run or in groups of four, not inside a longer number) in a value of any kind except CONSUMER_NO, whatever the finder called it, keeping the rest of the value so it can still be restored. No Verhoeff check, since our fake Aadhaars fail it. Tests: `test_vault.py` (phone, email, address, person, the rest kept, a 12-digit consumer number kept whole, a run with no valid check digit, a 13-digit number left alone) and both strings through the pipeline (level RESTRICTED, no full 12 digits in the vault). The pipeline tests pass because of Task 10's change; the vault tests fail without mine (seen: 5 failed first). A consumer number is the only kind exempt. If a board's meter number or another kind can be 12 digits, add it to `_MAY_HOLD_TWELVE`.
+
+**M2** (`cda4a10`). The assertion that could never fail is now a test of its own (`test_a_token_a_bill_prints_is_not_a_token_of_the_clean_text`). Seen failing once, with both neutralisers removed.
+**M3b** (`4a69b8f`). `CleanText.spellings` (token -> every spelling hidden, as printed) next to `originals` (token -> (kind, first value), unchanged so Task 12's interface holds). **The gateway's last scan should look for every spelling.** The cleaner asks the book for its originals once; a test counts the calls (1000 findings, one call).
+**M6** (`317be22`). A detector that raises mid-document fails the whole document (`StepFailed("clean", "DetectorFailed")`), says nothing it read, and leaves the vault empty. Safe, and the rules' output is lost with it. A characterisation test; nothing changed.
+**M7** (`9a0fd0e`). `Worker.run_forever` loads the finder before the loop and so before the first job, outside its time limit. A fake loader that takes 1.5 s with a 1 s job limit: the job fails "timed_out" before the change and completes after. A loader that raises does not stop the worker (only the error's type is logged). The model cache is keyed by (models folder, config folder).
+**M8** (`79ca3a7`, `87fd1d8`). `scripts/prove_checks_task11.py` (uses `prove_checks.run`): 26 checks, each removes one piece in a copy of HEAD and names the tests that must fail. Output below. The pickle check is proved by replacing `__reduce_ex__` with something that does not refuse, not by deleting it: `__getstate__` also refuses, so deleting `__reduce_ex__` alone changes nothing a test can see. The two overlap on purpose.
+**EXT-1 setup change reverted** (`ad13c0c`, a revert of `568d806`). The finder now reads its language files from the config folder it is given, so the copy of the code needs no `config/` beside it. EXT-1's two tests pass without it.
+**Not in this round:** over-hiding of dates written without leading zeros and in other scripts (M4), and `confirm_public` on reference numbers (M5): Task 18.
+
+**Proofs.** `prove_fix` PROVED: `4a69b8f`, `9a0fd0e`. "Can't tell" (later commits touch the same lines, or the undone commit broke the test imports): `b435048`, `1bb174e`, `d7de0d0`, `7847e22`. `cda4a10` only changes a test, so `prove_fix` cannot apply; it was shown by hand (remove both neutralisers, the test fails). All the rest by `scripts/prove_checks_task11.py`:
+
+```
+PROVED      search neutralises before the finder looks
+PROVED      clean neutralises by itself
+PROVED      the rules' personal values reach the finder as known
+PROVED      the digits of plain dates and amounts reach the finder as allowed
+PROVED      a personal amount or date is never allowed past the safety net (C1)
+PROVED      search takes readiness from the finder
+PROVED      clean refuses when detection is not ready
+PROVED      confirm_public refuses when detection is not ready
+PROVED      findings for another text are refused
+PROVED      a Searched not made by search is refused
+PROVED      a Searched needs the key
+PROVED      a CleanText needs the key
+PROVED      a CleanText is recorded when made
+PROVED      is_genuine looks the CleanText up
+PROVED      a CleanText refuses to be pickled or copied (replaced, see above)
+PROVED      a CleanText refuses __getstate__
+PROVED      a CleanText repr shows counts only
+PROVED      a CleanText cannot be subclassed
+PROVED      every spelling is kept
+PROVED      the book is asked once
+PROVED      the level follows what the finder found
+PROVED      a type added later gives its own floor
+PROVED      the trace counts what was hidden, by kind
+PROVED      the vault masks an Aadhaar inside a value of another kind
+PROVED      the vault gives a twelve-digit consumer number back whole
+PROVED      the worker loads the models before its first job
+```
+||||||| 03ebb79
+
+## Task 10, fix round 2
+
+Small fixes from the re-review. Each has its own commit and test, seen failing first. `prove_checks` has a row for each (all PROVED).
+
+- **Presidio's de-duplication cancelled the ID layer's rank** (`a1849b0`). Presidio drops a result that sits inside another of the same type with an equal or higher score, whichever recognizer made it. Chitragupta's Aadhaar (0.97) therefore removed the ID rules' Aadhaar (0.6), and the stretch took the kind of the longer EMAIL or PHONE piece. Two fixes together: (1) the adapter gives each detector's results a type of its own (`name|KIND`) and turns it back in `analyze`, so detectors cannot cancel one another; (2) `_kind_order` treats any piece whose kind is in `id_kind_order` as an ID piece, whichever layer found it, most sensitive first, and between equals the lower layer wins (so a number the ID rules also found is a deterministic finding). Tests: both strings through a fake NAME-layer Aadhaar with a higher score (no models needed), a model-only Aadhaar beside an email, and both strings through `build_finder` with the real models. `prove_fix`: PROVED. `prove_checks`: both pieces PROVED on their own.
+- **`ready` setter** (`36482aa`): only `False` is accepted (forces not-ready, for Task 14's test); `True` or anything else raises `ValueError`. PROVED.
+- **`split_to_fit` could recurse for ever** (`00104d1`) on " x", "a b", " ab" and similar. The cut is now inside the piece and the overlap is kept within what is left. Test over seven odd inputs, with a check that no text is lost. PROVED.
+- **Torch's note depended on import order** (`27199a2`; test fix `c713526`): the silencing moved to `padpp/privacy/__init__.py`, which runs before any of our modules can import torch. The test imports four modules first in a subprocess and parses stderr as JSON. `prove_fix` on that commit says "can't tell", because the test-fix commit after it touches the same test file; `prove_checks` PROVED the row. The first version of the test ran the installed code and not the copy under test, which is why it first read "not proved"; it now passes PYTHONPATH on.
+- Guide: `id_kind_order` explained in the "When two layers disagree" section.
+
+Not in this round: two-character known values with a digit, digit groups over-hiding single-spaced columns, the dangling comment in `prove_checks.py`, "Date of birth: 12 May 1980" relying on Chitragupta, English LABELS in `gliner_names.py`, NUMBER having no vault key.

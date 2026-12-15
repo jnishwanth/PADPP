@@ -37,7 +37,7 @@ New words to know:
 
 ## When two layers disagree
 
-They rarely agree on where a value starts and ends. So findings that overlap or touch are hidden as one stretch. The stretch takes the kind of the most specific layer: IDs, then known values, then context, then names. A PIN code inside an address never decides the kind, so the stretch stays an address.
+They rarely agree on where a value starts and ends. So findings that overlap or touch are hidden as one stretch. The stretch takes the kind of the most specific layer: IDs, then known values, then context, then names. A PIN code inside an address never decides the kind, so the stretch stays an address. When several ID pieces meet (such as a phone number written right against an Aadhaar), the most sensitive kind names the stretch, not the longest. The order is `id_kind_order` in `config/tools.yaml`: Aadhaar first, then PAN, GSTIN, IFSC, phone, email and the bill numbers. This holds whichever layer found the piece, because a model also finds Aadhaar numbers, and it matters because the kind sets how the value is masked and kept in the vault.
 
 ## The benchmark and why the winner won
 
