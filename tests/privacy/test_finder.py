@@ -2,6 +2,7 @@
 left that looks like an ID. The detectors here are small fakes, so no model is needed, except in
 the tests that take the `finder` fixture."""
 
+import itertools
 import socket
 
 import pytest
@@ -96,7 +97,7 @@ def test_the_result_is_sorted_and_never_overlaps():
     )
     found = finder.find(text)
     assert [(f.start, f.end) for f in found] == [(0, 12), (20, 31), (40, 47)]
-    assert all(a.end < b.start for a, b in zip(found, found[1:], strict=False))
+    assert all(a.end < b.start for a, b in itertools.pairwise(found))
 
 
 # ---- The ID checks of Task 5, which overlap one another ----
