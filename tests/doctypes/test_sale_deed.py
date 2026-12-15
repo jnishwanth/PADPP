@@ -182,6 +182,18 @@ def test_ids_belong_to_the_person_who_prints_them(read_pages):
     assert (buyer.pan, buyer.aadhaar) == (None, "3456 7890 1234")
 
 
+def test_what_a_scan_changes_is_put_right_where_it_is_safe_to(read_pages):
+    # A dropped space after the title, an Aadhaar with no spaces, a dash with none beside it.
+    text = (
+        "Sri.Ningegowda, S/o. Basavaiah, aged 47 years, residing at 4, Mill Road, Pune- 411001, "
+        "Aadhaar No. 387684204951, PAN ABCPA1234A."
+    )
+    [seller], _ = parse_parties(text)
+    assert seller.name == "Ningegowda"
+    assert seller.aadhaar == "3876 8420 4951"
+    assert seller.address == "4, Mill Road, Pune - 411001"
+
+
 def test_a_party_with_no_address_or_ids_has_those_empty(read_pages):
     [seller], _ = parse_parties("Sri. Ravi Kumar, S/o. Mohan Kumar, aged 45 years")
     assert (seller.address, seller.aadhaar, seller.pan) == (None, None, None)

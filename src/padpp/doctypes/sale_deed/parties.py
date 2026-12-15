@@ -25,9 +25,11 @@ PARTY_KINDS = {
     "aadhaar": Kind.AADHAAR,
     "pan": Kind.PAN,
 }
+AADHAAR_DIGITS = 12
 _NAME_WORD = re.compile(r"[^\W\d_][\w.'’\-]*")
 # A name is at most this many words, so a missing title cannot pull a whole sentence in.
 MAX_NAME_WORDS = 6
+_GLUED_TITLE = re.compile(r"([^\W\d_]+)\.(?=[^\W\d_])")
 _PIN = re.compile(r"(?<!\d)[1-9]\d{5}(?!\d)")
 _NUMBERED = re.compile(r"^[ \t]*\d+[.)][ \t]+(\S.*)$", re.MULTILINE)
 
@@ -128,6 +130,11 @@ def _name_before(text: str, floor: int, end: int, language: Language) -> tuple[i
     taken = []
     for word in reversed(list(re.finditer(r"\S+", before))):
         said = word[0]
+        glued = _GLUED_TITLE.match(said)
+        if glued and _is_title(glued[1], language):
+            # A reader dropped the space after the title: "Sri.Ningegowda".
+            taken.append((word.start() + glued.end(), word.end()))
+            break
         if (
             len(taken) == MAX_NAME_WORDS
             or _is_title(said, language)
@@ -188,7 +195,7 @@ def _person(
     for finding in find_ids(chunk, language):
         label = {"AADHAAR": "aadhaar", "PAN": "pan"}.get(str(finding.kind))
         if label and label not in ids:
-            ids[label] = squeeze(chunk[finding.start : finding.end])
+            ids[label] = _written(label, chunk[finding.start : finding.end])
             put(label, finding.start, finding.end)
     return Party(
         name=squeeze(text[name[0] : name[1]]) if name else None,
@@ -200,6 +207,14 @@ def _person(
         pan=ids.get("pan"),
         spans=spans,
     )
+
+
+def _written(label: str, found: str) -> str:
+    """An ID as printed. An Aadhaar whose spaces a reader dropped is put back in groups of four."""
+    digits = re.sub(r"\D", "", found)
+    if label == "aadhaar" and len(digits) == AADHAAR_DIGITS and re.fullmatch(r"[\d\s\-]+", found):
+        return " ".join(digits[n : n + 4] for n in range(0, AADHAAR_DIGITS, 4))
+    return squeeze(found)
 
 
 def _relative(text: str, begin: int, end: int, language: Language) -> tuple[str, int, int] | None:
@@ -252,4 +267,6 @@ def _address(chunk: str, language: Language) -> tuple[str, int, int] | None:
     if not stripped:
         return None
     first = opening.end() + (len(written) - len(written.lstrip(" \t\r\n,;.-")))
-    return squeeze(stripped), first, first + len(stripped)
+    # "Pune- 411001" and "Pune -411001" are "Pune - 411001" as it is usually written.
+    spaced = re.sub(r"\s*[-–]\s*(?=[1-9]\d{5}$)", " - ", squeeze(stripped))
+    return spaced, first, first + len(stripped)
