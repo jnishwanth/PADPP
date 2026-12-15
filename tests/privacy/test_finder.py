@@ -745,3 +745,70 @@ def test_a_model_that_failed_to_load_is_tried_again_by_the_next_finder(counted_m
     module.MODEL_DETECTORS["gliner"] = (folder, load)
     assert module.build_finder(models, config).ready is True
     assert calls.count("chitragupta") == 1
+
+
+# ---- A model's "person" made only of role, office and place words is not a person ----
+# GLiNER and Chitragupta tag "Vendor", "BESCOM" and "Governor of Karnataka" as people. Hidden at
+# one place and printed at another, such a word makes the gateway's last scan block every prompt.
+
+
+class Phrases:
+    """A stand-in name model: every place the text prints one of these, as a PERSON."""
+
+    name, rank = "phrases", Rank.NAME
+
+    def __init__(self, *phrases, kind=Kind.PERSON):
+        self.phrases, self.kind = phrases, kind
+
+    def find(self, text, language):
+        import re
+
+        return [
+            Finding(self.kind, m.start(), m.end(), Source.local_model, 0.9)
+            for phrase in self.phrases
+            for m in re.finditer(re.escape(phrase), text)
+        ]
+
+
+ROLES_AND_OFFICES = (
+    "The Vendor sold it to the PURCHASER. By order of the Governor of Karnataka, "
+    "Deputy Secretary to Government."
+)
+
+
+def test_a_model_person_made_only_of_role_office_and_state_words_is_not_hidden():
+    model = Phrases(
+        "Vendor", "PURCHASER", "Governor of Karnataka", "Deputy Secretary to Government"
+    )
+    assert hidden(ROLES_AND_OFFICES, PiiFinder([model])) == []
+
+
+@pytest.mark.parametrize("name", ["Vendor Ramesh Kumar", "Governor Iyer", "Karnataka Sharma"])
+def test_a_model_person_with_any_other_word_in_it_is_still_hidden(name):
+    text = f"Signed: {name}, on the date below."
+    assert hidden(text, PiiFinder([Phrases(name)])) == [name]
+
+
+def test_only_a_models_person_is_let_go_never_another_layer_or_kind():
+    text = "The Vendor of Karnataka."
+    context = Fixed("c", Rank.CONTEXT, (Kind.PERSON, 4, 10, 0.9))
+    assert hidden(text, PiiFinder([context])) == ["Vendor"]
+    assert hidden(text, PiiFinder([Phrases("Karnataka", kind=Kind.ADDRESS)])) == ["Karnataka"]
+
+
+def test_the_built_finder_knows_every_board_name_from_the_config_folder(fake_models, tmp_path):
+    """A new board is one file in config/boards/, so its name is not a person either."""
+    import shutil
+
+    from padpp.privacy.finder import DEFAULT_CONFIG, build_finder
+
+    models, fakes = fake_models
+    text = "BESCOM bill. Paid at the ZZPOWERCO office. Sri Ramesh Kumar, consumer."
+    model = Phrases("BESCOM", "ZZPOWERCO", "Ramesh Kumar")
+    fakes["gliner"] = (fakes["gliner"][0], lambda models: model)
+    config = tools_with(tmp_path, "[gliner, chitragupta]")
+    shutil.copytree(DEFAULT_CONFIG / "boards", config / "boards")
+    (config / "boards" / "zzpowerco.yaml").write_text(
+        "board_name: ZZPOWERCO\nstate: Goa\nrecognise: [ZZPOWERCO]\n", "utf-8"
+    )
+    assert hidden(text, build_finder(models, config)) == ["Ramesh Kumar"]

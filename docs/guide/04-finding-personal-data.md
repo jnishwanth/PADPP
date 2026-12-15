@@ -177,3 +177,35 @@ These use a small fake finder, so they need no models. The processing trace of a
 - **What if two people share a name?** The book gives them different tokens when it cannot tell. An extra token costs nothing. A wrong merge would mix two people up.
 - **How many values are missed?** Task 10's numbers are the best figure we have: 1.5% of scored places missed by the finished finder, most of them in the spreadsheet. The leak rate of the whole system is measured at the end.
 - **When are the models loaded?** When the worker starts, before it takes a job, so the first job's time limit does not include loading them. The web process never loads them.
+
+# Part 3: When a model calls an ordinary word a person (16 Dec 2026)
+
+## What went wrong
+
+On the Mac, with the real models, almost every prompt was blocked by the gateway's last scan (the check that reads the finished prompt just before it is sent). So the LLM was never asked, and about 40 tests failed.
+
+The cause was not the scan. The two name models (GLiNER and Chitragupta) sometimes tag an ordinary word as a person: "BESCOM" on a bill, "Vendor" and "Purchaser" in a deed, "Governor of Karnataka" and "Deputy Secretary to Government" in a notice. The word was hidden where the model found it but printed again elsewhere. The scan then saw a "hidden person" still in the prompt and blocked it, as it should. No real person's name was ever visible.
+
+## The fix
+
+`src/padpp/privacy/not_names.py` holds the words that are never a person's name on our documents:
+
+- `not_name_words` in `config/languages/en.yaml`: the parties' roles (vendor, purchaser, buyer), offices (governor, secretary, registrar), and the small words between them (of, to, the),
+- the `states` list in the same file,
+- every word of each board's name and its `recognise` phrases in `config/boards/`, so a new board needs no extra step.
+
+The finder drops a model's PERSON finding only when **every** word of it is one of these. "Vendor Ramesh Kumar" is still hidden, because "Ramesh" and "Kumar" are not on the list. Findings from the other layers (ID shapes, context words, values the rules read) are never dropped, and nor are a model's other kinds, such as an address.
+
+The scan itself was not changed.
+
+## Which files to open first
+
+1. `src/padpp/privacy/not_names.py`
+2. `PiiFinder._not_a_person` in `src/padpp/privacy/finder.py`
+3. The tests at the end of `tests/privacy/test_finder.py`
+
+## What the panel might ask
+
+- **Could a real name slip through?** Only a name made entirely of words like "Vendor", "Governor" or "Karnataka". No person in our samples has such a name. A name after "S/o" or "Thiru" is found by the context layer, which this never touches. The last scan still checks for every value the rules read.
+- **Why not hide every copy of whatever a model tags?** Then "Karnataka", "Government" and "BESCOM" would become tokens all through the text. The notice could never be PUBLIC, and its authority field would be lost.
+- **Why not just scan less?** Because the scan is what catches a real name hidden in one place and missed in another. It was right to block.

@@ -412,6 +412,53 @@ titles:
   - smt
   - kumari
 
+# Words that are never a person's name on our documents. The name models sometimes tag "Vendor"
+# or "Governor of Karnataka" as a person. Such a finding is let go only when every word of it is
+# here, in `states`, or in a board's name (config/boards/): "Vendor Ramesh" is still hidden.
+not_name_words:
+  # The small words between them: "Secretary to Government".
+  - of
+  - to
+  - the
+  - and
+  - for
+  # The parties to a document.
+  - vendor
+  - vendors
+  - vendee
+  - vendees
+  - purchaser
+  - purchasers
+  - seller
+  - sellers
+  - buyer
+  - buyers
+  - executant
+  - executants
+  - claimant
+  - witness
+  - witnesses
+  - consumer
+  - customer
+  - applicant
+  # Offices that sign a notice or register a deed.
+  - governor
+  - government
+  - secretary
+  - deputy
+  - under
+  - joint
+  - additional
+  - chief
+  - minister
+  - commissioner
+  - collector
+  - registrar
+  - sub
+  - officer
+  - director
+  - department
+
 # An address follows these, and runs to its PIN code or, with none, to one of the stop words.
 address_triggers:
   - residing at

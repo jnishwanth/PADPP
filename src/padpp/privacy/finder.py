@@ -24,6 +24,7 @@ from padpp.privacy.detectors.id_shapes import IdShapes
 from padpp.privacy.detectors.known import KnownValues
 from padpp.privacy.detectors.presidio_engine import analyze, build_engine
 from padpp.privacy.leftovers import find_leftovers
+from padpp.privacy.not_names import NotNames, board_words
 from padpp.setup_models import CHITRAGUPTA_FOLDER, DONE, GLINER_FOLDER
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[3] / "config"
@@ -56,7 +57,9 @@ class PiiFinder:
         required: Sequence[str] = (),
         languages: Path | None = None,
         id_order: Sequence[Kind] | None = None,
+        boards: frozenset[str] = frozenset(),
     ):
+        """`boards` are the words of the boards' names, which are not people either."""
         self.detectors = list(detectors)
         self.required = tuple(required)
         self.languages = available_languages(languages)
@@ -65,6 +68,7 @@ class PiiFinder:
         self._id_order = {kind: place for place, kind in enumerate(order)}
         self._rank = {d.name: d.rank for d in self.detectors}
         self._forced_off = False
+        self._not_names = NotNames(languages, boards)
         self._engine = build_engine(self.detectors, self.languages)
 
     @property
@@ -108,7 +112,11 @@ class PiiFinder:
             raise
         except Exception:  # noqa: BLE001  Presidio's own message may quote the text
             raise DetectorFailed("the Presidio engine failed") from None
-        pieces = [_Piece(kind, s, e, score, ranks[name]) for name, kind, s, e, score in results]
+        pieces = [
+            _Piece(kind, s, e, score, ranks[name])
+            for name, kind, s, e, score in results
+            if not self._not_a_person(kind, ranks[name], text[s:e], language)
+        ]
         covered = bytearray(len(text))
         for piece in pieces:
             covered[piece.start : piece.end] = b"\1" * (piece.end - piece.start)
@@ -117,6 +125,15 @@ class PiiFinder:
             for f in find_leftovers(text, covered, allowed)
         ]
         return _settle(pieces, self._id_order)
+
+    def _not_a_person(self, kind: Kind, rank: Rank, words: str, language: str) -> bool:
+        """A model's guess at a person that is only role, office, state or board words. Any
+        other layer, and any other kind, is believed."""
+        return (
+            kind is Kind.PERSON
+            and rank is Rank.NAME
+            and self._not_names.only_these(words, language)
+        )
 
 
 def _kind_order(piece: _Piece, id_order: dict[Kind, int]) -> tuple:
@@ -202,5 +219,9 @@ def build_finder(models: Path, config: Path = DEFAULT_CONFIG) -> PiiFinder:
     # What must be here is what the file names, not what happened to load. A file that names no
     # model requires nothing, and a finder that requires nothing is not ready.
     return PiiFinder(
-        detectors, required=list(names), languages=words, id_order=read_id_order(config)
+        detectors,
+        required=list(names),
+        languages=words,
+        id_order=read_id_order(config),
+        boards=board_words(Path(config) / "boards"),
     )

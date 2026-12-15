@@ -1401,3 +1401,22 @@ kept. The held-out bill is left to Nish (it must be made without access to this 
 
 **Not done.** Task 13's Splash benchmark (`benchmarks/llm_fill.py`). No numbers in
 evaluation/REPORT.md yet.
+
+## duet/finish on the Mac, with the models (16 Dec 2026)
+
+First full run with the models: 47 failed, 3182 passed, 1 skipped; 32 of 61 requirements met.
+
+**Fix 1: a model's "person" made only of role, office, state or board words is dropped.**
+Almost every prompt ended `blocked_scan`. A diagnostic printed each blocking hit's reason and
+kind. The hypothesis that the scan matched our own instructions or field list was wrong: they
+caused no hits. Every hit was in the document. GLiNER and Chitragupta tag "BESCOM", "Vendor",
+"Purchaser", "SELLER", "Governor of Karnataka" and "Deputy Secretary to Government" as people.
+These were the only ones across every sample, seeds 1 to 3. Each was hidden at one place and
+printed at another, so the scan saw a hidden value and blocked. No real person was visible.
+`privacy/not_names.py` and `not_name_words` in config/languages/en.yaml: a model's PERSON
+finding is dropped when every word is a role, office or joining word, a state, or a word of a
+board's name (read from config/boards/). Other layers and other kinds are never dropped. The
+scan is unchanged. Tests: four in tests/privacy/test_finder.py. Two failed first, as expected
+(the words were hidden); two guard against dropping too much and passed from the start.
+After the fix, the group A tests went from 37 failing to 12. Of those 12, 7 are the extent leak
+(fix 2), 1 is the notice's level (fix 3), and 4 have causes of their own (below).
