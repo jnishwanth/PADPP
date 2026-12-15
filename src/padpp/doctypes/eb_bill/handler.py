@@ -55,6 +55,8 @@ MAX_ADDRESS_LINES = 4
 # label and its value, not a line of an address.
 SHORT_ROW = 3
 _PIN = re.compile(r"\b\d{6}\b")
+# A PIN code: six digits standing alone, the first not 0. An address ends on the line that has one.
+_PIN_CODE = re.compile(r"(?<!\d)[1-9]\d{5}(?!\d)")
 # How far to trust a value a rule is unsure of: below ASK_LLM (0.6), so the field is a gap.
 DOUBTFUL = 0.5
 # How far to trust a value that may be only part of what is printed. Below REVIEW (0.75), so a
@@ -357,9 +359,14 @@ class EbBill:
             raw, cut = _cut_at_label(hit.raw, starts)
             block = (
                 Block([])
-                if cut or not box
+                if cut or not box or _has_pin(raw)
                 else block_below(
-                    page, *first, column_from=column, stop=starts, foreign=self._foreign(page)
+                    page,
+                    *first,
+                    column_from=column,
+                    stop=starts,
+                    foreign=self._foreign(page),
+                    last_line=_has_pin,
                 )
             )
             limit = (board.max_address_lines if board else None) or MAX_ADDRESS_LINES
@@ -391,6 +398,7 @@ class EbBill:
                         stop=starts,
                         foreign=self._foreign(page),
                         check_from=1,
+                        last_line=_has_pin,
                     )
                     lines = block.segments
                     if not lines:
@@ -439,6 +447,10 @@ def _words_of(text: str) -> tuple[str, ...]:
 def _plain_text(text: str) -> str:
     """Letters and digits only, in lower case, so that "Bill Date:" and "BILL DATE" are one."""
     return re.sub(r"[\W_]+", "", text.casefold())
+
+
+def _has_pin(text: str) -> bool:
+    return _PIN_CODE.search(text) is not None
 
 
 def _cut_at_label(text: str, starts) -> tuple[str, bool]:

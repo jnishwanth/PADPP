@@ -80,6 +80,7 @@ def block_below(
     stop: Callable[[str], bool] | None = None,
     foreign: Callable[[str, bool], bool] | None = None,
     check_from: int = 0,
+    last_line: Callable[[str], bool] | None = None,
 ) -> Block:
     """The lines that continue the text at [start, end), top to bottom.
 
@@ -95,6 +96,9 @@ def block_below(
     with its value beside it. It ends the block. `others_follow` is whether another cell stands
     right of the line on its row. The first `check_from` joined lines are not asked: under a
     name label the first line is the name.
+
+    `last_line(text)` says whether a line ends the block: an address ends at its PIN code, and
+    whatever stands under that line is something else, however it looks.
     """
     anchor = span_box(page, start, end)
     if anchor is None:
@@ -158,7 +162,7 @@ def block_below(
             if cut is not None:
                 candidate, ends_here, shortened = candidate[:cut], True, True
         joined.append(_segment(page, candidate))
-        if ends_here:
+        if ends_here or (last_line is not None and last_line(joined[-1].text)):
             break
         bottom = max(w.box[3] for w in candidate)
     return Block(joined, shortened)

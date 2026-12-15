@@ -197,11 +197,11 @@ def test_if_the_name_line_is_missing_the_first_address_line_is_not_the_name():
     got = read(
         [BESCOM],
         [HEAD],
-        [(50, "12 MG ROAD, BENGALURU - 560001")],
+        [(50, "12 MG ROAD,")],
         [(50, "WHITEFIELD")],
     )
     assert got["consumer_name"] is None
-    assert got["service_address"] == "12 MG ROAD, BENGALURU - 560001 WHITEFIELD"
+    assert got["service_address"] == "12 MG ROAD, WHITEFIELD"
 
 
 def test_a_name_with_no_address_under_it_gives_the_name_and_no_address():
@@ -482,6 +482,8 @@ def test_a_block_that_ends_by_distance_is_not_flagged():
 # ---- R2. A block longer than usual, or running into a row of label and value ----
 
 ADDRESS = "FLAT 4, GREEN APARTMENTS, BENGALURU - 560001"
+# An address whose last line has no PIN code, so only the rules for what follows it can end it.
+NO_PIN = "FLAT 4, GREEN APARTMENTS, BENGALURU,"
 
 
 @pytest.mark.parametrize(
@@ -501,11 +503,11 @@ def test_a_tight_row_of_label_and_value_below_the_address_is_not_the_address(row
         [HEAD],
         [(50, "ASHA RAO")],
         [(50, "FLAT 4, GREEN APARTMENTS,")],
-        [(50, "BENGALURU - 560001")],
+        [(50, "BENGALURU,")],
         row,
     )
-    settled(got["service_address"], ADDRESS)
-    assert got["service_address"].value == ADDRESS and got["service_address"].needs_review
+    settled(got["service_address"], NO_PIN)
+    assert got["service_address"].value == NO_PIN and got["service_address"].needs_review
 
 
 def test_an_address_line_with_another_column_beside_it_is_still_joined():
@@ -780,8 +782,15 @@ TWO_LINES = ([(50, "FLAT 4, GREEN APARTMENTS,")], [(50, "BENGALURU - 560001")])
     ],
 )
 def test_a_short_row_of_something_else_under_a_stacked_address_is_cut_and_flagged(row):
-    got = extract([BESCOM], [HEAD], [(50, "ASHA RAO")], *TWO_LINES, row)
-    assert got["service_address"].value == ADDRESS
+    got = extract(
+        [BESCOM],
+        [HEAD],
+        [(50, "ASHA RAO")],
+        [(50, "FLAT 4, GREEN APARTMENTS,")],
+        [(50, "BENGALURU,")],
+        row,
+    )
+    assert got["service_address"].value == NO_PIN
     assert got["service_address"].needs_review and got["service_address"].confidence < ASK_LLM
 
 
@@ -796,10 +805,10 @@ def test_a_short_row_of_something_else_under_a_stacked_address_is_cut_and_flagge
 def test_the_same_rows_under_a_labelled_address_are_cut_and_flagged_too(row):
     got = extract(
         [(50, "Service Address"), (250, "FLAT 4, GREEN APARTMENTS,")],
-        [(250, "BENGALURU - 560001")],
-        row[:1] and [(250, text) if i == 0 else (400, text) for i, (_, text) in enumerate(row)],
+        [(250, "BENGALURU,")],
+        [(250, text) if i == 0 else (400, text) for i, (_, text) in enumerate(row)],
     )
-    assert got["service_address"].value == ADDRESS
+    assert got["service_address"].value == NO_PIN
     assert got["service_address"].needs_review
 
 
@@ -878,3 +887,55 @@ def test_a_row_where_the_numbers_do_not_multiply_stays_flagged(cells):
     got = extract([(50, "Energy Charges"), *cells])
     settled(got["energy_charges"], Decimal("603.20"), Decimal("300.00"))
     assert got["energy_charges"].needs_review
+
+
+# ---- Round 4. An address ends at its PIN code ----
+
+UNRECOGNISED = [
+    "Page 1 of 2",
+    "Thank you for paying on time",
+    "Bill No: 0006659527",
+    "Date: 18-06-2026",
+    "Domestic",
+    "Account Number ZB93450000200432 Bank Example",
+]
+
+
+@pytest.mark.parametrize("line", UNRECOGNISED)
+def test_nothing_after_the_line_with_the_pin_code_is_part_of_a_stacked_address(line):
+    got = extract([BESCOM], [HEAD], [(50, "ASHA RAO")], *TWO_LINES, [(50, line)])
+    assert got["service_address"].value == ADDRESS
+    assert not got["service_address"].needs_review, "the PIN code is where an address ends"
+
+
+@pytest.mark.parametrize("line", UNRECOGNISED)
+def test_nothing_after_the_line_with_the_pin_code_is_part_of_a_labelled_address(line):
+    got = extract(
+        [(50, "Service Address"), (250, "FLAT 4, GREEN APARTMENTS,")],
+        [(250, "BENGALURU - 560001")],
+        [(250, line)],
+    )
+    assert got["service_address"].value == ADDRESS
+    assert not got["service_address"].needs_review
+
+
+@pytest.mark.parametrize("line", UNRECOGNISED)
+def test_a_pin_code_on_the_first_line_ends_the_address_there(line):
+    stacked_got = extract(
+        [BESCOM], [HEAD], [(50, "ASHA RAO")], [(50, "12 MG ROAD, BLR - 560001")], [(50, line)]
+    )
+    assert stacked_got["service_address"].value == "12 MG ROAD, BLR - 560001"
+    labelled = extract([(50, "Service Address"), (250, "12 MG ROAD, BLR - 560001")], [(250, line)])
+    assert labelled["service_address"].value == "12 MG ROAD, BLR - 560001"
+
+
+@pytest.mark.parametrize("second", ["Tariff Road", "Units Layout"])
+def test_without_a_pin_code_in_the_block_the_old_limit_applies(second):
+    got = stacked("FLAT 4, GREEN APARTMENTS,", second)
+    assert got["service_address"].value == f"FLAT 4, GREEN APARTMENTS, {second}"
+
+
+@pytest.mark.parametrize("number", ["012345", "1234567", "56000", "5600011"])
+def test_a_number_that_is_not_a_pin_code_does_not_end_the_address(number):
+    got = stacked(f"FLAT 4, GREEN APARTMENTS, {number}", "BENGALURU")
+    assert got["service_address"].value.endswith("BENGALURU")
