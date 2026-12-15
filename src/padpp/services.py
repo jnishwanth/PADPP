@@ -76,9 +76,9 @@ def build_services(
     )
 
 
-# Finders whose models all loaded, by folder. A second service in one process (a test, a
+# Finders whose models all loaded, by models folder and config folder (the config names the detectors). A second service in one process (a test, a
 # restart) reuses the first one's models instead of holding another 7 GB.
-_LOADED: dict[Path, "PiiFinder"] = {}
+_LOADED: dict[tuple[Path, Path], "PiiFinder"] = {}
 
 
 def _finder_when_asked(settings: Settings) -> Callable[[], "PiiFinder"]:
@@ -88,7 +88,10 @@ def _finder_when_asked(settings: Settings) -> Callable[[], "PiiFinder"]:
         if not made:
             from padpp.privacy.finder import build_finder  # imports torch: only when needed
 
-            folder = Path(settings.models_folder).resolve()
+            folder = (
+                Path(settings.models_folder).resolve(),
+                Path(settings.config_folder).resolve(),
+            )
             if folder not in _LOADED:
                 built = build_finder(settings.models_folder, settings.config_folder)
                 if not built.ready:

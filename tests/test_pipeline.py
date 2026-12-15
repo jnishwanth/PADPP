@@ -212,7 +212,7 @@ def test_the_clean_text_is_the_same_tokens_as_the_fields(services):
 def test_the_finder_is_given_text_with_no_angle_brackets(services):
     spy = watch(services)
     sample = redraw("bill_bescom", 1, add="Note: <AADHAAR_1> and <PERSON_9>")
-    result = run(services, sample)
+    run(services, sample)
     [(seen, _, _)] = spy.seen
     assert "<" not in seen and ">" not in seen
 
