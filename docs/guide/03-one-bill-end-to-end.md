@@ -32,13 +32,13 @@ For people, the same name parts in any order, ignoring case and punctuation, are
 1. **One direction only.** In one comparison, the initials of one name open into the full words of the other, never both ways round. Otherwise "S. Murugan" and "M. Senthil" would match (S for Senthil, M for Murugan), and so would a father and son in "S. Murugan, S/o M. Selvaraj".
 2. **One full word in common.** At least one full word must be exactly the same on both sides. Names that share only initials never merge.
 
-So "K. S. Balakrishnan", "Kumar Subramani Balakrishnan" and "Balakrishnan K S" are one person, but "A. Basavaraj" and "B. Anitha" are two. We never merge on a subset either: "Murugan" and "Murugan Selvaraj" can be two people. If a new spelling fits two people already in the book, it gets its own token. A wrong merge mixes two people up; an extra token costs nothing.
+So "K. S. Balakrishnan", "Kumar Subramani Balakrishnan" and "Balakrishnan K S" are one person, but "A. Basavaraj" and "B. Anitha" are two. We never merge on a subset either: "Murugan" and "Murugan Selvaraj" can be two people. If a new spelling fits two people already in the book, it gets its own token. A wrong merge mixes two people up; an extra token costs nothing. One limit is known: "Murugan Selvaraj" and "Selvaraj Murugan" get one token, because the same parts in any order are one person. In Tamil naming they could be a father and a son.
 
 Other kinds are compared by what they mean, and when unsure they differ:
 
 - IDs (Aadhaar, PAN, consumer number, phone and so on) match when the characters are the same once spaces, dashes and case are removed.
 - Amounts match on their number: "1,000.00" and "1000" are one amount, "10,000.0" is another.
-- Survey numbers, plot numbers, extents, addresses and places keep the breaks between groups: "12/3" and "1/23" are different survey numbers, and "1.25 acres" is not "12.5 acres". Only spacing, punctuation style and case are ignored.
+- Survey numbers, plot numbers, extents, addresses and places keep the breaks between groups: "12/3" and "1/23" are different survey numbers, and "1.25 acres" is not "12.5 acres", and "2-10" (2 acres 10 guntas) is not "2.10". Only spacing, punctuation style and case are ignored.
 
 ## The vault
 

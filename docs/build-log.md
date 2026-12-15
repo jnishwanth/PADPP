@@ -472,4 +472,18 @@ A review of Task 6 found one critical problem, three important ones and some sma
 
 **Open**
 - `KeyRing.finish_wipes()` must be called by the expiry sweeper (Task 19). Until then a wipe that was busy waits for the next `destroy` to retry it.
-- Database files made before this change keep their old permissions.
+- Permissions: `Database.__init__` sets the database file's mode to 0600 on every start, so old files are corrected. Only a folder that already exists keeps its old permissions (a folder is made 0700 only when it is created).
+
+
+## Task 6, fix round 2
+
+| Commit | What | Test | Result |
+|---|---|---|---|
+| `3ef2e61` (`test:`) | Each of the two name rules needed its own test. With either rule removed alone, `test_tokens.py` still passed. Two pairs added to `test_two_different_people_have_two_tokens`: `("K S", "Kumar Selvam")` (only the shared-full-word rule keeps it apart) and `("K. Murugan Ravi", "R. Murugan Kumar")` (only the one-direction rule does). | those two cases | Tried by hand: with only the shared-full-word rule removed, exactly the `K S` case fails (1 failed, 56 passed). With only the one-direction rule removed, exactly the `K. Murugan Ravi` case fails (1 failed, 56 passed). `prove_fix.py --change 54840b5` on the two cases said "Can't tell": that commit no longer reverts cleanly, because `4c3c609` changed lines beside it. The by-hand check is what shows each rule alone. |
+| `3e018cc` | An amount that `parse_amount` could not read fell back to its text, which could equal a readable amount's key, so "(1000)" and "1000-" shared a token with "1,000". The two kinds of key now carry a prefix (`number:` and `text:`). | `test_an_amount_that_cannot_be_read_never_shares_a_token_with_one_that_can` (both orders of arrival) | Proved |
+| `554e49d`, `2fa6950` | "2-10" (2 acres 10 guntas) and "2.10" (decimal acres) shared a token. For EXTENT a point between digits is now a separator of its own. The second commit keeps the "compare as written" fallback for an extent with no letters or digits. | `test_two_acres_ten_guntas_is_not_two_point_one_zero_acres`, `test_an_extent_with_no_letters_or_digits_is_compared_as_written` | Proved (first); the second is a small gap in the first, written test first |
+| `d92e0a4` | `destroy` could raise `OperationalError` after it had succeeded, if a writer started between the checkpoint and clearing the pending row. It is now caught and the wipe stays pending for the next `finish_wipes`. | `test_a_writer_that_starts_after_the_checkpoint_does_not_make_destroy_fail` (a connection that refuses the clearing delete) | Proved |
+
+**Known limit**: "Murugan Selvaraj" and "Selvaraj Murugan" share a token, as the briefed rule says (same parts, any order). In Tamil naming they could be a father and a son. Nothing in the text can tell them apart. The cost of the wrong choice is a wrong merge, so a later task may want to treat a reordering as a new token when both orders appear in one document.
+
+**Fixes proved**: the four above. No test was deleted or loosened.
