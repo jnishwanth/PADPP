@@ -110,8 +110,10 @@ def _key(kind: Kind, value: str) -> str:
 class TokenBook:
     """The tokens of one document, and the real value behind each."""
 
-    def __init__(self, document_id: str):
+    def __init__(self, document_id: str, titles: frozenset[str] = frozenset()):
         self.document_id = document_id
+        # Words before a name that are not part of it ("Thiru"), from the language file.
+        self._titles = titles
         self._counts: dict[Kind, int] = {}
         # token -> (kind, first spelling seen, every spelling seen as its comparable form)
         self._entries: dict[str, tuple[Kind, str, list[list[str]]]] = {}
@@ -121,13 +123,22 @@ class TokenBook:
         if kind == Kind.PERSON:
             parts = _parts(value)
             if parts:
-                return self._person(value, parts)
+                return self._person(value, self._without_title(parts))
         key = (kind, _key(kind, value))
         if key in self._by_key:
             return self._by_key[key]
         token = self._new(kind, value, [])
         self._by_key[key] = token
         return token
+
+    def _without_title(self, parts: list[str]) -> list[str]:
+        """The name without the titles before it. A name model may take "Thiru." into its person
+        in one place and not in another, and the two spellings would then never match. A title
+        is cut only while two or more words stay, so "Selvi Ammal", where Selvi is a name, is
+        kept whole."""
+        while len(parts) > 2 and parts[0] in self._titles:
+            parts = parts[1:]
+        return parts
 
     def _person(self, value: str, parts: list[str]) -> str:
         exact = (Kind.PERSON, " ".join(sorted(parts)))
