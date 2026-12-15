@@ -65,6 +65,11 @@ FLAT = "Flat B2, Vaigai Enclave, No. 106/2, Punnagai Street, Melur, Madurai - 62
             FLAT,
             [FLAT.upper(), FLAT.replace(", ", ",\n"), "Punnagai Street", "VaigaiEnclave"],
         ),
+        (
+            "ADDRESS",
+            "NO. 12/4, MANDOVI LANE, PANAJI - 403001",
+            ["Mandovi Lane", "MANDOVILANE", "on Mandovi\nLane, Goa"],
+        ),
         ("PLACE", "MELUR", ["Section Melur", "melur,"]),
         ("PINCODE", "625106", ["Madurai-625106", "Madurai625106", "625 106", "PIN 6-2-5-1-0-6"]),
         (
@@ -118,6 +123,7 @@ def test_every_kind_of_leak_is_caught(kind, value, leaks):
         ("PERSON", "Navpreet Kaur Khangura", ["the Kauravas"]),
         ("PERSON", "G. Koteswara Rao", ["Rao"]),  # three letters: too short to search for alone
         ("ADDRESS", FLAT, ["<ADDRESS_1>", "Melur Taluk, Madurai District", "Flat 3, 2nd Street"]),
+        ("ADDRESS", "NO. 12/4, MANDOVI LANE, PANAJI - 403001", ["Panaji, Goa", "<ADDRESS_1>"]),
         ("PINCODE", "560066", ["5,600.66", "15600661", "56006", "Rs 56,00,660"]),
         ("AADHAAR", "3841 2753 5946", ["XXXX-XXXX-5946", "XXXX XXXX 5946", "<AADHAAR_1>"]),
         ("PAN", "OSHDG8235O", ["XXXXX8235X", "<PAN_1>"]),

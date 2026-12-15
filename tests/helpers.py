@@ -110,8 +110,10 @@ def _sightings(kind: str, value: str, words: str, squashed: str) -> Iterator[str
             if len(part) >= 4:
                 yield from _by_itself(part, words)
     elif kind == "ADDRESS":
-        # The last two parts are the town and the district, which a document may show elsewhere.
-        for part in value.split(",")[:-2]:
+        # The town and the district at the end may be shown elsewhere in a document. A short
+        # address ("NO. 12/4, MANDOVI LANE, PANAJI - 403001") has only a town, so its street counts.
+        parts = value.split(",")
+        for part in parts[: -2 if len(parts) >= 4 else -1]:
             if len(_squash(part)) >= LONG:
                 yield from _anywhere(part, squashed)
     elif kind == "AADHAAR":
