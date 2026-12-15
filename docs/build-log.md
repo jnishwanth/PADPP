@@ -543,3 +543,24 @@ Proof: `prove_fix.py` said "can't tell" (undoing the commit removes `sandbox.py`
 **Changes to existing tests**: the two readers defined inside tests (`Careless`, `Trusting`) moved to `tests/readers/fakes.py`, because the sandbox sends the reader to a new process by name; `Trusting` is replaced by `Fine`, which does the same job for that test. `test_a_pdf_that_breaks_the_reader_gives_no_detail_of_it` checked `__suppress_context__`; the error is now made in the parent from a code, so it has no context at all. The assertion became "no cause, and no context or a suppressed one": the same promise (nothing chained), written so that it holds for both. Nothing else was weakened.
 
 **Known risks**: the ceiling is polled every 0.1 s, so a child that takes memory very fast can pass it before it is stopped. On Linux a hard limit (`RLIMIT_AS`) in the child would close that, and is worth adding if the service runs there. Task 9's worker should still run every job with its own time limit, as the sandbox covers only the PDF step (not DOCX, and not what comes later). A script that starts the service must have `if __name__ == "__main__":`.
+
+## Task 7, fix round 4
+
+Four things found in the sandbox of round 3. One fix per commit, tests first, each proved with `scripts/prove_fix.py`.
+
+| Fix | Commit | Tests | Proof |
+|---|---|---|---|
+| The child was orphaned and unbounded when its parent was killed (SIGKILL or SIGTERM during a spinning read left it at 99% CPU with no limits). The child now watches `os.getppid()` from a thread and exits when the parent changes. As a backstop it has `RLIMIT_CPU` of the time limit plus 5 s. | b917bbb | `test_pdf_orphan.py::test_a_child_stops_when_its_parent_is_killed` (a helper process starts a spinning read; the test SIGKILLs the helper and asks that the child is gone within 6 s) | proved |
+| pdfminer warnings quote the document (`Cannot set non-stroke color: /'Lakshmikanth' is an invalid float value`, printed by `logging.lastResort`, in the child and in-process). The child calls `logging.disable(CRITICAL)` and points fd 1, fd 2 and `sys.stdout` and `sys.stderr` at the null device. In the parent, and in the guard and the pdfplumber reader on import, the `pdfminer`, `pdfplumber` and `pypdfium2` loggers are raised above CRITICAL, so in-process reads are quiet too (`quiet.py`). | 7e021de | `test_pdf_quiet.py`: a crafted file (`crafted.warning_pdf`) read in-process and through `read_document` prints nothing to stdout or stderr; a reader that prints from inside the child prints nothing | proved |
+| Memory reading failed open: `_memory` returned 0 on a `psutil` error, so a hog ran until the clock stopped it. Now two failed looks in a row are `too_large`, one is forgiven. On Linux the child also gets `RLIMIT_AS` (4 times the ceiling plus 2 GiB, since address space is more than memory in use), and a `MemoryError` there is `too_large`. | a65111e | `test_pdf_memory_reading.py` (two failures refuse within 3 s instead of waiting for the clock; one is forgiven) | proved |
+| The answer was unpickled in the parent, so a compromised child could run code there, and a wrong shape escaped as `AttributeError`. The child sends JSON with `send_bytes`; the parent reads it with `recv_bytes` (at most 128 MiB), checks every field (numbers are not booleans and are finite, a box has four numbers, text is text), takes an error code only if it is one of ours, and turns anything else into `damaged_file`. | 912141e | `test_pdf_answer.py` (a pickle, empty, not JSON, and 12 wrong shapes, each `damaged_file`; a reader that returns the wrong thing) | proved |
+
+Mutation checks: with only the parent watch taken out the orphan test fails; with only the logger silencing taken out of the reader the in-process test fails; with only the child's silencing taken out the chatty-reader test fails; with the two-in-a-row rule taken out, or changed so that it never reaches two, the memory test fails.
+
+**Not tested here, said plainly**: the `RLIMIT_AS` cap and the `RLIMIT_CPU` backstop. I am on macOS, which does not keep `RLIMIT_AS`. The test for it is skipped off Linux, so it has not run. The CPU backstop is set but the parent's clock always stops the child first, so no test can show it working on its own. `test_pdf_orphan.py` shows the parent watch, which is the main fix.
+
+**Notes for later tasks**
+- Concurrent reads multiply the ceiling. Each read has its own child with a ceiling of 1 GiB, so ten at once may use ten times that. Task 9's worker must limit how many PDFs it reads at once (or lower `max_memory_bytes`).
+- The service entry point needs `if __name__ == "__main__":`, because the spawned child imports the starting script again. The `padpp` command is a function in a module, so it is fine; a plain script that calls `read_document` at the top level is not.
+
+No existing test was changed or loosened this round.
