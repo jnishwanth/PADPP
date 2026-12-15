@@ -680,3 +680,31 @@ def test_loading_the_finder_prints_only_json_lines(models, tmp_path):
     assert done.stdout == ""
     for line in done.stderr.splitlines():
         json.loads(line)  # a progress bar or a note is not JSON, and fails here
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "padpp.privacy.detectors.presidio_engine",
+        "padpp.privacy.finder",
+        "padpp.privacy.detectors.gliner_names",
+        "padpp.privacy.detectors.chitragupta_names",
+    ],
+)
+def test_importing_any_privacy_module_first_prints_nothing_that_is_not_json(first, tmp_path):
+    """OBS-1. torch notes that "Redirects are not supported" when it is first imported, and the
+    silencing used to depend on which of our modules was imported first."""
+    import json
+
+    done = subprocess.run(
+        [sys.executable, "-c", f"import {first}"],
+        check=False,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "VIRTUAL_ENV": ""},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stderr[-1500:]
+    assert done.stdout == ""
+    for line in done.stderr.splitlines():
+        json.loads(line)

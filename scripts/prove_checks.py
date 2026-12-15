@@ -168,6 +168,13 @@ CHECKS = [
         (f"{TD}::test_a_piece_that_never_fits_ends_and_loses_none_of_its_text",),
     ),
     Check(
+        "torch's note is silenced before torch is imported",
+        "src/padpp/privacy/__init__.py",
+        ".setLevel(logging.CRITICAL)",
+        ".setLevel(logging.NOTSET)",
+        (f"{TD}::test_importing_any_privacy_module_first_prints_nothing_that_is_not_json",),
+    ),
+    Check(
         "most sensitive ID kind wins",
         F,
         "return (Rank.ID, id_order[piece.kind], piece.rank,",
