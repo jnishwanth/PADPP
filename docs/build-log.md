@@ -414,3 +414,37 @@ A review of Task 4 found one important problem and two smaller ones. Each fix is
 No test was deleted or loosened. Tests were only added. The guide page and the Task 4 entry above were corrected where they said a decimal comma is rejected.
 
 **Fixes proved**: the three above.
+
+## Task 6: Encryption, database, vault and tokens
+
+**Added**
+- `src/padpp/storage/db.py`: `Database(path)` makes the SQLite file and the eight tables (`documents, jobs, results, document_keys, vault, fingerprints, llm_calls, access_log`) and hands out connections with `secure_delete=ON` and write-ahead mode. Later tasks may add columns.
+- `src/padpp/privacy/crypto.py`: `seal` and `unseal` (AES-256-GCM, a random 12-byte nonce in front, `context` as associated data), `KeyRing` (`create`, `get`, `destroy`), and the errors `KeyGone` and `KeyExists`. A document key is stored only after the master key has sealed it, with context `key:<id>`. `destroy` ends with a truncating checkpoint.
+- `src/padpp/storage/files.py`: `EncryptedFiles` seals the file name and the bytes together into `<id>.bin`, written through a temp file and renamed. It refuses a document id that is not letters, digits, dash or underscore. `OriginalGone` for a deleted original.
+- `src/padpp/privacy/tokens.py`: `TokenBook`. Names match on the same parts in any order, with initials that fit the first letters of full parts, and never on a subset. Other kinds match with spaces, punctuation and case removed.
+- `src/padpp/privacy/redaction.py` and `config/redaction.yaml`: every kind at every level, each with `llm`, `output` and (for Aadhaar and PAN) `vault`. A missing kind or level is `remove` with the vault masked. A wrong file raises `RulesFileError` naming the setting only.
+- `src/padpp/privacy/vault.py`: `Vault.save` and `load`. Each value is sealed with the document key and context `vault:<id>:<token>`.
+- `cryptography` added to the dependencies (the only crypto library).
+- Guide: `docs/guide/03-one-bill-end-to-end.md`, listed in the README.
+- Shared fixtures (`db`, `keys`, `vault`, `rules`) and `raw_bytes` in `tests/conftest.py`.
+
+**Tests added**: 143 in `tests/privacy/` (crypto and key ring, tokens, vault, redaction) and `tests/storage/` (database, files). The brief's five tests, plus: nonces differ, a changed nonce, a short blob and another key are refused, an error carries no data, a key is never replaced, a sealed key moved to another document is refused, the master key must be 32 bytes, name-matching rules (reordering, initials, Tamil letters, subsets, ambiguous initials), other kinds' matching, every kind and level is in the file, the fallback to `remove`, a wrong file is refused without echoing its text, masks, the vault never holds an Aadhaar (with and without the file's help), vault entries are bound to document and token, nothing readable in any database file, files never hold a readable byte or name, a document id cannot point outside the folder.
+
+**Decisions**
+- `mask(kind, value)` is a static method of `RedactionRules`. It shows the last four of an ID only if it has at least 8 letters and digits (and Aadhaar only if it has exactly 12 digits). Names, addresses, emails, places, amounts and extents are masked as `XXXX`, with no length.
+- A person's new spelling joins a token only if it fits every spelling already there, and only if exactly one token fits. Otherwise it gets a new token.
+- `Vault.save` raises `KeyGone` if the document has no key. A key is not made for it, so a destroyed document cannot come back.
+- `originals()` gives the first spelling seen.
+- Initial values in `config/redaction.yaml`: PERSON, ADDRESS, PLACE, survey and plot numbers, extents, amounts, consumer and meter numbers, PIN code, IFSC, NUMBER and CODE are `token` for both the LLM and the output; PHONE, EMAIL and GSTIN are token for the LLM and `mask` in output; PAN is token for the LLM, `mask` in output, kept in full in the vault; AADHAAR is `remove` for the LLM, `mask` in output, masked in the vault. The same at all four levels, so nothing is shown at PUBLIC that is hidden at RESTRICTED. Easy to loosen per level later.
+- No test was deleted or loosened. `tests/conftest.py` gained fixtures; its plugin line is unchanged.
+
+**Checks that each have their own test** (removing only that check makes a test fail, tried by hand): `secure_delete` (3 tests), the checkpoint in `destroy` (1), the Aadhaar guard in the code (1), the context as associated data (4), write-ahead mode (1). The Aadhaar rule in the file is tested separately in `test_redaction.py`.
+
+**Fixes proved**: none. This task adds new code, not a fix.
+
+**Open**
+- `destroy`'s checkpoint can stop early if another connection is in the middle of reading. The key row is already deleted, so the data is unreadable anyway, but the old sealed key might stay in the log until the next checkpoint. Not checked or retried yet.
+- Matching on "spaces, punctuation and case removed" can join two amounts such as `1,000.00` and `100000`. It is the rule as decided; AMOUNT may need to keep the decimal point.
+- The keys are in the database and the master key is read from an environment variable; no key service.
+- Deleting an original does not overwrite its disk blocks. It is sealed, and expiry later destroys the key.
+- `ruff check tests` reports an import order error in `tests/acceptance/conftest.py` (Task 3 file, not touched here).

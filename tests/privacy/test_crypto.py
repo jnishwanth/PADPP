@@ -157,3 +157,14 @@ def test_a_key_that_is_gone_stays_gone_after_the_master_key_is_used_again(db, ke
     keys.destroy("d1")
     with pytest.raises(KeyGone):
         KeyRing(db, master_key).get("d1")
+
+
+def test_the_wipe_does_not_wait_for_every_connection_to_close(keys, db, db_path):
+    # With another connection still open, SQLite does not empty the write-ahead file by
+    # itself on close, so the checkpoint at the end of `destroy` is what removes the old key.
+    keys.create("d1")
+    blob = wrapped_key(db, "d1")
+    with closing(db.connect()) as other:
+        other.execute("SELECT count(*) FROM document_keys").fetchall()
+        keys.destroy("d1")
+        assert blob not in raw_bytes(db_path)
