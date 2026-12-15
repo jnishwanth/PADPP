@@ -131,6 +131,13 @@ CHECKS = [
         (f"{TF}::test_a_pin_code_inside_an_address_leaves_the_stretch_an_address",),
     ),
     Check(
+        "most sensitive ID kind wins",
+        F,
+        "sensitivity = id_order.get(piece.kind, len(id_order)) if rank is Rank.ID else 0",
+        "sensitivity = 0",
+        (f"{TF}::test_an_aadhaar_joined_to_another_id_gives_the_whole_stretch_its_kind",),
+    ),
+    Check(
         "overlaps are one stretch",
         F,
         "if groups and piece.start <= max(p.end for p in groups[-1]):",

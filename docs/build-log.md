@@ -984,7 +984,7 @@ Fewest missed is "All three" (14.4%). Within 1 point of it are GLiNER + Chitragu
 
 ## Task 10, fix round 1
 
-The review found one critical leak and four important gaps. Every fix has its own commit and its own test, written and seen failing first. `prove_fix` was run on each commit (result below). `scripts/prove_checks.py` (new) removes each privacy check of the finder in turn, in a separate copy, and shows which test fails: all 28 are PROVED (output at the end).
+The review found one critical leak and four important gaps. Every fix has its own commit and its own test, written and seen failing first. `prove_fix` was run on each commit (result below). `scripts/prove_checks.py` (new) removes each privacy check of the finder in turn, in a separate copy, and shows which test fails: all 29 are PROVED (output at the end).
 
 **C1 (critical). A layer's findings were thrown away.** `chitragupta_names.py` kept only person, address and PIN code. Now every tag it gives is kept and mapped to a kind (Aadhaar, phone, email, PAN, GSTIN, IFSC to their own; bank account, card and date of birth to NUMBER; voter ID, passport, driving licence, vehicle registration, UPI id, IP to CODE; a tag nobody listed to CODE, never dropped). `085e71a`: `prove_fix` PROVED with `test_each_chitragupta_tag_is_hidden_as_its_kind`, the card, bank account, UPI id and date-of-birth tests through `build_finder`. Defence in depth, each in its own commit: the safety net reads digits in groups of three to five, one space apart, as one number (`6d82c3a`, PROVED; checked on the 160 texts: the 406 new hits are Aadhaar and phone numbers, no date or amount); the context layer has labels for account, A/c, card, date of birth and UPI id (`2a7e3a2`, PROVED). A test of Task 10 that locked in the dropped tags (`test_chitragupta_people_addresses_and_pin_codes_are_findings_and_the_rest_is_not`) is replaced by one that expects every tag; said here because it is a changed test.
 - Cost, as it is: Chitragupta also tags some dates (a deed's registration date, "16 of 1908") as a date of birth, and some single letters of an ID. They are hidden, even if `allowed` lists their digits. Wrongly hidden words in the benchmark went from 2.39% to 4.18%.
@@ -1022,6 +1022,8 @@ Winner by the rule: fewest missed is All three (5.6%); within 1 point is GLiNER 
 
 **Ruled by the coordinator after the review.** The finder now reads its language files from the config folder it is given (`build_finder(models, config)`, `IdShapes(folder)`, `ContextDetector(folder)`), not from beside the code (`4c59069`, PROVED). Wiring `settings.config_folder` into it is Task 11.
 
+**ID kind when pieces merge (from the Task 11 review, I1).** In `_settle` the longer piece gave the stretch its kind, so "Mobile/Aadhaar: +91-90000-00012/3841-2753-5946" came out PHONE and an email followed by "/384127535946" came out EMAIL. Among ID pieces the most sensitive kind now wins, in the order of `id_kind_order` in `config/tools.yaml` (AADHAAR, PAN, GSTIN, IFSC, PHONE, EMAIL, CONSUMER_NO, METER_NO, PINCODE; a kind not listed comes last). The order between layers is unchanged (IDs, known, context, names), and layers other than the ID layer still keep the longest piece. `PiiFinder(..., id_order=...)`; `build_finder` reads it from the config it is given. Commit `399dce9`: `prove_fix` PROVED with `test_an_aadhaar_joined_to_another_id_gives_the_whole_stretch_its_kind` (both strings) and `test_the_order_of_sensitivity_is_kept_in_config_not_in_code`; also a row of `prove_checks`.
+
 **Not done, recorded.** Splitting `context.py`; the O(n·m) slices; the thread-safety of `warnings.simplefilter`; a local SHA-256 check of model files; `allowed` working by position; the merged stretch taking the ID kind (plan-mandated: later tasks build masks from the ID piece).
 
 **`prove_checks` output** (`PADPP_MODELS_FOLDER=... uv run python scripts/prove_checks.py`):
@@ -1040,6 +1042,7 @@ PROVED      safety net
 PROVED      safety net: numbers in groups
 PROVED      known values
 PROVED      a PIN code never gives the kind
+PROVED      most sensitive ID kind wins
 PROVED      overlaps are one stretch
 PROVED      Chitragupta keeps every tag
 PROVED      Chitragupta ID tags
@@ -1056,3 +1059,5 @@ PROVED      offline switch
 PROVED      no progress bar on fetch
 PROVED      models fetched at startup
 ```
+
+**Full suite after the last fix** (`PADPP_MODELS_FOLDER` set to the models): 2252 passed, 1 skipped, 163 xfailed, no XPASS.

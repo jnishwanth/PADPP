@@ -29,6 +29,12 @@ from padpp.setup_models import CHITRAGUPTA_FOLDER, DONE, GLINER_FOLDER
 DEFAULT_CONFIG = Path(__file__).resolve().parents[3] / "config"
 
 
+def read_id_order(config: Path) -> list[Kind]:
+    """The kinds of ID in order of sensitivity, from `id_kind_order` of config/tools.yaml."""
+    names = yaml.safe_load((Path(config) / "tools.yaml").read_text("utf-8"))["id_kind_order"]
+    return [Kind(name) for name in names]
+
+
 @dataclass
 class _Piece:
     kind: Kind
@@ -49,10 +55,14 @@ class PiiFinder:
         detectors: list[Detector],
         required: Sequence[str] = (),
         languages: Path | None = None,
+        id_order: Sequence[Kind] | None = None,
     ):
         self.detectors = list(detectors)
         self.required = tuple(required)
         self.languages = available_languages(languages)
+        # Most sensitive first. A kind not listed comes after every listed one.
+        order = read_id_order(DEFAULT_CONFIG) if id_order is None else list(id_order)
+        self._id_order = {kind: place for place, kind in enumerate(order)}
         self._rank = {d.name: d.rank for d in self.detectors}
         self._engine = build_engine(self.detectors, self.languages)
 
@@ -94,16 +104,19 @@ class PiiFinder:
             _Piece(f.kind, f.start, f.end, f.score, Rank.LEFTOVER)
             for f in find_leftovers(text, covered, allowed)
         ]
-        return _settle(pieces)
+        return _settle(pieces, self._id_order)
 
 
-def _kind_order(piece: _Piece) -> tuple:
+def _kind_order(piece: _Piece, id_order: dict[Kind, int]) -> tuple:
     # A PIN code inside an address is part of the address, so it never gives the stretch its kind.
     rank = Rank.LEFTOVER if piece.kind is Kind.PINCODE else piece.rank
-    return (rank, -(piece.end - piece.start), -piece.score)
+    # Among ID pieces the most sensitive kind wins, not the longest: an Aadhaar next to a phone
+    # number is an Aadhaar. Other layers keep the longest.
+    sensitivity = id_order.get(piece.kind, len(id_order)) if rank is Rank.ID else 0
+    return (rank, sensitivity, -(piece.end - piece.start), -piece.score)
 
 
-def _settle(pieces: list[_Piece]) -> list[Finding]:
+def _settle(pieces: list[_Piece], id_order: dict[Kind, int]) -> list[Finding]:
     """Join the pieces that overlap or touch. Each stretch keeps the kind of its best piece."""
     groups: list[list[_Piece]] = []
     for piece in sorted(pieces, key=lambda p: (p.start, p.end)):
@@ -113,7 +126,7 @@ def _settle(pieces: list[_Piece]) -> list[Finding]:
             groups.append([piece])
     settled = []
     for group in groups:
-        best = min(group, key=_kind_order)
+        best = min(group, key=lambda piece: _kind_order(piece, id_order))
         layer = Source.local_model if best.rank is Rank.NAME else Source.deterministic
         settled.append(
             Finding(
@@ -156,4 +169,6 @@ def build_finder(models: Path, config: Path = DEFAULT_CONFIG) -> PiiFinder:
             log_event("detector_unavailable", "warning", error=name)
     # What must be here is what the file names, not what happened to load. A file that names no
     # model requires nothing, and a finder that requires nothing is not ready.
-    return PiiFinder(detectors, required=list(names), languages=words)
+    return PiiFinder(
+        detectors, required=list(names), languages=words, id_order=read_id_order(config)
+    )
