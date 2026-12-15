@@ -880,3 +880,62 @@ A review found two Important problems and some smaller ones. One fix per commit,
 **Small:** the 411 reply has its tests (E). The comment in `worker.py` about the waits said three, there are two.
 
 **Not in scope, recorded:** `accept()` blocks the event loop (and the duplicate check depends on that: add a unique index on `(kind, fingerprint)` if it moves to a thread); a dead worker is not restarted and `/health` does not report it; `time_limit` does nothing off the main thread; the review's nits; and the PII-2 test stays as it is, under Task 14.
+
+## Task 10: Detectors, after a benchmark
+
+**Added**
+- `benchmarks/pii_detectors.py` (the rule was committed first, in `4644788`, before any measuring code), `benchmarks/pii_corpus.py` (the 160 texts, where each value is printed, the score), `benchmarks/candidates/spacy_names.py` (a loser), results in `benchmarks/results/pii_detectors.{md,json}`. Each detector ran once per text, in its own process (so its peak memory is its own), and its spans were cached in `benchmarks/.cache/` (git-ignored). Combinations are computed from the cached spans.
+- `src/padpp/setup_models.py`: `ensure_models(folder)` fetches GLiNER and Chitragupta (pinned revisions, no Python files and no ONNX copies), writes a `.complete` mark last, then sets `HF_HUB_OFFLINE` and `TRANSFORMERS_OFFLINE` (also when a fetch fails). It raises `ModelsUnavailable` with no library message. `cli.main` calls it at startup and, if it fails, logs `models_unavailable` (warning, error type only) and goes on.
+- `src/padpp/privacy/detectors/`: `base.py` (`Detector`, `Rank`, `DetectorFailed`, `quiet_libraries`), `id_shapes.py`, `context.py`, `known.py`, `gliner_names.py`, `chitragupta_names.py`, `presidio_engine.py`. `src/padpp/privacy/leftovers.py` (the safety net) and `finder.py` (`PiiFinder`, `build_finder`).
+- Config: `config/tools.yaml` `pii_detectors: [gliner, chitragupta]`; `config/languages/en.yaml` new lists `number_labels`, `name_triggers`, `name_alone_triggers`, `titles`, `address_triggers`, `address_stops`, `address_starts`, `address_labels`; `languages.py` reads them and has `available_languages()`.
+- Dependencies: `presidio-analyzer==2.2.366`, `gliner==0.2.30`, `huggingface-hub`, `torch` (CPU-only index on Linux). spaCy is not a dependency: it lost, and Presidio brings no spaCy model with it.
+- Guide page `docs/guide/04-finding-personal-data.md`.
+
+**Benchmark result and the rule applied** (rule in the file's docstring; values missed, then other words wrongly hidden, then memory). 6,422 scored places, 73,626 other words.
+
+| Setup | Missed | Wrongly hidden | Peak memory | s/page |
+|---|---|---|---|---|
+| spaCy only | 34.7% | 1.49% | 1.1 GB | 0.01 |
+| GLiNER only | 19.8% | 2.14% | 3.9 GB | 0.79 |
+| Presidio + spaCy + GLiNER | 19.5% | 3.10% | 5.0 GB | 0.80 |
+| Chitragupta only | 18.1% | 1.17% | 2.9 GB | 0.42 |
+| **GLiNER + Chitragupta** | **14.9%** | **2.39%** | **6.8 GB** | **1.21** |
+| All three | 14.4% | 3.30% | 7.9 GB | 1.22 |
+
+Fewest missed is "All three" (14.4%). Within 1 point of it are GLiNER + Chitragupta (14.9%) only. Of those two, GLiNER + Chitragupta has the lower wrongly-hidden share (2.39% against 3.30%), so it wins at step 2. **This is not the design's starting pick** (Presidio with GLiNER and spaCy): spaCy cost memory and wrong hits and caught almost nothing the others did not.
+
+**Weak numbers, as they are**
+- The benchmark measures the name layer plus the ID shapes only (as its rule says). It misses 14.9% of values, but most of that is in the spreadsheet (4,292 of the 6,422 places) and in labelled numbers (consumer and meter numbers) that the benchmark's detectors were never meant to find. Without the spreadsheet it misses 8.0%. After the benchmark I also scored the finished finder (ID shapes, context, GLiNER and Chitragupta spans, safety net) on the same texts: **97 of 6,422 missed (1.5%)**, and 31 of 2,130 without the spreadsheet. By kind: Aadhaar 27 of 634, phone 26 of 494, address 16 of 774, person 17 of 1,484, PAN 11 of 634. Almost all of these are the OCR-error copy of the spreadsheet (a misread digit in a number with no label). That scoring was done after the rule and takes no part in the choice.
+- Without an `allowed` list the safety net also hides every amount and date: 9.2% of other words are wrongly hidden in that scoring, against 2.4% for the models alone. Task 11 must pass the digits of the dates and amounts the rules recognised.
+- Chitragupta is a single maintainer's model from late 2026 with few downloads. GLiNER alone would be the more conservative choice; the benchmark says two is better by about 5 points.
+- Speed is 1.2 s per page for the two models on an M5 Pro CPU, and 6.8 GB of memory is needed to hold both. On a smaller machine this could be a problem. `finder.ready` is False if either cannot be loaded.
+- Scans are scored from the digital page they were drawn from, not from OCR text (Task 15 does not exist yet).
+
+**Licences** (read from the model cards and the files at the pinned revisions): `knowledgator/gliner-pii-large-v1.0` is Apache-2.0 (base: DeBERTa-v3-large, MIT). `LatentAILabs/chitragupta-pii-indic` is Apache-2.0 (LICENSE and NOTICE in the repository; fine-tuned from `FacebookAI/xlm-roberta-large`, MIT). Both pass the "permissive licence" test.
+
+**Tests added** (each written and run first, seen failing because the module did not exist): `tests/test_setup_models.py`, `tests/privacy/test_detectors.py`, `tests/privacy/test_finder.py`, two tests in `tests/test_cli_main.py`; `tests/privacy/conftest.py` (models load once per run, and the tests skip when `PADPP_MODELS_FOLDER` has no models). End-to-end: every ADDRESS value of seeds 1 to 3 of every template is fully hidden, with seed 1 being the sample in `samples/` (read from the digital text, as the scan cannot be OCR-read yet). Also: model load offline with an empty `HF_HOME` for each model (new process), `torch.load(weights_only=True)` for GLiNER, a finder that never calls `spacy.load`, `spacy.cli.download` or a socket, and that the Presidio engine's output equals the union of its detectors.
+
+**Decisions**
+- Presidio runs everything through one adapter class (`DetectorRecognizer`). Its NLP engine is `NoOpNlpEngine` and its registry holds only our recognizers, so there is no built-in Aadhaar or PAN detector and nothing to download. Known values are ad-hoc recognizers per call.
+- Overlaps: findings that overlap or touch become one stretch. The kind comes from the lowest layer number in the stretch (ID, known, context, name, then the safety net). A PIN code never decides the kind, so an address that holds one stays an address. Checked with the three overlaps named in the brief (a lower-case PAN shape at 0.5, three 4-digit groups on three lines at 0.6, 12 digits that are both phone and Aadhaar): all are hidden whole, and no score threshold is used, since a wrong checksum must never stop a hide.
+- GLiNER and Chitragupta get pieces of 1,200 characters starting 800 apart, line breaks turned into spaces (one character each, so places stay true), labels `name` and `location address`, threshold 0.3.
+- Addresses: the context layer reads "residing at"-type words, an address after a relative's name and a comma ("S/o. X, No. 95/7, ..."), an address in a box beside other boxes (first line after "Address" and later lines at the same left edge, each hidden on its own so the neighbour's words are not), and a spreadsheet cell with commas that ends in a PIN code. The edge tolerance is 6 characters because side-by-side boxes drift by up to 5 on these pages.
+- `Rank.LEFTOVER` is the safety net's rank. `PiiFinder.find` signature follows the brief; it takes `known` and `allowed` and stays silent: no log line from a detector, no library warnings (suppressed around every call and at import of Presidio).
+- `cli.main` calls `ensure_models` before `build_services`; a failure logs a warning and starts anyway.
+- ONNX copies and the Python files of Chitragupta's repository are never downloaded. `trust_remote_code=False`.
+
+**Changes to existing files and tests (said plainly)**
+- `tests/acceptance/test_privacy.py`: the four `@pending("Task 10")` marks removed (PII-1 is met). **One example added** to `EXAMPLES`: `("Meter No. 4821 was read on the 5th.", "4821")`. Reason: the test "at least two layers each find something no other finds" needs two layers that catch a value alone. With the two models both catching every name and address of the fixed examples, only the ID layer was unique. A short number given away only by its label is a value only the context layer finds. No assertion was loosened and no example removed. Consider this a request for the reviewer to look at.
+- `tests/test_cli_main.py`: the `start_in` fixture replaces `ensure_models` with a no-op (the models are 4 GB and the tests are not about fetching).
+- `config/tools.yaml` and `languages.py` gained keys; `pyproject.toml` and `uv.lock` the dependencies above.
+
+**Fixes proved**
+- `86ec584` (fetch at startup): `prove_fix` PROVED with the two tests in `test_cli_main.py`.
+- `aa4e3e0` (an address after a relative's name): `prove_fix` said "can't tell", because a later commit changed the same lines of `context.py`. So each piece was proved by a mutation check instead: remove that one piece in place, run its one test, see it fail, restore. All PROVED: relative-name address, boxed addresses, cell addresses, the safety net, known values, "a PIN code never decides the kind", merging of overlaps, GLiNER's line breaks to spaces, the 800-character step, the offline switch in `ensure_models`, the startup fetch. These are mutation checks, not `prove_fix` runs, and are not in git history.
+
+**Open**
+- The names `ensure_models` fetches are about 4 GB. A first start takes minutes; the service starts without them if the fetch fails.
+- A scanned page is not tested from OCR text.
+- Only English: the other languages need their own `config/languages/<code>.yaml` lists. An unknown language is read as English.
+- `PiiFinder.ready` is not yet read by the pipeline (Task 11 wires it and decides what "not ready" blocks).
+- Full suite with the models present: 2148 passed, 1 skipped, 163 xfailed.
