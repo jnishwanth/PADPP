@@ -76,10 +76,8 @@ def test_the_pixel_limit_is_the_limit_given(tools):
     Image.new("L", (400, 300), 255).save(file, "PNG")
     small = replace(tools, limits=Limits(max_page_pixels=100_000))
     assert refused(file.getvalue(), small) == "too_large"
-    assert (
-        refused(file.getvalue(), replace(small, limits=Limits(max_page_pixels=120_000)))
-        != "too_large"
-    )
+    roomy = replace(small, limits=Limits(max_page_pixels=120_000))
+    assert len(read_document(file.getvalue(), roomy).pages) == 1
 
 
 def test_a_pdf_page_that_would_be_huge_at_300_dpi_is_refused(tools):
