@@ -15,6 +15,7 @@ from contextlib import contextmanager
 
 from padpp.classify.classifier import classify
 from padpp.confidence import after_checks, gaps
+from padpp.gateway.injection import looks_like_instructions
 from padpp.models import DocType, Field, Issue, Sensitivity
 from padpp.privacy.cleaner import DetectionUnavailable, clean
 from padpp.privacy.crypto import KeyGone
@@ -80,6 +81,10 @@ class Pipeline:
 
         with self._step(trace, "check") as record:
             issues = handler.check(fields)
+            if looks_like_instructions(doc.text, services.settings.config_folder / "languages"):
+                # Seen here, in the document itself, so the rules' results stand and the gateway
+                # sends nothing. The warning has no field: it is about the whole document.
+                issues.append(Issue("possible_injection", ()))
             fields = after_checks(fields, issues)
             missing = [name for name in gaps(fields, handler) if fields[name].value is None]
             record["issues"] = len(issues)

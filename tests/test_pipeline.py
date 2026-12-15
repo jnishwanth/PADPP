@@ -407,3 +407,19 @@ def test_a_detector_failing_fails_the_whole_document_and_keeps_nothing(services)
     assert (failed.value.step, failed.value.error) == ("clean", "DetectorFailed")
     assert "Murugan" not in str(failed.value) and failed.value.__cause__ is None
     assert services.vault.load(document_id) == {}
+
+
+# ---- Deeds ----
+
+
+def test_hidden_instructions_in_a_deed_are_flagged_and_the_rules_still_read_it(services):
+    trap = make("deed_injection", 1)
+    result = Pipeline(services).process(submit(services, trap))
+    assert [w.code for w in result.warnings].count("possible_injection") == 1
+    assert result.fields["document_number"].value == trap.truth.fields["document_number"]
+
+
+def test_an_ordinary_deed_and_bill_have_no_such_warning(services):
+    for sample in (make("deed_simple", 1), make("bill_bescom", 1)):
+        result = Pipeline(services).process(submit(services, sample))
+        assert "possible_injection" not in [w.code for w in result.warnings]
