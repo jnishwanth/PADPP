@@ -23,8 +23,25 @@ def read():
     """Read a made-up sample the way the service will, with the reader chosen in config."""
     from padpp.readers.document import load_tools, read_document
 
-    tools = load_tools(CONFIG / "tools.yaml")
+    from tests.acceptance.conftest import MODELS
+
+    # Scans need the OCR model files: PADPP_MODELS_FOLDER, as for the acceptance tests.
+    tools = load_tools(CONFIG / "tools.yaml", models_folder=MODELS)
     return lambda sample: read_document(sample.data, tools)
+
+
+@pytest.fixture
+def read_pages():
+    """Pages of plain text as one document, each page a string."""
+
+    def make(*texts: str) -> RawDocument:
+        return RawDocument([Page(n, t, _words(t), False) for n, t in enumerate(texts, 1)])
+
+    return make
+
+
+def _words(text: str) -> list[Word]:
+    return [Word(m[0], m.start(), m.end(), (0, 0, 0, 0), 1.0) for m in re.finditer(r"\S+", text)]
 
 
 @pytest.fixture

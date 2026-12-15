@@ -9,9 +9,10 @@ its own it gives itself a `for_config(folder)` method that `handlers_for` calls.
 from pathlib import Path
 
 from padpp.doctypes.eb_bill import EbBill
+from padpp.doctypes.sale_deed import SaleDeed
 from padpp.models import DocType
 
-HANDLERS = {DocType.EB_BILL: EbBill.unloaded()}
+HANDLERS = {DocType.EB_BILL: EbBill.unloaded(), DocType.SALE_DEED: SaleDeed()}
 
 
 def handlers_for(config: Path) -> dict:

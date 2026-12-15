@@ -148,6 +148,23 @@ keywords:
     meter: 1
     "due date": 1
     reading: 1
+  sale_deed:
+    "sale deed": 4
+    "deed of sale": 4
+    "deed of absolute sale": 4
+    vendor: 2
+    purchaser: 2
+    seller: 1
+    "schedule of property": 3
+    witnesseth: 2
+    "stamp duty": 1
+    "registration fee": 1
+    "sub-registrar": 2
+    "sub registrar": 2
+    "sale consideration": 2
+    "absolute owner": 2
+    hereinafter: 1
+    bounded: 1
 
 # Words that label a field on a document, by document type and then field. Each list is tried
 # longest first, after the labels in the board's own file (config/boards/). A board file adds
@@ -173,6 +190,45 @@ labels:
     subsidy: [Subsidy, Subsidy Amount]
     arrears: [Arrears, Arrear, Previous Arrears]
     total_amount: [Net Payable Amount, Net Payable, Total Amount Payable, Amount Payable, Total Amount Due]
+  # A sale deed. Its parts are found by these words, so a deed worded another way ("Vendor" or
+  # "Seller", "bounded by" or "North by") needs a word added here and no change to the code.
+  sale_deed:
+    # The title line, the line that opens each recital, and the line between sellers and buyers.
+    title: [Sale Deed, Deed of Sale, Deed of Absolute Sale]
+    recital: [Whereas, And Whereas]
+    buyer_divider: [To and in favour of, In favour of, To and in favor of, In favor of]
+    # A line that heads the schedule (a letter or number may follow it), the line that opens the
+    # signing, and the line that heads the witnesses.
+    schedule_heading: [Schedule of Property, Schedule]
+    execution_clause: [In witness whereof]
+    witness_heading: [Witnesses, Witness]
+    # Words in front of a name that are not part of it. ("on" is in quotes: YAML reads a bare on as true.)
+    name_lead: [by, to, and, of, in, "on", at, the, favour, favor, executed]
+    # How a person is related to the next name. The first of each list is how the result writes it.
+    son: [S/o, Son of]
+    daughter: [D/o, Daughter of]
+    wife: [W/o, Wife of]
+    age: [aged about, aged, age]
+    document_number: [Document No., Doc. No., Registration No.]
+    # A registration date is the date near one of these words.
+    registration_date: [registration, registered]
+    sub_registrar_office: [Sub-Registrar Office, Sub Registrar Office, office of the Sub-Registrar]
+    consideration: [sale consideration, total consideration, sale price]
+    stamp_duty: [Stamp Duty paid, Stamp Duty]
+    registration_fee: [Registration Fee paid, Registration Fee]
+    survey_number: [Survey No., Survey Number, Sy. No.]
+    plot_number: [Plot No., Plot Number, Site No.]
+    extent: [measuring to a total extent of, measuring in all, measuring, extent of]
+    area_unit: [Sq. Ft., Sq. Feet, Square Feet, Sq. Mtrs., Sq. Yds., Acres, Acre, Guntas, Gunta, Cents, Cent]
+    village: [Village]
+    taluk: [Taluk, Taluka, Tehsil]
+    district: [District]
+    # Words that end the name of a place, read backwards from "Village" or forwards from "Sub-Registrar Office".
+    place_lead: [at, in, of, "on", the, dated, situated, within, near, and, comprised]
+    north: [North by, North side by, On the North by]
+    south: [South by, South side by, On the South by]
+    east: [East by, East side by, On the East by]
+    west: [West by, West side by, On the West by]
 
 # Words printed beside an ID that say what it is. The ID rules use them to trust a PAN, GSTIN
 # or IFSC written in lower case, to read letters that OCR mistook for digits (only after an
