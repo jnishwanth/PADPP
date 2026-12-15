@@ -5,11 +5,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
 
-from padpp.doctypes import HANDLERS
-from padpp.doctypes.eb_bill import EbBill
-from padpp.models import DocType
+from padpp.doctypes import handlers_for
 from padpp.privacy.crypto import KeyRing
 from padpp.privacy.redaction import RedactionRules
 from padpp.privacy.vault import Vault
@@ -58,13 +55,7 @@ def build_services(
         vault=Vault(db, keys, rules),
         rules=rules,
         tools=load_tools(settings.config_folder / "tools.yaml"),
-        handlers=build_handlers(settings.config_folder),
+        handlers=handlers_for(settings.config_folder),
         documents=Documents(db, clock),
         providers=dict(providers or {}),
     )
-
-
-def build_handlers(config: Path) -> dict:
-    """The document types. The bill rules read their boards and labels from this config folder,
-    not from the copy that came with the code, so editing config/ changes what they read."""
-    return {**HANDLERS, DocType.EB_BILL: EbBill.from_config(config)}
