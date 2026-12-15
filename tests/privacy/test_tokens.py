@@ -211,3 +211,12 @@ def test_an_amount_that_cannot_be_read_is_compared_as_text():
     b = TokenBook("d1")
     assert b.token_for(Kind.AMOUNT, "about ten") == b.token_for(Kind.AMOUNT, "About  Ten")
     assert b.token_for(Kind.AMOUNT, "about ten") != b.token_for(Kind.AMOUNT, "about tens")
+
+
+@pytest.mark.parametrize("unreadable", ["(1000)", "1000-", "1 000", "1000 only"])
+@pytest.mark.parametrize("first", ["readable", "unreadable"])
+def test_an_amount_that_cannot_be_read_never_shares_a_token_with_one_that_can(unreadable, first):
+    b = TokenBook("d1")
+    order = ["1,000", unreadable] if first == "readable" else [unreadable, "1,000"]
+    tokens = [b.token_for(Kind.AMOUNT, value) for value in order]
+    assert tokens[0] != tokens[1]

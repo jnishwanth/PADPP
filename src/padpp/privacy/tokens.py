@@ -86,13 +86,16 @@ def _key(kind: Kind, value: str) -> str:
     if kind == Kind.AMOUNT:
         amount = parse_amount(value)
         if amount is not None:
-            return format(amount.normalize(), "f")  # "1,000.00" and "1000" are one amount
+            # "1,000.00" and "1000" are one amount.
+            return "number:" + format(amount.normalize(), "f")
     parts = _parts(value)
     if kind in _ID_LIKE:
-        return "".join(parts) or value.strip()
+        return "text:" + ("".join(parts) or value.strip())
     # Survey numbers, plots, extents, addresses: "12/3" and "1/23" are different places, so
     # the breaks between groups of characters stay.
-    return " ".join(parts) or value.strip()
+    # The prefixes keep the two kinds of key apart: an amount that could not be read, such as
+    # "(1000)", must never get the same key as the readable amount 1000.
+    return "text:" + (" ".join(parts) or value.strip())
 
 
 class TokenBook:
