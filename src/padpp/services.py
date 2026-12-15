@@ -1,6 +1,8 @@
 """Builds every part of the service once, from the settings, so the API, the worker and the
 tests all use the same pieces."""
 
+import logging
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -86,7 +88,17 @@ def _finder_when_asked(settings: Settings) -> Callable[[], "PiiFinder"]:
 
     def get() -> "PiiFinder":
         if not made:
-            from padpp.privacy.finder import build_finder  # imports torch: only when needed
+            # torch prints a note of its own the first time it is imported, in a format that is
+            # not JSON, and our log lines are JSON and nothing else. Its own level setting does
+            # not hold during the import, so nothing is logged while it loads.
+            for name in ("TQDM_DISABLE", "HF_HUB_DISABLE_PROGRESS_BARS"):
+                os.environ.setdefault(name, "1")  # loading the weights draws a bar on stderr
+            before = logging.root.manager.disable
+            logging.disable(logging.CRITICAL)
+            try:
+                from padpp.privacy.finder import build_finder  # imports torch: only when needed
+            finally:
+                logging.disable(before)
 
             folder = Path(settings.models_folder).resolve()
             if folder not in _LOADED:
