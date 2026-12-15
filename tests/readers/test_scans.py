@@ -35,7 +35,11 @@ def waits() -> list[float]:
 @pytest.mark.parametrize("turn", [0, 90, 180, 270])
 def test_turned_pages_are_read(turn, tools):
     s = make("bill_tangedco_scan", 1)
-    assert s.truth.fields["consumer_number"] in read_document(as_png(s, turn=turn), tools).text
+    text = read_document(as_png(s, turn=turn), tools).text
+    assert s.truth.fields["consumer_number"] in text
+    # Read along its lines, not down them: a label and its value are on the same line.
+    due = next(line for line in text.splitlines() if "Due date" in line)
+    assert due.split()[-1] == "27-09-2026"
 
 
 @pytest.mark.parametrize("tilt", [-4, 4])

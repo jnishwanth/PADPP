@@ -27,6 +27,10 @@ SMALL_SIDE = 800
 MIN_GAIN = 1.15
 # Below this average confidence a page may be lying on its side, so the other turns are tried.
 SURE_ENOUGH = 0.8
+# A word of at least this many letters whose box is taller than it is wide by this much was read
+# down the page, not along it.
+SIDEWAYS_MIN_LETTERS = 3
+SIDEWAYS_RATIO = 1.5
 # Letters of text a page needs before its leans mean anything.
 MIN_INK_ROWS = 5
 
@@ -95,14 +99,18 @@ def read_upright(
     It is read as it lies. Only when OCR is not sure of what it read (an average confidence
     under 0.8) is the page turned the other three ways, and the best reading is kept. Most
     pages are read once, and a sideways page three times more.
+
+    A page on its side can read with a high confidence, because the engine turns each line it
+    finds before it reads it. Its words then come out as tall boxes, so a page whose words are
+    mostly tall is turned too.
     """
     best = _tried(image, engine, language, clean_up)
-    if _average(best[1]) >= SURE_ENOUGH:
+    if _average(best[1]) >= SURE_ENOUGH and not _sideways(best[1]):
         return best
     for quarter_turns in (1, 2, 3):
         turned = np.ascontiguousarray(np.rot90(image, quarter_turns))
         found = _tried(turned, engine, language, clean_up)
-        if _worth(found[1]) > _worth(best[1]):
+        if _better(found[1]) > _better(best[1]):
             best = found
     return best
 
@@ -113,8 +121,19 @@ def _tried(image, engine, language, clean_up):
     return image, engine.read_words(image, language)
 
 
+def _sideways(page: PageWords) -> bool:
+    long_words = [w for w in page.words if len(w.text) >= SIDEWAYS_MIN_LETTERS]
+    tall = [w for w in long_words if (w.box[3] - w.box[1]) > SIDEWAYS_RATIO * (w.box[2] - w.box[0])]
+    return bool(long_words) and len(tall) * 2 > len(long_words)
+
+
 def _average(page: PageWords) -> float:
     return sum(w.confidence for w in page.words) / len(page.words) if page.words else 0.0
+
+
+def _better(page: PageWords) -> tuple[bool, float]:
+    """A page read along its lines beats one read down them, then more of the page read wins."""
+    return (not _sideways(page), _worth(page))
 
 
 def _worth(page: PageWords) -> float:
