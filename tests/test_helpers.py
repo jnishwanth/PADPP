@@ -66,7 +66,18 @@ FLAT = "Flat B2, Vaigai Enclave, No. 106/2, Punnagai Street, Melur, Madurai - 62
         ),
         ("PLACE", "MELUR", ["Section Melur", "melur,"]),
         ("PINCODE", "625106", ["Madurai-625106", "Madurai625106", "625 106", "PIN 6-2-5-1-0-6"]),
-        ("AADHAAR", "3841 2753 5946", ["No.384127535946", "3841-2753-5946", "3841 2753 XXXX"]),
+        (
+            "AADHAAR",
+            "3841 2753 5946",
+            [
+                "No.384127535946",
+                "3841-2753-5946",
+                "3841 2753 XXXX",
+                "XXXX 2753 5946",
+                "XXXX-2753-5946",
+                "xx41 2753 5946",
+            ],
+        ),
         ("PAN", "OSHDG8235O", ["oshdg 8235 o", "PANOSHDG8235O", "33OSHDG8235O1Z5"]),
         ("GSTIN", "33ODXDU0327H1ZO", ["GSTIN:33 ODXDU0327H 1ZO"]),
         ("IFSC", "ZZZZ0384512", ["zzzz 0384512"]),
@@ -107,7 +118,7 @@ def test_every_kind_of_leak_is_caught(kind, value, leaks):
         ("PERSON", "G. Koteswara Rao", ["Rao"]),  # three letters: too short to search for alone
         ("ADDRESS", FLAT, ["<ADDRESS_1>", "Melur Taluk, Madurai District", "Flat 3, 2nd Street"]),
         ("PINCODE", "560066", ["5,600.66", "15600661", "56006", "Rs 56,00,660"]),
-        ("AADHAAR", "3841 2753 5946", ["XXXX-XXXX-5946", "<AADHAAR_1>"]),
+        ("AADHAAR", "3841 2753 5946", ["XXXX-XXXX-5946", "XXXX XXXX 5946", "<AADHAAR_1>"]),
         ("PAN", "OSHDG8235O", ["XXXXX8235X", "<PAN_1>"]),
         ("PLOT_NO", "30-H", ["aged 30 hereinafter", "130-H", "30 Hours", "30-HJ"]),
         ("SURVEY_NO", "9780/15", ["9780/151", "19780/15"]),

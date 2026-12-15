@@ -64,7 +64,8 @@ def assert_no_pii(words: str, truth: Truth) -> None:
 
     - A name: the whole name, or any part of four or more letters as a word by itself.
     - An address: the whole address, or its building or street.
-    - An Aadhaar number: the whole number, or its first eight digits. Only the last four may show.
+    - An Aadhaar number: the whole number, or any eight digits in a row from it, wherever the
+      masking Xs sit. Only the last four may show.
     - An amount or an extent: its number, standing alone. The 872 in 1,872.00 is not a leak.
     - Anything else: the whole value. One under eight characters must not be part of a longer
       number or word, because six digits in a row can turn up by chance.
@@ -114,7 +115,10 @@ def _sightings(kind: str, value: str, words: str, squashed: str) -> Iterator[str
             if len(_squash(part)) >= LONG:
                 yield from _anywhere(part, squashed)
     elif kind == "AADHAAR":
-        yield from _anywhere(_squash(value)[:8], squashed)
+        # A mask that hides the wrong digits ("XXXX-7736-1094") must not pass for one that hides eight.
+        digits = _squash(value)
+        for start in range(len(digits) - 7):
+            yield from _anywhere(digits[start : start + 8], squashed)
 
 
 def _anywhere(value: str, squashed: str) -> Iterator[str]:
