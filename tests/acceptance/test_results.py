@@ -128,8 +128,10 @@ def test_a_right_bill_gets_no_warning(read_once, template):
 @pending("Task 9")
 @pytest.mark.parametrize("template", BILLS)
 def test_units_that_are_not_current_less_previous_get_a_warning(service, template):
-    units = str(digital(template, 1).truth.fields["units_consumed"])
-    body = service.upload(redraw(template, 1, {units: str(int(units) + 9)}))
+    units = digital(template, 1).truth.fields["units_consumed"]
+    bill = redraw(template, 1, {str(units): str(units + 9)})
+    bill.truth.fields["units_consumed"] = units + 9
+    body = service.upload(bill)
     assert codes(body) == ["units_mismatch"]
     assert "units_consumed" in body["warnings"][0]["fields"]
 
@@ -151,9 +153,10 @@ def test_a_total_more_than_a_rupee_from_the_sum_gets_a_warning(service, template
 @req("OUT-3")
 @pending("Task 9")
 def test_two_problems_get_two_warnings(service):
-    units = str(digital("bill_bescom", 1).truth.fields["units_consumed"])
-    total = rupees(digital("bill_bescom", 1).truth.fields["total_amount"])
-    bill = redraw("bill_bescom", 1, {units: str(int(units) + 9), total: "1,500.00"})
+    units = digital("bill_bescom", 1).truth.fields["units_consumed"]
+    total = digital("bill_bescom", 1).truth.fields["total_amount"]
+    bill = redraw("bill_bescom", 1, {str(units): str(units + 9), rupees(total): "1,500.00"})
+    bill.truth.fields |= {"units_consumed": units + 9, "total_amount": Decimal("1500.00")}
     assert sorted(codes(service.upload(bill))) == ["total_mismatch", "units_mismatch"]
 
 

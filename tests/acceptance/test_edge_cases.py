@@ -2,6 +2,7 @@
 
 import io
 from dataclasses import replace
+from decimal import Decimal
 
 import pypdfium2
 import pytest
@@ -123,6 +124,10 @@ def test_indian_figures_and_words_give_the_same_amount(service):
     printed = f"Rs. {rupees(price, paise=False)}/- (Rupees {in_words(int(price))} Only)"
     new = "₹12,34,567.00 (Rupees Twelve Lakh Thirty-Four Thousand Five Hundred Sixty Seven Only)"
     deed = redraw("deed_simple", 1, {printed: new})
+    deed.truth.fields |= {
+        "sale_consideration": Decimal(1234567),
+        "consideration_in_words": 1234567,
+    }
     body = service.upload(deed)
 
     fields = service.restore(body["document_id"])["extracted_fields"]

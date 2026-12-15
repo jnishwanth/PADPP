@@ -301,6 +301,7 @@ def test_the_sale_price_matches_and_agrees_with_its_words(deed):
 def test_a_price_whose_words_differ_gets_a_warning(service, template):
     price = int(digital(template, 1).truth.fields["sale_consideration"])
     deed = redraw(template, 1, {in_words(price): in_words(price + 9000)})
+    deed.truth.fields["consideration_in_words"] = price + 9000
     body = service.upload(deed)
     warnings = [w for w in body["warnings"] if w["code"] == "consideration_mismatch"]
     assert len(warnings) == 1 and "sale_consideration" in warnings[0]["fields"]
