@@ -211,4 +211,6 @@ def test_a_value_that_is_not_valid_text_is_refused_without_quoting_it(setup, vau
     with pytest.raises(ValueError) as caught:
         vault.save(b, Sensitivity.CONFIDENTIAL)
     error = caught.value
-    assert "Murugan" not in str(error) and error.__context__ is None and error.__cause__ is None
+    # UnicodeEncodeError holds the text in `.object`, so it must not be what is raised.
+    assert type(error) is ValueError and "Murugan" not in str(error)
+    assert error.__context__ is None and error.__cause__ is None

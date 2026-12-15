@@ -1,5 +1,6 @@
 """The one SQLite file. Every connection wipes what it deletes and logs ahead of writing."""
 
+import os
 import sqlite3
 from pathlib import Path
 
@@ -77,13 +78,15 @@ class Database:
 
     def __init__(self, path: Path):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         conn = self.connect()
         try:
             with conn:
                 conn.executescript(SCHEMA)
         finally:
             conn.close()
+        # The write-ahead and shared-memory files SQLite makes copy this file's permissions.
+        os.chmod(self.path, 0o600)
 
     def connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=30)

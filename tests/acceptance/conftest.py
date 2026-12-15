@@ -297,6 +297,7 @@ class Service:
         """Make every document type's rules find nothing, or only forget the fields named, so
         that the LLM is asked as much as possible."""
         from padpp.doctypes import HANDLERS
+
         from padpp.models import Field, Source
 
         # Each class once: two types may share one, and patching it twice would stack.

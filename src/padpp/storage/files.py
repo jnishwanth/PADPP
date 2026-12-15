@@ -16,6 +16,16 @@ class OriginalGone(Exception):
     """The original was deleted (they are kept for a short time only) or never saved."""
 
 
+def _utf8(text: str) -> bytes:
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError:
+        pass
+    # Raised outside the `except`: UnicodeEncodeError holds the text it could not encode, and
+    # a copy of it would travel with the error into any log.
+    raise ValueError("a file name is not valid text")
+
+
 def _check_id(document_id: str) -> None:
     if not isinstance(document_id, str) or not _ID.fullmatch(document_id):
         raise ValueError("not a valid document id")
@@ -37,14 +47,20 @@ class EncryptedFiles:
     def save(self, document_id: str, data: bytes, filename: str) -> None:
         path = self._path(document_id)
         key = self._keys.get(document_id)  # no key, no file: nothing is saved unprotected
-        name = filename.encode("utf-8")
+        name = _utf8(filename)
         blob = seal(key, _LENGTH.pack(len(name)) + name + data, self._context(document_id))
-        self._folder.mkdir(parents=True, exist_ok=True)
+        self._folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         # Written beside the target, then renamed, so a crash never leaves half a file. The
         # temp file holds the sealed blob too, and its name is only the document id.
         temp = path.with_suffix(".tmp")
-        temp.write_bytes(blob)
-        os.replace(temp, path)
+        try:
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as file:
+                file.write(blob)
+            os.replace(temp, path)
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
 
     def load(self, document_id: str) -> tuple[bytes, str]:
         path = self._path(document_id)

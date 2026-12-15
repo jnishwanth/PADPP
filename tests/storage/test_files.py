@@ -1,3 +1,6 @@
+import os
+import stat
+
 import pytest
 
 from padpp.privacy.crypto import KeyGone
@@ -86,3 +89,45 @@ def test_no_temporary_file_is_left_behind(files, keys, tmp_path):
     keys.create("d1")
     files.save("d1", PDF, "a.pdf")
     assert [p.name for p in (tmp_path / "originals").iterdir()] == ["d1.bin"]
+
+
+def test_a_file_name_that_is_not_valid_text_is_refused_without_quoting_it(files, keys):
+    keys.create("d1")
+    with pytest.raises(ValueError) as caught:
+        files.save("d1", PDF, "Murugan_\udcff_bill.pdf")
+    error = caught.value
+    # UnicodeEncodeError holds the text in `.object`, so it must not be what is raised.
+    assert type(error) is ValueError and "Murugan" not in str(error)
+    assert error.__context__ is None and error.__cause__ is None
+
+
+def test_a_failed_save_leaves_no_temporary_file(files, keys, tmp_path, monkeypatch):
+    keys.create("d1")
+
+    def fail(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError):
+        files.save("d1", PDF, "a.pdf")
+    monkeypatch.undo()
+    assert not [p for p in (tmp_path / "originals").iterdir()]
+
+
+def test_the_folder_is_private_to_the_owner_and_so_are_the_files(files, keys, tmp_path):
+    keys.create("d1")
+    files.save("d1", PDF, "a.pdf")
+    folder = tmp_path / "originals"
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+    assert stat.S_IMODE((folder / "d1.bin").stat().st_mode) == 0o600
+
+
+def test_the_database_file_is_private_to_the_owner(db, db_path):
+    assert stat.S_IMODE(db_path.stat().st_mode) == 0o600
+
+
+def test_a_data_folder_made_for_the_database_is_private(tmp_path):
+    from padpp.storage.db import Database
+
+    Database(tmp_path / "new" / "padpp.db")
+    assert stat.S_IMODE((tmp_path / "new").stat().st_mode) == 0o700
