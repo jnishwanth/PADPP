@@ -5,7 +5,7 @@ value: a result holds tokens and masks, and an error is a code.
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -61,6 +61,26 @@ class Documents:
                 "INSERT INTO fingerprints (document_id, kind, fingerprint) VALUES (?, ?, ?)",
                 (document_id, FILE, fingerprint),
             )
+
+    def set_id_fingerprints(self, document_id: str, rows: Iterable[tuple[str, str]]) -> None:
+        """(kind, fingerprint) of each ID in the document, replacing what an earlier run found.
+        The fingerprint of the file itself stays."""
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "DELETE FROM fingerprints WHERE document_id = ? AND kind != ?", (document_id, FILE)
+            )
+            conn.executemany(
+                "INSERT INTO fingerprints (document_id, kind, fingerprint) VALUES (?, ?, ?)",
+                [(document_id, str(kind), fingerprint) for kind, fingerprint in rows],
+            )
+
+    def with_id(self, kind: str, fingerprint: str) -> list[str]:
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT document_id FROM fingerprints WHERE kind = ? AND fingerprint = ?",
+                (kind, fingerprint),
+            ).fetchall()
+        return [row[0] for row in rows]
 
     # ---- Reading ----
 
@@ -177,6 +197,47 @@ class Documents:
             return conn.execute(
                 "UPDATE jobs SET state = 'queued', run_after = NULL WHERE state = 'running'"
             ).rowcount
+
+    # ---- Erasing and expiring ----
+
+    def forget(self, document_id: str) -> None:
+        """Every row about the document: its record, job, result and fingerprints. Not its key or
+        vault (those have their own owners), and not the audit tables."""
+        with closing(self._db.connect()) as conn, conn:
+            for table in ("results", "jobs", "fingerprints", "documents"):
+                conn.execute(f"DELETE FROM {table} WHERE document_id = ?", (document_id,))
+
+    def forget_file(self, document_id: str) -> None:
+        """Drop the fingerprint of the upload, so that the same file is a new document."""
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "DELETE FROM fingerprints WHERE document_id = ? AND kind = ?", (document_id, FILE)
+            )
+
+    def made_before(self, moment: datetime) -> list[str]:
+        """Documents uploaded at or before this moment that still have their key."""
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute(
+                "SELECT d.document_id FROM documents d"
+                " JOIN document_keys k ON k.document_id = d.document_id"
+                " WHERE d.created_at <= ? ORDER BY d.created_at",
+                (_stamp(moment),),
+            ).fetchall()
+        return [row[0] for row in rows]
+
+    # ---- Counts for /metrics ----
+
+    def count(self, name: str, by: int = 1) -> None:
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO counters (name, value) VALUES (?, ?)"
+                " ON CONFLICT (name) DO UPDATE SET value = value + excluded.value",
+                (name, by),
+            )
+
+    def counts(self) -> dict[str, int]:
+        with closing(self._db.connect()) as conn:
+            return dict(conn.execute("SELECT name, value FROM counters").fetchall())
 
     # ---- Who saw real values ----
 

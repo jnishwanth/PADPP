@@ -18,6 +18,7 @@ from padpp.confidence import after_checks, gaps
 from padpp.models import DocType, Field, Issue, Sensitivity
 from padpp.privacy.cleaner import DetectionUnavailable, clean
 from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
+from padpp.privacy.fingerprints import id_fingerprints
 from padpp.privacy.searched import search
 from padpp.privacy.sensitivity import decide_sensitivity
 from padpp.privacy.tokens import TokenBook
@@ -99,6 +100,10 @@ class Pipeline:
                 problems.append(Issue("pii_detection_unavailable", ()))
             record["hidden"] = dict(Counter(str(f.kind) for f in found))
             services.vault.save(book, level)
+            services.documents.set_id_fingerprints(
+                document_id,
+                id_fingerprints(services.settings.fingerprint_key, book.originals()),
+            )
 
         warnings = [*issues, *problems]
         errors = [Issue("required_field_missing", tuple(missing))] if missing else []

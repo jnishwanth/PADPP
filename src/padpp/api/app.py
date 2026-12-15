@@ -6,6 +6,7 @@ import time
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartException, MultiPartParser
@@ -15,6 +16,7 @@ from padpp.api.reading import VaultUnreadable, load_document
 from padpp.api.uploads import Refused, accept
 from padpp.logs import log_event
 from padpp.services import Services
+from padpp.storage.retention import erase_by_id, erase_document
 
 # The parts of a multipart body other than the file: a few headers and the boundaries.
 BODY_SLACK = 64 * 1024
@@ -29,6 +31,11 @@ STATUS_CODES = {
     415: "unsupported_type",
     422: "invalid_request",
 }
+
+
+class ErasureRequest(BaseModel):
+    kind: str
+    value: str
 
 
 def _error(status: int, code: str) -> JSONResponse:
@@ -122,6 +129,21 @@ def create_app(services: Services) -> FastAPI:
         if body is None:
             raise ApiError(404, "not_found")
         return body
+
+    @app.delete("/documents/{document_id}")
+    def erase(document_id: str, _role: str = Depends(requires(settings, "admin"))):
+        if not erase_document(services, document_id):
+            raise ApiError(404, "not_found")
+        return {"erased": 1}
+
+    @app.post("/erasure-requests")
+    def erase_by_value(request: ErasureRequest, _role: str = Depends(requires(settings, "admin"))):
+        # The ID is in the body, so it is never in a web address, and so never in a log.
+        try:
+            erased = erase_by_id(services, request.kind, request.value)
+        except ValueError:
+            raise ApiError(422, "invalid_request") from None
+        return {"erased": erased}
 
     return app
 

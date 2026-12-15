@@ -74,6 +74,11 @@ class EncryptedFiles:
         end = _LENGTH.size + size
         return plain[end:], plain[_LENGTH.size : end].decode("utf-8")
 
-    def delete(self, document_id: str) -> None:
-        """Remove the file. The key stays, because the vault still needs it."""
-        self._path(document_id).unlink(missing_ok=True)
+    def delete(self, document_id: str) -> bool:
+        """Remove the file. The key stays, because the vault still needs it. Says whether there
+        was a file to remove."""
+        try:
+            self._path(document_id).unlink()
+        except FileNotFoundError:
+            return False
+        return True
