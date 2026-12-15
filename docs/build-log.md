@@ -705,3 +705,20 @@ Same bar: right value, `None`, or flagged below 0.6, never wrong at 0.6 or above
 - A line of an address with no comma and no PIN code, 3 words or fewer, with a cell beside it (`PHASE 2   Supply ...`) is cut and flagged.
 - A two-column list with a label we do not know is still flagged, since it looks the same as headings over values.
 - Items from earlier rounds that remain open: meter factor not applied; two board files with the same `board_name` not refused; dates and numbers use the packaged language file.
+
+## Task 8, fix round 4
+
+A single-cell line that no rule recognises, set tight at the same left edge under an address (`Page 1 of 2`, `Thank you for paying on time`, `Bill No: 0006659527`, `Date: 18-06-2026`, `Domestic`, `Account Number ZB93450000200432 Bank Example`), was joined at 0.95.
+
+| Commit | Fix | Tests (failing before) | prove_fix |
+|---|---|---|---|
+| `b4420f9` | An address, stacked or labelled, ends on the first line that holds a PIN code: six digits standing alone, the first not 0 (`(?<!\d)[1-9]\d{5}(?!\d)`). Whatever is under that line belongs to something else, and the block is not flagged, since a PIN code is where an address ends. A PIN code on the first line ends it there. With no PIN line the old limits apply. `block_below(last_line=...)`. | 18 failed (six lines, in a stacked address, in a labelled one, and after a PIN on the first line). `Tariff Road` and `Units Layout` still join; `012345`, `1234567`, `56000` and `5600011` do not end an address. | Proved |
+
+Seeds 1 to 100: 4,000 of 4,000 right, none flagged.
+
+**Tests changed (stated, not loosened)**: 16 earlier tests in `test_bill_layouts.py` put a row under an address whose last line held a PIN code (`BENGALURU - 560001`), and expected the row to be cut and flagged by the stop or foreign-row rules. Now the PIN code ends the block first, with no flag, so those tests could no longer reach the rules they were written for. Their address now ends `BENGALURU,` (no PIN, constant `NO_PIN`), and their assertions are unchanged: the same value, flagged. The PIN case is tested by the new tests. `test_if_the_name_line_is_missing...` was changed the same way (its first line was `12 MG ROAD, BENGALURU - 560001`; it is now `12 MG ROAD,`).
+
+**Known limits (added)**
+- `block_words` (`consumption`, `supply`, `load`, `cycle`, `meter`, `phase`, `reading`, ...) cut a real address line that has no comma and no PIN code, such as `Consumption Rd` or `Meter Road`. The result is a short address, flagged.
+- A name followed by a row with a label we do not know (`Mobile  987...`) is flagged, and the next row's label can take the name's place: the cell under the label is preferred, and here it is the next label.
+- With no PIN line in the address, any single-cell line under it that no rule recognises is still joined. The limit on lines (4) and the other stops are all that remain.
