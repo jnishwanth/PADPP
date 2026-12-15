@@ -980,7 +980,6 @@ Fewest missed is "All three" (14.4%). Within 1 point of it are GLiNER + Chitragu
 - `PiiFinder([])` (no detector at all) lets Presidio load its own recognisers, which fail on a ten-digit number (`UK_NHS`). It cannot happen in the service, which always has `IdShapes`. Tests use `Blind` instead.
 - Loading the models takes seconds and several GB, on the first document, in the worker only.
 - The `CleanText` guard is a convention enforced by a test that reads the source, plus a key. Code in `privacy/` can make one; nothing stops a person who imports `_MINT` on purpose.
-||||||| e392afd
 
 ## Task 10, fix round 1
 
@@ -1112,7 +1111,6 @@ PROVED      the vault masks an Aadhaar inside a value of another kind
 PROVED      the vault gives a twelve-digit consumer number back whole
 PROVED      the worker loads the models before its first job
 ```
-||||||| 03ebb79
 
 ## Task 10, fix round 2
 
