@@ -195,7 +195,6 @@ def test_one_documents_key_cannot_open_anothers_vault_entries(service):
 
 
 @req("PII-4")
-@pending("Task 19")
 @pytest.mark.parametrize("days", [None, 10])
 def test_vault_entries_vanish_once_their_time_is_up(service, days):
     """Kept for 30 days unless the setting says otherwise."""

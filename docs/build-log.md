@@ -1125,3 +1125,25 @@ Small fixes from the re-review. Each has its own commit and test, seen failing f
 - Guide: `id_kind_order` explained in the "When two layers disagree" section.
 
 Not in this round: two-character known values with a digit, digit groups over-hiding single-spaced columns, the dangling comment in `prove_checks.py`, "Date of birth: 12 May 1980" relying on Chitragupta, English LABELS in `gliner_names.py`, NUMBER having no vault key.
+
+## Task 19: Erasure, expiry and metrics
+
+**Added.** `privacy/fingerprints.py`: `fingerprint(secret, kind, value)` (HMAC-SHA256 of `id:KIND:VALUE`, value reduced to capitals, letters and digits), `LINKABLE` (PAN, AADHAAR, PHONE, CONSUMER_NO) and `id_fingerprints`. The pipeline stores them after the vault is saved (`Documents.set_id_fingerprints`, which replaces an earlier run's and keeps the file fingerprint). `storage/retention.py`: `erase_document`, `erase_by_id`, `sweep` and `SweepReport`. The worker sweeps at start and every 10 minutes (`SWEEP_MINUTES`); a crashing sweep logs the error type and waits 10 minutes. API: `DELETE /documents/{id}` and `POST /erasure-requests` (admin), `GET /metrics` (no key). New table `counters`; the worker counts completed and failed documents and hidden values (from the trace's `hidden`), and `llm_calls` is counted from its own table.
+
+**Tests added.** `tests/privacy/test_fingerprints.py`, `tests/test_erasure.py`, `tests/test_retention.py`, `tests/api/test_metrics.py`. Each was seen failing first (missing module, then 405 for the missing routes, then 404 and 500 for the missing metrics route and the expired vault).
+
+**Decisions.**
+- Erase order: file, vault rows, document rows, then the key last, because `KeyRing.destroy` scrubs the database file and so also scrubs the rows deleted just before it.
+- Expiry: originals first (24 h). At 30 days the vault, any leftover file, the file fingerprint and the key go. The ID fingerprints stay, so an erasure by ID still reaches an expired document's result. The result stays.
+- Rehydrating a document whose key is gone is `410 {"error": "expired"}`, not 500. A vault entry that does not open (a changed row) is still 500 `vault_unreadable`.
+- A job whose key or file is gone when the worker reaches it fails with `original_gone` and is not retried (the pipeline now treats `KeyGone` like `OriginalGone`).
+- `EncryptedFiles.delete` now says whether there was a file.
+- Erasure by `FILE`, `PERSON` or any other kind that does not link documents is refused (422), and the error never repeats the value.
+- Counters live in the database, so they survive a restart, an erasure and an expiry.
+
+**Acceptance marks changed (said here as the rules require).** SEC-3 `test_originals_are_deleted_once_their_time_is_up` (both cases) and PII-4 `test_vault_entries_vanish_once_their_time_is_up` (both cases) lost `@pending("Task 19")` and pass. Two tests could not pass yet for reasons outside this task, so their marks moved to the task that finishes them, and no assertion was touched:
+- DPDP-1 `test_one_request_by_pan_erases_every_linked_document` is now `@pending("Task 16")`: it needs deeds to be read so a PAN is found (erased 0 without a deed handler). Whoever merges Task 16 must remove the mark. Erasure by ID itself is tested here with two bills that share a consumer number.
+- OBS-2 `test_documents_llm_calls_redactions_and_failures_are_counted` is now `@pending("Task 14")`: it needs the LLM to be asked (`padpp_llm_calls_total` equal to the number of prompts, above 0). The completed, failed and redaction counts in it are already right (checked by `tests/api/test_metrics.py`).
+Both new marks are earlier than the requirement's last task (19), so `test_no_test_is_left_pending_past_its_task` holds.
+
+**Left open.** Nothing writes the `llm_calls` rows yet (Task 12 and later); `/metrics` reads them. An erased document leaves no trace on disk apart from the audit tables; the unlinked sealed file is gone, but a file system may keep freed blocks (we do not overwrite them: without the key they are noise).
