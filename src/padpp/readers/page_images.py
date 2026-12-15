@@ -75,13 +75,18 @@ def render_pages(
     child.start()
     sender.close()  # the parent's copy, so that a dead child shows as a closed pipe
     try:
-        return _collect(Watch(child, limits), receiver, limits)
+        expected = 1 if kind != "pdf" else None if only is None else len(only)
+        return _collect(Watch(child, limits), receiver, limits, expected)
     finally:
         kill(child)
         receiver.close()
 
 
-def _collect(watch: Watch, pipe: Connection, limits: Limits) -> list[Rendered]:
+def _collect(
+    watch: Watch, pipe: Connection, limits: Limits, expected: int | None
+) -> list[Rendered]:
+    """The pages the child sends, up to its end marker. `expected` is how many were asked for,
+    when that is known: a child that sends fewer has not done what it was asked."""
     pages: list[Rendered] = []
     held = 0  # bytes of the packed pages so far
     while True:
@@ -89,6 +94,8 @@ def _collect(watch: Watch, pipe: Connection, limits: Limits) -> list[Rendered]:
         message = watch.message(pipe, limits.max_page_pixels + 1024)
         kind, body = message[:1], message[1:]
         if kind == _END:
+            if expected is not None and len(pages) != expected:
+                raise ReadError("damaged_file")
             return pages
         if kind != _PAGE or len(pages) >= limits.max_pages:
             raise ReadError(_error_code(message) if kind == _ERROR else "damaged_file")

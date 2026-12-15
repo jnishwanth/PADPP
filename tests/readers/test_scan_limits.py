@@ -174,3 +174,32 @@ def test_the_default_budget_holds_thirty_ordinary_pages_and_is_far_below_a_memor
     limits = Limits()
     one_scan_page = len(render_pages(make("bill_tangedco_scan", 1).data, "pdf", limits)[0].packed)
     assert 30 * one_scan_page < limits.max_drawn_bytes < 400 * 2**20
+
+
+class Scripted:
+    """Stands in for the watch on the child: it hands over these messages, one at a time."""
+
+    def __init__(self, *messages: bytes):
+        self.messages = list(messages)
+
+    def message(self, pipe, longest):
+        return self.messages.pop(0)
+
+
+def test_a_child_that_sends_fewer_pages_than_were_asked_for_is_a_damaged_file():
+    from padpp.readers.page_images import _END, _PAGE, _SIZE, _collect
+
+    one = _PAGE + _SIZE.pack(2, 2) + zlib.compress(b"\x00" * 4)
+    assert len(_collect(Scripted(one, one, _END), None, Limits(), expected=2)) == 2
+    with pytest.raises(ReadError) as error:
+        _collect(Scripted(one, _END), None, Limits(), expected=2)
+    assert error.value.code == "damaged_file"
+    assert error.value.__cause__ is None
+
+
+def test_a_picture_must_give_one_page(tools):
+    from padpp.readers.page_images import _END, _collect
+
+    with pytest.raises(ReadError) as error:
+        _collect(Scripted(_END), None, Limits(), expected=1)
+    assert error.value.code == "damaged_file"
