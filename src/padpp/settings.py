@@ -60,6 +60,14 @@ class Settings:
         if len(set(roles)) != len(roles):
             # A shared key would give the lower role the higher one's power.
             raise SettingsError(ADMIN, "and the other role keys must all be different")
+        for zone in ("LOCAL", "EXTERNAL"):
+            # An address with no model name would send requests no server can answer.
+            if _optional(env, f"PADPP_{zone}_LLM_URL") and not _optional(
+                env, f"PADPP_{zone}_LLM_MODEL"
+            ):
+                raise SettingsError(
+                    f"PADPP_{zone}_LLM_MODEL", f"is needed with PADPP_{zone}_LLM_URL"
+                )
         return cls(
             master_key=_random_bytes(keys[MASTER], MASTER),
             fingerprint_key=_random_bytes(keys[FINGERPRINT], FINGERPRINT),

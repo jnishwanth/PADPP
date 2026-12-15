@@ -636,6 +636,7 @@ dependencies = [
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "gliner" },
+    { name = "httpx2" },
     { name = "huggingface-hub" },
     { name = "pdfplumber" },
     { name = "presidio-analyzer" },
@@ -654,7 +655,6 @@ benchmarks = [
     { name = "pymupdf" },
 ]
 dev = [
-    { name = "httpx2" },
     { name = "openpyxl" },
     { name = "pytest" },
     { name = "ruff" },
@@ -673,6 +673,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=51.0.1" },
     { name = "fastapi", specifier = ">=0.168.1" },
     { name = "gliner", specifier = "==0.2.30" },
+    { name = "httpx2", specifier = ">=2.18.1" },
     { name = "huggingface-hub" },
     { name = "pdfplumber", specifier = ">=0.11.11" },
     { name = "presidio-analyzer", specifier = "==2.2.366" },
@@ -689,7 +690,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 benchmarks = [{ name = "pymupdf", specifier = ">=2.2" }]
 dev = [
-    { name = "httpx2" },
     { name = "openpyxl" },
     { name = "pytest" },
     { name = "ruff" },

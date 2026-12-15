@@ -378,8 +378,8 @@ CHECKS = [
     Check(
         "the mock in both zones by default",
         "src/padpp/services.py",
-        '{zone: MockProvider(zone) for zone in ("local", "external")}',
-        '{"external": MockProvider("external")}',
+        "            providers[zone] = MockProvider(zone)\n",
+        "            pass\n",
         (f"{TV}::test_the_service_asks_the_mock_in_both_zones_by_default",),
     ),
 ]

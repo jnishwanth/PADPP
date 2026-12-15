@@ -11,7 +11,9 @@ from padpp.doctypes import handlers_for
 from padpp.gateway.audit import Audit
 from padpp.gateway.gateway import LlmGateway
 from padpp.gateway.policy import load_policy
+from padpp.gateway.providers.local_check import require_local
 from padpp.gateway.providers.mock import MockProvider
+from padpp.gateway.providers.openai_compatible import OpenAiCompatible
 from padpp.privacy.crypto import KeyRing
 from padpp.privacy.redaction import RedactionRules
 from padpp.privacy.vault import Vault
@@ -43,8 +45,8 @@ class Services:
     # Makes the finder when first asked: the models take seconds and gigabytes to load, and the
     # web process never reads a document.
     get_finder: Callable[[], "PiiFinder"]
-    # The LLM connectors, by zone: the mock in both unless a test gives others (Task 13 adds
-    # real ones from the settings). Only the gateway asks them.
+    # The LLM connectors, by zone: a real one where the settings give its address, else the
+    # mock. A test may give others. Only the gateway asks them.
     providers: dict = field(default_factory=dict)
 
     @property
@@ -66,7 +68,7 @@ def build_services(
     db = Database(settings.data_folder / "padpp.db")
     keys = KeyRing(db, settings.master_key)
     rules = RedactionRules.load(settings.config_folder / "redaction.yaml")
-    providers = dict(providers or {zone: MockProvider(zone) for zone in ("local", "external")})
+    providers = dict(providers or _providers_from(settings))
     # Read now, so a wrong policy file stops the start instead of the first document.
     gateway = LlmGateway(
         load_policy(settings.config_folder / "policy.yaml"),
@@ -91,6 +93,29 @@ def build_services(
         providers=providers,
         gateway=gateway,
     )
+
+
+def _providers_from(settings: Settings) -> dict:
+    """One connector per zone. A zone with no address set uses the mock, which answers
+    nothing. A local address must be on this machine or a private network, or the service does
+    not start (NotLocal)."""
+    providers = {}
+    for zone, url, model, key in (
+        ("local", settings.local_llm_url, settings.local_llm_model, settings.local_llm_key),
+        (
+            "external",
+            settings.external_llm_url,
+            settings.external_llm_model,
+            settings.external_llm_key,
+        ),
+    ):
+        if url is None:
+            providers[zone] = MockProvider(zone)
+            continue
+        if zone == "local":
+            require_local(url)
+        providers[zone] = OpenAiCompatible(model, zone, url, model, key)
+    return providers
 
 
 def _finder_when_asked(settings: Settings) -> Callable[[], "PiiFinder"]:

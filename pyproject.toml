@@ -7,6 +7,7 @@ dependencies = [
     "cryptography>=51.0.1",
     "fastapi>=0.168.1",
     "gliner==0.2.30",
+    "httpx2>=2.18.1",
     "huggingface-hub",
     "pdfplumber>=0.11.11",
     "presidio-analyzer==2.2.366",
@@ -27,7 +28,7 @@ requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["httpx2", "openpyxl", "pytest", "ruff"]
+dev = ["openpyxl", "pytest", "ruff"]
 # For the fake document generator and its tests. The service must not rely on this group.
 synthetic = ["numpy", "pillow", "pypdfium2", "python-stdnum", "reportlab", "xlsxwriter"]
 # The PDF reader candidates that lost, so the service needs neither.
