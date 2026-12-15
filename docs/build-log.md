@@ -342,6 +342,16 @@ These fixes change tests, not service code, so `scripts/prove_fix.py` doesn't ap
 - The full requirement suite will be slow once the real models are in: the no-leak test alone processes 24 documents with every rule result forgotten.
 - `validation_errors` is in every reply's shape, but no requirement says what goes in it. Today the tests only check that it is a list of codes and field names.
 
+## Task 3, fix round 1: review findings in the requirement tests
+
+A review found tests that could say "met" without the requirement being met. Each fix is its own commit and was checked against the fake service (the stand-in): the fault each test is meant to catch was switched on, and the test failed.
+
+- **Leak check, Aadhaar.** `assert_no_pii` looked for the whole number and the first eight digits only, so `XXXX 7736 1094` passed. It now looks for any eight digits in a row. The list in `tests/test_helpers.py` has the new leaks, and a masked `XXXX XXXX 5946` is still allowed.
+- **OBS-1.** The test threw standard output away and skipped everything logged before `/health` answered. Now both streams are kept from the first byte. Every line must be JSON with permitted fields, apart from `uv`'s own lines, and the upload must have written something. `Service.logs()` also reads standard output.
+- **The report.** Under `--runxfail` a test still marked pending that passes was counted as met. It now shows FAILING, as the suite itself would with a strict mark. An xfail mark whose reason is not "Task N" no longer crashes the list: it is never met.
+- **REL-2.** The OCR tests pinned exact call counts (3 calls, 2 waits) that a design with the retry inside the reading step would break. Ruling: an OCR error is tried three times inside the reading step with growing waits. A job that fails with an error code is not queued again, only a crashed one is. The tests now ask for at least three tries and growing waits, then `status == "failed"` with an error code and nothing left in the queue.
+- **DEED-3 and OUT-1: a requirement test was wrong.** They required a viewer to see taluk and district. The assignment locks the whole `property_description` (survey and plot number, extent, village, taluk, district). So every `property.*` field is hidden from a viewer and shown only after restoring. Changed `test_the_property_matches` and the `OPEN` set in `test_results.py`. This loosens nothing: it asks for more hiding, not less.
+
 ## Task 4: Numbers, amounts in words, dates and language files
 
 **Added**

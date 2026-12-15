@@ -38,7 +38,8 @@ OPEN = {
         "units_consumed",
         "total_amount",
     ],
-    "SALE_DEED": ["document_number", "registration_date", "property.taluk", "property.district"],
+    # The whole property description is locked, taluk and district too.
+    "SALE_DEED": ["document_number", "registration_date"],
     "STRUCTURED_DATA": ["row_count"],
     "PUBLIC_NOTICE": ["title", "issuing_authority", "date", "reference_number"],
 }
