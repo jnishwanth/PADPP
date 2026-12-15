@@ -15,7 +15,10 @@ from padpp.privacy.detectors.base import Rank
 MIN_DIGITS = 6
 MIN_CODE_DIGITS = 4
 SCORE = 0.5
-_NUMBER = re.compile(r"(?<!\w)\d(?:[\d,.\-/]*\d)?")
+# Digits in groups of three to five, one space apart, as a card or a bank account is printed
+# ("4111 1111 1111 1111"). Wider gaps stay apart: they separate the columns of a table.
+# `\d` is any script's digit. This first, so that it wins over the plain number at the same place.
+_NUMBER = re.compile(r"(?<!\w)(?:\d{3,5}(?: \d{3,5})+|\d(?:[\d,.\-/]*\d)?)(?![\d])")
 _CODE = re.compile(r"(?<![\w\-/])[^\W_][\w\-/]*[^\W_]")
 
 RANK = Rank.LEFTOVER

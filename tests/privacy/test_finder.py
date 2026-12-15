@@ -351,3 +351,32 @@ def test_a_date_of_birth_is_hidden_even_when_its_digits_are_allowed(finder):
     """The rules allow the digits of dates they recognised. A birth date is personal."""
     text = "Date of birth: 12-05-1980"
     assert "12-05-1980" in hidden(text, finder, allowed=frozenset({"12051980"}))
+
+
+# ---- The safety net with no model: numbers printed in groups ----
+
+
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("Card 4111 1111 1111 1111 was charged.", "4111 1111 1111 1111"),
+        ("Account 0000 2804 1134 at SBI", "0000 2804 1134"),
+        ("ref 123 456 789 done", "123 456 789"),
+    ],
+)
+def test_a_number_printed_in_groups_is_hidden_as_one_number(text, value):
+    assert hidden(text, PiiFinder([])) == [value]
+
+
+def test_groups_are_one_number_only_when_each_has_three_to_five_digits_and_one_space_joins_them():
+    for text in (
+        "Units 104  3192  1200",  # table columns, two spaces apart
+        "on 17 05 2026 at 5 pm",  # a date written with spaces
+        "Rs 5.80 1020 per 2 units",  # an amount, a number and a count
+        "Sheet 2 of 3, 104 kWh",
+    ):
+        assert hidden(text, PiiFinder([])) == []
+
+
+def test_the_digits_of_a_grouped_number_can_be_allowed_as_a_whole():
+    assert hidden("on 2026 1105", PiiFinder([]), allowed=frozenset({"20261105"})) == []
