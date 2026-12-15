@@ -89,7 +89,8 @@ def verhoeff_valid(digits: str) -> bool:
 
 def find_ids(text: str, language: Language | None = None) -> list[Finding]:
     """Every ID-shaped value in the text, in order. Digits of any script are read as digits."""
-    words = (language or get_language("en")).id_words
+    language = language or get_language("en")
+    words, states = language.id_words, language.states
     # One character becomes one character, so a position here is a position in the original.
     plain = to_ascii_digits(text)
     found = [
@@ -99,7 +100,7 @@ def find_ids(text: str, language: Language | None = None) -> list[Finding]:
         *_coded(_IFSC, Kind.IFSC, plain, words, lambda match: 0.9),
         *_phones(plain),
         *_simple(_EMAIL, Kind.EMAIL, plain, lambda match: 0.95),
-        *_pins(plain, words.get("pincode", frozenset())),
+        *_pins(plain, words.get("pincode", frozenset()), states),
     ]
     return sorted(found, key=lambda finding: (finding.start, finding.end))
 
@@ -176,23 +177,26 @@ def _phones(text: str) -> list[Finding]:
     ]
 
 
-def _pins(text: str, label_words: frozenset[str]) -> list[Finding]:
+def _words_then_end(words: frozenset[str], after: str) -> re.Pattern | None:
+    """Matches one of the words, then `after`, at the very end of the text it is searched in."""
+    if not words:
+        return None
+    # Longest first, so "Tamil Nadu" is tried before a shorter word that starts the same.
+    escaped = (re.escape(w).replace(r"\ ", r"\s+") for w in sorted(words, key=len, reverse=True))
+    return re.compile(rf"(?<![^\W\d_])(?:{'|'.join(escaped)}){after}$", re.IGNORECASE)
+
+
+def _pins(text: str, label_words: frozenset[str], states: frozenset[str]) -> list[Finding]:
     """Six digits count as a PIN code only with a clue: a PIN word, a place and dash, an address end."""
-    label = (
-        re.compile(
-            r"(?<![^\W\d_])(?:"
-            + "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in label_words)
-            + r")\s*[:.\-–—]?\s*$",
-            re.IGNORECASE,
-        )
-        if label_words
-        else None
-    )
+    label = _words_then_end(label_words, r"\s*[:.\-–—]?\s*")
+    state = _words_then_end(states, r"[\s,]*")
     found = []
     for match in _PIN.finditer(text):
-        before = text[max(0, match.start() - 40) : match.start()]
+        before = text[max(0, match.start() - 60) : match.start()]
         if label and label.search(before):
             score = 0.9
+        elif state and state.search(before):
+            score = 0.8
         elif _PLACE_DASH.search(before):
             score = 0.7
         elif _ADDRESS_COMMA.search(before) and _ADDRESS_END.match(text, match.end()):

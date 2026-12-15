@@ -23,6 +23,8 @@ class Language:
     ordinal_suffixes: frozenset[str] = frozenset()
     # Words that sit next to an ID and say what it is, by kind: {aadhaar: {...}, pincode: {...}}.
     id_words: dict[str, frozenset[str]] = field(default_factory=dict)
+    # States and union territories. A PIN code often follows one: "Chennai, Tamil Nadu 600001".
+    states: frozenset[str] = frozenset()
 
 
 def get_language(code: str, folder: Path | None = None) -> Language:
@@ -57,6 +59,7 @@ def _build(data: dict) -> Language:
         filler_words=_words(data.get("filler_words")),
         date_words=_words(data.get("date_words")),
         ordinal_suffixes=_words(data.get("ordinal_suffixes")),
+        states=_words(data.get("states")),
         id_words={str(kind): _words(words) for kind, words in (data.get("id_words") or {}).items()},
     )
 

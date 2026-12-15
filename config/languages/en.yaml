@@ -102,3 +102,48 @@ id_words:
   gstin: [gstin, gstn, gst]
   ifsc: [ifsc]
   pincode: [pin code, pincode, pin, postal code, zip code, zip]
+
+# States and union territories, with common spellings. A six-digit number right after one is
+# read as a PIN code. They are public place names, not personal data.
+states:
+  - Andhra Pradesh
+  - Arunachal Pradesh
+  - Assam
+  - Bihar
+  - Chhattisgarh
+  - Goa
+  - Gujarat
+  - Haryana
+  - Himachal Pradesh
+  - Jharkhand
+  - Karnataka
+  - Kerala
+  - Madhya Pradesh
+  - Maharashtra
+  - Manipur
+  - Meghalaya
+  - Mizoram
+  - Nagaland
+  - Odisha
+  - Orissa
+  - Punjab
+  - Rajasthan
+  - Sikkim
+  - Tamil Nadu
+  - Tamilnadu
+  - Telangana
+  - Tripura
+  - Uttar Pradesh
+  - Uttarakhand
+  - Uttaranchal
+  - West Bengal
+  - Andaman and Nicobar Islands
+  - Chandigarh
+  - Dadra and Nagar Haveli and Daman and Diu
+  - Delhi
+  - New Delhi
+  - Jammu and Kashmir
+  - Ladakh
+  - Lakshadweep
+  - Puducherry
+  - Pondicherry

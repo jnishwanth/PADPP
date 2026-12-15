@@ -324,6 +324,42 @@ def test_misread_letters_lower_the_score():
     assert misread.score < clean.score
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Chennai, Tamil Nadu 600001",
+        "Chennai, Tamil Nadu, 600001",
+        "Chennai Tamilnadu 600001.",
+        "Bengaluru, KARNATAKA 560066",
+        "Port Blair, Andaman and Nicobar Islands 744101",
+        "Tamil\nNadu 600001",
+    ],
+)
+def test_a_pin_code_after_a_state_name_needs_no_dash(text):
+    assert [k for k, _ in kinds(text)] == [Kind.PINCODE]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Karnataka Power 560066",
+        "Karnataka 56006",
+        "Karnataka 5600667",
+        "Tamil Nadu 060001",
+        "Tamil Nadu Electricity Board 600001",
+    ],
+)
+def test_a_state_name_alone_does_not_make_a_pin_code(text):
+    assert Kind.PINCODE not in {k for k, _ in kinds(text)}
+
+
+def test_the_state_names_come_from_the_language_file(tmp_path):
+    (tmp_path / "xx.yaml").write_text("number_words: {}\nmonths: {}\nstates: [Lalland]\n")
+    other = get_language("xx", folder=tmp_path)
+    assert kinds("Lalland 600001", language=other) == [(Kind.PINCODE, "600001")]
+    assert kinds("Tamil Nadu 600001", language=other) == []
+
+
 def test_the_label_words_come_from_the_language_file(tmp_path):
     (tmp_path / "xx.yaml").write_text(
         "number_words: {}\nmonths: {}\nid_words: {aadhaar: [jumla], pincode: [kode]}\n"
