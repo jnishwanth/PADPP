@@ -19,9 +19,9 @@ This page covers the third milestone. Its goal is to take one electricity bill a
 
 **One key per document.** A leaked key then opens one document, not all of them. It also makes erasure simple.
 
-**The master key.** The document keys are themselves stored locked, with a master key that comes from an environment variable and is never in the database. Stealing the database alone gives nothing readable.
+**The master key.** The document keys are themselves stored locked, with a master key that is never in the database. (Task 9 will read it from an environment variable. Until then the tests pass one in.) Stealing the database alone gives nothing readable.
 
-**How deleting a key erases data.** The originals and vault entries are locked with the document key. Delete the key and they are still on disk, but nobody can ever unlock them. That is called *crypto-shredding*. Because even the locked key could sit in old database pages, we do two more things: SQLite's `secure_delete` setting overwrites deleted content with zeros, and `destroy` ends with a *checkpoint*. SQLite first writes changes into a side file called the write-ahead log; the checkpoint copies them into the main file and empties the log, so the old locked key is in neither.
+**How deleting a key erases data.** The originals and vault entries are locked with the document key. Delete the key and they are still on disk, but nobody can ever unlock them. That is called *crypto-shredding*. Because even the locked key could sit in old database pages, we do two more things: SQLite's `secure_delete` setting overwrites deleted content with zeros, and `destroy` ends with a *checkpoint*. SQLite first writes changes into a side file called the write-ahead log; the checkpoint copies them into the main file and empties the log, so the old locked key is in neither. A checkpoint cannot finish while another connection is in the middle of reading, and we will not make everyone wait for it. So `destroy` waits half a second, and if it is still blocked it writes the wipe down in a table (`pending_wipes`). `finish_wipes()` tries again later. The key is already deleted at that point, so the data cannot be opened either way.
 
 ## Tokens: one person, one token
 
@@ -42,7 +42,7 @@ Other kinds are compared by what they mean, and when unsure they differ:
 
 ## The vault
 
-`Vault.save` puts each token's real value in the database, locked with the document's key. The token, the kind and the document id are readable (they are not secret); the value is not. **A full Aadhaar number is never stored**, only `XXXX-XXXX-1094`. Two checks do this: the rules file says `vault: mask` for Aadhaar, and the code also refuses to store a full Aadhaar whatever the file says. Each has its own test. PAN is stored in full, so a permitted person can restore it later; everyone else sees `XXXXX5678X`.
+`Vault.save` puts each token's real value in the database, locked with the document's key. The token, the kind and the document id are readable (they are not secret); the value is not. **A full Aadhaar number is never stored**, only `XXXX-XXXX-1094`. This includes a 12-digit number that a detector labelled just NUMBER or CODE, because the vault does not trust a label. Two checks do this: the rules file says `vault: mask` for Aadhaar, and the code also refuses to store a full Aadhaar whatever the file says. Each has its own test. Saving a document again replaces its entries, so a later run that finds fewer values cannot leave the earlier run's values behind. The entry's kind is part of what the lock protects, so changing it in the database is noticed. PAN is stored in full, so a permitted person can restore it later; everyone else sees `XXXXX5678X`.
 
 ## The rules file
 
@@ -64,7 +64,7 @@ Other kinds are compared by what they mean, and when unsure they differ:
 
 - **Why AES-GCM and not just AES?** GCM detects tampering. Plain AES would hand back garbage without telling us.
 - **What if the nonce repeats?** The attacker can learn the XOR of two messages and forge new ones. Random 12-byte nonces under a per-document key make this negligible.
-- **Where is the master key?** In an environment variable. If it is lost, every document key is unreadable. If it leaks together with the database, everything is readable. A real deployment would use a key service.
+- **Where is the master key?** It will be read from an environment variable (Task 9; the tests pass one in). If it is lost, every document key is unreadable. If it leaks together with the database, everything is readable. A real deployment would use a key service.
 - **Is a deleted original really gone?** The file is removed, and without the key its bytes are noise. Deleting a file does not overwrite its disk blocks, which is why it is sealed in the first place.
 - **Why not a library for names?** The rules are short and we must explain each line. The matcher is about 80 lines.
 - **Can two different people get one token?** Only if their names have the same parts, or initials that fit. Two people with identical names in one document cannot be told apart by anything in the text.

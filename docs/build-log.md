@@ -438,13 +438,38 @@ No test was deleted or loosened. Tests were only added. The guide page and the T
 - Initial values in `config/redaction.yaml`: PERSON, ADDRESS, PLACE, survey and plot numbers, extents, amounts, consumer and meter numbers, PIN code, IFSC, NUMBER and CODE are `token` for both the LLM and the output; PHONE, EMAIL and GSTIN are token for the LLM and `mask` in output; PAN is token for the LLM, `mask` in output, kept in full in the vault; AADHAAR is `remove` for the LLM, `mask` in output, masked in the vault. The same at all four levels, so nothing is shown at PUBLIC that is hidden at RESTRICTED. Easy to loosen per level later.
 - No test was deleted or loosened. `tests/conftest.py` gained fixtures; its plugin line is unchanged.
 
-**Checks that each have their own test** (removing only that check makes a test fail, tried by hand): `secure_delete` (3 tests), the checkpoint in `destroy` (1), the Aadhaar guard in the code (1), the context as associated data (4), write-ahead mode (1). The Aadhaar rule in the file is tested separately in `test_redaction.py`.
+**Checks that each have their own test** (removing only that check makes a test fail, tried by hand): `secure_delete` (4 tests), the checkpoint in `destroy` (1), the Aadhaar guard in the code (1), the context as associated data (4), write-ahead mode (1). The Aadhaar rule in the file is tested separately in `test_redaction.py`.
 
 **Fixes proved**: none. This task adds new code, not a fix.
 
 **Open**
-- `destroy`'s checkpoint can stop early if another connection is in the middle of reading. The key row is already deleted, so the data is unreadable anyway, but the old sealed key might stay in the log until the next checkpoint. Not checked or retried yet.
-- Matching on "spaces, punctuation and case removed" can join two amounts such as `1,000.00` and `100000`. It is the rule as decided; AMOUNT may need to keep the decimal point.
-- The keys are in the database and the master key is read from an environment variable; no key service.
+- (Settled in fix round 1 below.) `destroy`'s checkpoint could stop early while another connection was reading.
+- (Settled in fix round 1 below.) Matching on "spaces, punctuation and case removed" could join different amounts, survey numbers and extents.
+- The master key is not read from anywhere yet: the tests pass one in. Reading it from an environment variable is planned for Task 9. There is no key service.
 - Deleting an original does not overwrite its disk blocks. It is sealed, and expiry later destroys the key.
-- `ruff check tests` reports an import order error in `tests/acceptance/conftest.py` (Task 3 file, not touched here).
+- `ruff check tests` reported an import-order error in `tests/acceptance/conftest.py` (a Task 3 file). Fix round 1 let `ruff --fix` add one blank line there (commit `c00f22e`); nothing else in that file changed.
+
+
+## Task 6, fix round 1
+
+A review of Task 6 found one critical problem, three important ones and some small ones. Each fix has its test written first and its own commit.
+
+| Commit | What was wrong | Test | Proved with `scripts/prove_fix.py` |
+|---|---|---|---|
+| `54840b5` | **Critical.** Two unrelated people got one token. An initial on either side could match a full word on the other, so "S. Murugan" matched "M. Senthil" (S for Senthil, M for Murugan), and the deed line "S. Murugan, S/o M. Selvaraj" gave father and son one token. Now initials open in one direction only within a match, and at least one full word must be exactly the same on both sides. "K. S. Balakrishnan", "Kumar Subramani Balakrishnan" and "Balakrishnan K S" still merge. | the five pairs from the review and the deed line, in `test_tokens.py` | Proved |
+| `4c3c609` | Other kinds merged different values, because all punctuation was removed: survey "12/3" = "1/23", plot "1-23" = "12-3", extent "1.25 acres" = "12.5 acres", amount "1,000.00" = "10,000.0", address "No. 1, 23rd Cross" = "No. 12, 3rd Cross". Now only ID-like kinds ignore every separator. Survey, plot, extent, address and place keep the breaks between groups. Amounts compare their number (`parse_amount`), and fall back to the text if it can't be read. | `test_values_that_differ_only_where_the_groups_break_are_different_values`, `test_the_same_value_written_differently_is_still_one_token` | Proved |
+| `5ed502f` | `destroy` waited 30 seconds for a reader that would not finish, then quietly left the old sealed key in the database file (the checkpoint returned busy). Now the key row is deleted and a row in a new table `pending_wipes` is written in one transaction. The checkpoint waits 0.5 seconds. If it is busy the wipe stays queued, and `KeyRing.finish_wipes()` retries it (the expiry sweeper of Task 19 must call it). | `test_a_reader_that_will_not_finish_does_not_stall_destroy_and_the_wipe_is_finished_later`: `destroy` returns in under 2 seconds, the key is gone at once, and after the reader ends and `finish_wipes` runs the sealed key's bytes are gone | Proved |
+| `af14802` | `Vault.save` used `INSERT OR REPLACE`, so a rerun that found fewer values kept the earlier run's values. It now deletes the document's rows in the same transaction. | `test_saving_a_smaller_book_drops_what_the_earlier_run_kept` | Proved |
+| `c1840bf` | Small fixes in the vault and rules: a 12-digit value labelled NUMBER or CODE was kept in full (now masked like an Aadhaar); `Rule` defaulted to `vault="full"` (now `"mask"`); a value with a lone surrogate raised `UnicodeEncodeError`, which holds the value (now a data-free `ValueError`); the vault's `kind` column was not authenticated (now part of the context). | `test_a_twelve_digit_value_a_detector_called_a_number_is_kept_masked`, `test_the_kind_of_an_entry_cannot_be_changed_in_the_database`, `test_a_rule_made_without_a_vault_setting_masks_in_the_vault`, `test_a_value_that_is_not_valid_text_is_refused_without_quoting_it` | Proved (the four together) |
+| `c00f22e` | A file name with a lone surrogate raised an error that holds the name. A failed save left a stray `<id>.tmp`. Folders were not private and files were not private. Now a data-free `ValueError`, the temp file is removed, folders are 0700 and files (including the database) are 0600. | five tests in `tests/storage/test_files.py` | Proved (the five together) |
+
+**Decisions**
+- The token-matching rule differs from the brief's wording ("matches on the value with spaces, punctuation and case removed" for other kinds). That rule joined digit groups. The reviewed rule is above. When unsure, a value gets a new token.
+- Tests changed: the `or` of two identical conditions in `test_a_name_never_merges_on_a_subset...` was written wrongly (it asserted nothing extra); it now sorts the two tokens and compares them. The surrogate tests were strengthened after they were first written (they now check the error type is a plain `ValueError`). Nothing was deleted or loosened.
+- `12/3` and `12-3` still match each other for survey numbers: only the grouping is kept, not the kind of separator. That is a choice; use a new token if you want the stricter reading.
+
+**Fixes proved**: all six commits above.
+
+**Open**
+- `KeyRing.finish_wipes()` must be called by the expiry sweeper (Task 19). Until then a wipe that was busy waits for the next `destroy` to retry it.
+- Database files made before this change keep their old permissions.
