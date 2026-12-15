@@ -239,15 +239,15 @@ CHECKS = [
     Check(
         "ready needs every model",
         F,
-        "return bool(self.required) and all(name in held for name in self.required)",
-        "return True",
+        "            and all(name in held for name in self.required)",
+        "            and True",
         (f"{TF}::test_a_finder_is_ready_only_when_every_detector_it_requires_is_in_it",),
     ),
     Check(
         "ready needs a model named",
         F,
-        "return bool(self.required) and",
-        "return",
+        "            and bool(self.required)\n",
+        "",
         (f"{TF}::test_a_config_that_names_no_model_is_not_ready",),
     ),
     Check(
