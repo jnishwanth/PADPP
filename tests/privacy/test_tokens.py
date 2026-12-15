@@ -59,6 +59,9 @@ def test_one_person_written_differently_has_one_token(first, second):
         ("L. Kannan", "K. Lakshmi"),
         ("M. S. Kumar", "K. S. Mani"),
         ("A. Basavaraj", "B. Anitha"),
+        # Each of the two rules has a pair that only that rule keeps apart.
+        ("K S", "Kumar Selvam"),  # no full word in common is the only thing wrong here
+        ("K. Murugan Ravi", "R. Murugan Kumar"),  # initials on both sides is the only fault
     ],
 )
 def test_two_different_people_have_two_tokens(first, second):
