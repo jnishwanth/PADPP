@@ -208,9 +208,12 @@ def test_a_finder_never_looks_for_a_model_or_the_network(monkeypatch):
     assert hidden("Consumer No: 6049318275", finder) == ["6049318275"]
 
 
-def test_a_finder_is_ready_unless_it_is_told_a_model_is_missing():
-    assert PiiFinder([]).ready is True
-    assert PiiFinder([], ready=False).ready is False
+def test_a_finder_is_ready_only_when_every_detector_it_requires_is_in_it():
+    """Fail closed: a finder built by hand, with nothing required, is not ready."""
+    assert PiiFinder([]).ready is False
+    assert PiiFinder([IdShapes()]).ready is False
+    assert PiiFinder([IdShapes()], required=["id_shapes"]).ready is True
+    assert PiiFinder([IdShapes()], required=["id_shapes", "gliner"]).ready is False
     assert PiiFinder([IdShapes()]).detectors[0].name == "id_shapes"
 
 
@@ -327,3 +330,169 @@ def test_every_address_in_a_document_is_fully_hidden(finder, template, seed):
     address boxes stay as separate lines on the page, with another box's words between them."""
     text, truth = document_text(template, seed)
     assert share_hidden(text, finder, truth, Kind.ADDRESS) == 1.0
+
+
+# ---- Values the rules never named: what each layer finds must be hidden ----
+# Fake values only: 4111 1111 1111 1111 is a card number that every payment test uses, and an
+# account number starting 0000 is at no real bank (docs/test-data.md).
+
+
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("Card 4111 1111 1111 1111 was charged on the bill.", "4111 1111 1111 1111"),
+        ("Bank account: 0000 2804 1134 with SBI, Salem.", "0000 2804 1134"),
+        ("A/c 0000 2804 1134 with SBI.", "0000 2804 1134"),
+        ("UPI id murugan.s@examplebank was used.", "murugan.s@examplebank"),
+    ],
+)
+def test_a_card_a_bank_account_and_a_upi_id_are_hidden_whole(finder, text, value):
+    assert value in hidden(text, finder)
+
+
+def test_a_date_of_birth_is_hidden_even_when_its_digits_are_allowed(finder):
+    """The rules allow the digits of dates they recognised. A birth date is personal."""
+    text = "Date of birth: 12-05-1980"
+    assert "12-05-1980" in hidden(text, finder, allowed=frozenset({"12051980"}))
+
+
+# ---- The safety net with no model: numbers printed in groups ----
+
+
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("Card 4111 1111 1111 1111 was charged.", "4111 1111 1111 1111"),
+        ("Account 0000 2804 1134 at SBI", "0000 2804 1134"),
+        ("ref 123 456 789 done", "123 456 789"),
+    ],
+)
+def test_a_number_printed_in_groups_is_hidden_as_one_number(text, value):
+    assert hidden(text, PiiFinder([])) == [value]
+
+
+def test_groups_are_one_number_only_when_each_has_three_to_five_digits_and_one_space_joins_them():
+    for text in (
+        "Units 104  3192  1200",  # table columns, two spaces apart
+        "on 17 05 2026 at 5 pm",  # a date written with spaces
+        "Rs 5.80 1020 per 2 units",  # an amount, a number and a count
+        "Sheet 2 of 3, 104 kWh",
+    ):
+        assert hidden(text, PiiFinder([])) == []
+
+
+def test_the_digits_of_a_grouped_number_can_be_allowed_as_a_whole():
+    assert hidden("on 2026 1105", PiiFinder([]), allowed=frozenset({"20261105"})) == []
+
+
+# ---- build_finder: which layers it holds, and when it is ready ----
+
+
+def tools_with(tmp_path, names: str):
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "tools.yaml").write_text(f"pii_detectors: {names}\n")
+    return config
+
+
+class FakeModel:
+    def __init__(self, name):
+        self.name, self.rank = name, Rank.NAME
+
+    def find(self, text, language):
+        return []
+
+
+@pytest.fixture
+def fake_models(monkeypatch, tmp_path):
+    """A models folder with both folders finished, and loaders that make fakes."""
+    import padpp.privacy.finder as module
+    from padpp.setup_models import DONE
+
+    fakes = {}
+    for name, (folder, _) in module.MODEL_DETECTORS.items():
+        (tmp_path / "models" / folder).mkdir(parents=True)
+        (tmp_path / "models" / folder / DONE).write_text("ok")
+        fakes[name] = (folder, lambda models, name=name: FakeModel(name))
+    monkeypatch.setattr(module, "MODEL_DETECTORS", fakes)
+    return tmp_path / "models", fakes
+
+
+def test_the_built_finder_holds_the_id_and_context_layers_and_every_model_in_the_file(
+    fake_models, tmp_path
+):
+    from padpp.privacy.finder import build_finder
+
+    models, _ = fake_models
+    finder = build_finder(models, tools_with(tmp_path, "[gliner, chitragupta]"))
+    assert [d.name for d in finder.detectors] == ["id_shapes", "context", "gliner", "chitragupta"]
+    assert finder.ready is True
+
+
+def test_the_models_the_service_uses_are_the_ones_the_config_names():
+    import yaml
+
+    from padpp.privacy.finder import DEFAULT_CONFIG
+
+    names = yaml.safe_load((DEFAULT_CONFIG / "tools.yaml").read_text())["pii_detectors"]
+    assert names == ["gliner", "chitragupta"]
+
+
+def test_a_model_that_fails_to_load_leaves_the_finder_not_ready(fake_models, tmp_path):
+    import padpp.privacy.finder as module
+
+    models, fakes = fake_models
+    fakes["gliner"] = (fakes["gliner"][0], lambda models: 1 / 0)
+    finder = module.build_finder(models, tools_with(tmp_path, "[gliner, chitragupta]"))
+    assert [d.name for d in finder.detectors] == ["id_shapes", "context", "chitragupta"]
+    assert finder.ready is False
+
+
+def test_a_model_folder_that_is_missing_leaves_the_finder_not_ready(fake_models, tmp_path):
+    import shutil
+
+    import padpp.privacy.finder as module
+
+    models, fakes = fake_models
+    shutil.rmtree(models / fakes["chitragupta"][0])
+    finder = module.build_finder(models, tools_with(tmp_path, "[gliner, chitragupta]"))
+    assert finder.ready is False
+
+
+def test_a_config_that_names_no_model_is_not_ready(fake_models, tmp_path):
+    from padpp.privacy.finder import build_finder
+
+    models, _ = fake_models
+    assert build_finder(models, tools_with(tmp_path, "[]")).ready is False
+
+
+def test_a_config_naming_a_model_we_do_not_have_is_refused(fake_models, tmp_path):
+    from padpp.privacy.finder import build_finder
+
+    models, _ = fake_models
+    with pytest.raises(ValueError, match="pii_detectors"):
+        build_finder(models, tools_with(tmp_path, "[nothing]"))
+
+
+# ---- Each model is really in the built finder ----
+# One value that only GLiNER finds and one that only Chitragupta finds, so that a finder built
+# without either of them fails here and not only in how long it takes.
+
+ONLY_GLINER = ("Person to contact: Machhindra Kamthe, Ward 7, Tumakuru", "Ward 7, Tumakuru")
+ONLY_CHITRAGUPTA = ("मुरुगन सेल्वराज ने भुगतान किया", "मुरुगन सेल्वराज")
+
+
+def without(finder, name):
+    return PiiFinder([d for d in finder.detectors if d.name != name])
+
+
+@pytest.mark.parametrize(
+    "layer,sample", [("gliner", ONLY_GLINER), ("chitragupta", ONLY_CHITRAGUPTA)]
+)
+def test_a_value_only_one_model_finds_is_hidden_by_the_built_finder_and_not_without_it(
+    finder, layer, sample
+):
+    text, value = sample
+    assert [d.name for d in finder.detectors] == ["id_shapes", "context", "gliner", "chitragupta"]
+    assert value in hidden(text, finder)
+    assert value not in hidden(text, without(finder, layer))

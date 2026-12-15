@@ -19,6 +19,8 @@ _VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-/]*(?:[ ]\d{3,}[A-Za-z0-9\-/]*)*")
 _PIN = re.compile(r"(?<!\d)[1-9]\d{5}(?!\d)")
 _BLANK_LINE = re.compile(r"\n\s*\n")
 MIN_DIGITS = 3
+# A survey or plot number may be as short as "45/2" or "13-J": one digit is enough there.
+MIN_DIGITS_FOR = {Kind.SURVEY_NO: 1, Kind.PLOT_NO: 1}
 # A gap this wide, or a tab, is a gap between boxes or cells, not between words.
 _GAP = re.compile(r" {3,}|\t")
 # Page text puts a word where it sat, to within a few characters, so lines of one box begin
@@ -51,6 +53,7 @@ class ContextDetector:
             words = get_language("en")
         found = [
             *_numbers(text, words),
+            *_handles(text, words),
             *_names(text, words),
             *_addresses(text, words),
             *_boxed_addresses(text, words),
@@ -72,8 +75,25 @@ def _numbers(text: str, language: Language) -> list[Finding]:
         for label in labelled.finditer(text):
             start = label.end() + len(re.match(_SEPARATOR, text[label.end() :]).group())
             value = _VALUE.match(text, start)
-            if value and sum(c.isdigit() for c in value.group()) >= MIN_DIGITS:
-                found.append(_finding(Kind[kind_name], value.start(), value.end()))
+            kind = Kind[kind_name]
+            digits = sum(c.isdigit() for c in value.group()) if value else 0
+            if value and digits >= MIN_DIGITS_FOR.get(kind, MIN_DIGITS):
+                found.append(_finding(kind, value.start(), value.end()))
+    return found
+
+
+_HANDLE = re.compile(r"[^\s,;:]+@[^\s,;:]+")
+
+
+def _handles(text: str, language: Language) -> list[Finding]:
+    found = []
+    for kind_name, labels in language.handle_labels.items():
+        labelled = _phrases(labels)
+        for label in labelled.finditer(text) if labelled else ():
+            start = label.end() + len(re.match(_SEPARATOR, text[label.end() :]).group())
+            handle = _HANDLE.match(text, start)
+            if handle:
+                found.append(_finding(Kind[kind_name], handle.start(), handle.end()))
     return found
 
 

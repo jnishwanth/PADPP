@@ -45,14 +45,22 @@ def ensure_models(folder: Path) -> None:
     must not then try to look them up on its own.
     """
     folder = Path(folder)
+    failed = []
     try:
+        # Every model is tried even when an earlier one fails: one that did arrive is one less
+        # to fetch next time.
         for name, fetch in (
             (GLINER_FOLDER, _fetch_gliner),
             (CHITRAGUPTA_FOLDER, _fetch_chitragupta),
         ):
-            _ensure(folder / name, name, fetch)
+            try:
+                _ensure(folder / name, name, fetch)
+            except ModelsUnavailable:
+                failed.append(name)
     finally:
         _go_offline()
+    if failed:
+        raise ModelsUnavailable(f"could not fetch {', '.join(failed)}")
 
 
 def _ensure(target: Path, name: str, fetch) -> None:

@@ -1,8 +1,9 @@
-"""Names, addresses and PIN codes, found by Chitragupta PII.
+"""Names, addresses and IDs, found by Chitragupta PII.
 
-An XLM-RoBERTa-large tagger trained on Indian text. It also tags IDs, but those are left to our
-own ID rules, so that every layer has one job. Its weights are safetensors: numbers only, which
-cannot run code when opened.
+An XLM-RoBERTa-large tagger trained on Indian text. We hide anything any layer finds, so every
+tag it gives is kept, IDs included: it finds card, bank account and UPI numbers that our own
+ID rules do not know. Its weights are safetensors: numbers only, which cannot run code when
+opened.
 """
 
 import warnings
@@ -13,7 +14,24 @@ from padpp.privacy.detectors.base import Rank, quiet_libraries
 from padpp.privacy.detectors.gliner_names import windows
 from padpp.setup_models import CHITRAGUPTA_FOLDER
 
-KINDS = {"PERSON": Kind.PERSON, "ADDRESS": Kind.ADDRESS, "PINCODE": Kind.PINCODE}
+# The model's own tag names, and what each is hidden as. A number with no kind of its own is a
+# NUMBER and a code is a CODE, as for the safety net. A tag that is not here (the model may gain
+# one) is hidden as a CODE: never dropped.
+KINDS = {
+    "PERSON": Kind.PERSON,
+    "ADDRESS": Kind.ADDRESS,
+    "PINCODE": Kind.PINCODE,
+    "PHONE": Kind.PHONE,
+    "EMAIL": Kind.EMAIL,
+    "AADHAAR": Kind.AADHAAR,
+    "PAN": Kind.PAN,
+    "GSTIN": Kind.GSTIN,
+    "IFSC": Kind.IFSC,
+    "BANK_ACCOUNT": Kind.NUMBER,
+    "CARD_NUMBER": Kind.NUMBER,
+    "DOB": Kind.NUMBER,
+}
+UNLISTED = Kind.CODE
 
 
 def load_chitragupta(models: Path):
@@ -48,15 +66,13 @@ class ChitraguptaNames:
                 warnings.simplefilter("ignore")
                 tagged = self.pipe(flat)
             for item in tagged:
-                kind = KINDS.get(item["entity_group"])
-                if kind:
-                    found.append(
-                        Finding(
-                            kind,
-                            start + item["start"],
-                            start + item["end"],
-                            Source.local_model,
-                            float(item["score"]),
-                        )
+                found.append(
+                    Finding(
+                        KINDS.get(item["entity_group"], UNLISTED),
+                        start + item["start"],
+                        start + item["end"],
+                        Source.local_model,
+                        float(item["score"]),
                     )
+                )
         return sorted(found, key=lambda f: (f.start, f.end))

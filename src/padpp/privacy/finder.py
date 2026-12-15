@@ -7,6 +7,7 @@ ends, so findings that overlap are hidden as one stretch, and the stretch takes 
 the most specific layer: IDs, then values the rules read, then context, then names.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,15 +39,22 @@ class _Piece:
 
 
 class PiiFinder:
-    """`ready` is False when a model the service needs is missing. The finder still finds what
+    """`ready` is True only when every detector named in `required` is among the detectors. A
+    finder built with nothing required is not ready: the answer to "may an LLM be called?" is
+    no until someone has said what must be here. A finder that is not ready still finds what
     its other layers can, but the service then sends nothing to an LLM."""
 
-    def __init__(self, detectors: list[Detector], ready: bool = True):
+    def __init__(self, detectors: list[Detector], required: Sequence[str] = ()):
         self.detectors = list(detectors)
-        self.ready = ready
+        self.required = tuple(required)
         self.languages = available_languages()
         self._rank = {d.name: d.rank for d in self.detectors}
         self._engine = build_engine(self.detectors, self.languages)
+
+    @property
+    def ready(self) -> bool:
+        held = {d.name for d in self.detectors}
+        return bool(self.required) and all(name in held for name in self.required)
 
     def find(
         self,
@@ -124,22 +132,21 @@ MODEL_DETECTORS = {
 
 def build_finder(models: Path, config: Path = DEFAULT_CONFIG) -> PiiFinder:
     """The ID rules and the context rules, which need nothing, and the model detectors named in
-    `pii_detectors` of config/tools.yaml, which are loaded from `models`. The finder is not
-    `ready` when one of them is missing or cannot be loaded."""
+    `pii_detectors` of config/tools.yaml, which are loaded from `models`. The finder is `ready`
+    only if every model the file names loaded, and the file names at least one."""
     names = yaml.safe_load((Path(config) / "tools.yaml").read_text("utf-8"))["pii_detectors"]
     detectors: list[Detector] = [IdShapes(), ContextDetector()]
-    ready = True
     for name in names:
         if name not in MODEL_DETECTORS:
             raise ValueError("pii_detectors names a detector we do not have")
         folder, load = MODEL_DETECTORS[name]
         if not (Path(models) / folder / DONE).exists():
-            ready = False
             log_event("detector_unavailable", "warning", error=name)
             continue
         try:
             detectors.append(load(Path(models)))
         except Exception:  # noqa: BLE001  the library's message is not logged
-            ready = False
             log_event("detector_unavailable", "warning", error=name)
-    return PiiFinder(detectors, ready=ready)
+    # What must be here is what the file names, not what happened to load. A file that names no
+    # model requires nothing, and a finder that requires nothing is not ready.
+    return PiiFinder(detectors, required=list(names))

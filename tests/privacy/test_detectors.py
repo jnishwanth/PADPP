@@ -77,6 +77,28 @@ def test_context_finds_the_value_after_its_word(text, kind, value):
     assert (kind, value) in values(ContextDetector(), text)
 
 
+@pytest.mark.parametrize(
+    "text,kind,value",
+    [
+        ("Bank account: 0000 2804 1134 with SBI", Kind.NUMBER, "0000 2804 1134"),
+        ("A/c 0000 2804 1134 with SBI.", Kind.NUMBER, "0000 2804 1134"),
+        ("Savings account 0000280411 at", Kind.NUMBER, "0000280411"),
+        ("Card No 4111 1111 1111 1111 expires", Kind.NUMBER, "4111 1111 1111 1111"),
+        ("Date of birth: 12-05-1980", Kind.NUMBER, "12-05-1980"),
+        ("DOB 12/05/1980.", Kind.NUMBER, "12/05/1980"),
+        ("UPI id murugan.s@examplebank was used.", Kind.CODE, "murugan.s@examplebank"),
+        ("Pay to VPA: kala@examplebank, then", Kind.CODE, "kala@examplebank"),
+    ],
+)
+def test_context_finds_accounts_cards_birth_dates_and_upi_ids_by_their_label(text, kind, value):
+    assert (kind, value) in values(ContextDetector(), text)
+
+
+def test_a_label_with_no_value_after_it_finds_nothing():
+    for text in ("Date of birth: not given", "UPI id is optional", "account of the board"):
+        assert values(ContextDetector(), text) == []
+
+
 def test_context_finds_exactly_the_value_in_the_brief():
     hidden = [t for _, t in values(ContextDetector(), "Consumer No: 6049318275")]
     assert hidden == ["6049318275"]
@@ -204,7 +226,39 @@ def test_a_known_value_inside_a_longer_word_is_not_found():
 
 
 def test_a_known_value_too_short_to_tell_apart_is_not_looked_for():
-    assert values(KnownValues([(Kind.NUMBER, "5"), (Kind.PERSON, "")]), "5 and 55 and 5") == []
+    # One digit, or a name too short to be one, would match far too much.
+    assert values(KnownValues([(Kind.NUMBER, "5"), (Kind.PERSON, "Raj")]), "5 and 55 and Raj") == []
+
+
+def test_a_short_number_the_rules_read_is_hidden_wherever_it_is_printed():
+    """A plot number such as 13-J is a private field of a deed. Four letters and digits is too
+    strict a minimum for it, so a value with a digit needs only three."""
+    text = "Plot No. 13-J and later plot 13-J again, not 113-J or 13-Jx; survey 45/2."
+    known = [(Kind.PLOT_NO, "13-J"), (Kind.SURVEY_NO, "45/2")]
+    assert values(KnownValues(known), text) == [
+        (Kind.PLOT_NO, "13-J"),
+        (Kind.PLOT_NO, "13-J"),
+        (Kind.SURVEY_NO, "45/2"),
+    ]
+
+
+def test_a_short_value_with_no_digit_is_still_not_looked_for():
+    assert values(KnownValues([(Kind.PLACE, "Ooty"), (Kind.PLACE, "Goa")]), "Goa and Ooty") == [
+        (Kind.PLACE, "Ooty")
+    ]
+
+
+@pytest.mark.parametrize(
+    "text,kind,value",
+    [
+        ("Plot No. 13-J, comprised in", Kind.PLOT_NO, "13-J"),
+        ("situated in Survey No. 45/2 of the village", Kind.SURVEY_NO, "45/2"),
+        ("Survey Number: 9063/5A, Salem", Kind.SURVEY_NO, "9063/5A"),
+        ("bearing plot number 218-M.", Kind.PLOT_NO, "218-M"),
+    ],
+)
+def test_context_finds_a_survey_or_plot_number_by_its_label(text, kind, value):
+    assert (kind, value) in values(ContextDetector(), text)
 
 
 def test_known_values_have_the_second_rank():
@@ -316,7 +370,30 @@ def test_chitragupta_gets_pieces_with_no_line_breaks():
     assert "\n" not in sent and "\r" not in sent and len(sent) == len(text)
 
 
-def test_chitragupta_people_addresses_and_pin_codes_are_findings_and_the_rest_is_not():
+# Every tag the model can give, and the kind it is hidden as.
+CHITRAGUPTA_TAGS = {
+    "PERSON": Kind.PERSON,
+    "ADDRESS": Kind.ADDRESS,
+    "PINCODE": Kind.PINCODE,
+    "PHONE": Kind.PHONE,
+    "EMAIL": Kind.EMAIL,
+    "AADHAAR": Kind.AADHAAR,
+    "PAN": Kind.PAN,
+    "GSTIN": Kind.GSTIN,
+    "IFSC": Kind.IFSC,
+    "BANK_ACCOUNT": Kind.NUMBER,
+    "CARD_NUMBER": Kind.NUMBER,
+    "DOB": Kind.NUMBER,
+    "VOTER_ID": Kind.CODE,
+    "PASSPORT": Kind.CODE,
+    "DRIVING_LICENCE": Kind.CODE,
+    "VEHICLE_REG": Kind.CODE,
+    "UPI_ID": Kind.CODE,
+    "IP_ADDRESS": Kind.CODE,
+}
+
+
+def test_chitragupta_keeps_every_tag_it_can_give_because_we_hide_whatever_any_layer_finds():
     text = "a" * 800 + " Murugan Selvaraj, No. 5, Salem - 636455 call 9876543210 " + "b" * 800
     pipe = FakePipe(
         [],
@@ -332,9 +409,24 @@ def test_chitragupta_people_addresses_and_pin_codes_are_findings_and_the_rest_is
         (Kind.PERSON, "Murugan Selvaraj"),
         (Kind.ADDRESS, "No. 5, Salem - 636455"),
         (Kind.PINCODE, "636455"),
+        (Kind.PHONE, "9876543210"),
     ]
     assert all(f.layer is Source.local_model for f in found)
     assert found[0].score == pytest.approx(0.97)
+
+
+@pytest.mark.parametrize("tag,kind", sorted(CHITRAGUPTA_TAGS.items()))
+def test_each_chitragupta_tag_is_hidden_as_its_kind(tag, kind):
+    text = "xx 4111 1111 1111 1111 yy"
+    [found] = ChitraguptaNames(FakePipe([group(3, 22, tag)])).find(text, "en")
+    assert (found.kind, text[found.start : found.end]) == (kind, "4111 1111 1111 1111")
+
+
+def test_a_tag_nobody_listed_is_still_hidden_as_a_code():
+    """A model that gains a tag must not make its findings vanish."""
+    text = "xx NEWTHING12 yy"
+    [found] = ChitraguptaNames(FakePipe([group(3, 13, "SOMETHING_NEW")])).find(text, "en")
+    assert found.kind is Kind.CODE
 
 
 def test_chitragupta_has_the_name_layer_rank():

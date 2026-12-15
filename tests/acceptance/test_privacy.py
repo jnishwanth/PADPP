@@ -44,8 +44,10 @@ def layers():
 
     if not any(MODELS.glob("*")):
         pytest.skip(f"the detector models are not in {MODELS}. Run `uv run padpp` once first.")
-    detectors = build_finder(MODELS).detectors
-    return detectors, PiiFinder
+    built = build_finder(MODELS)
+    # A half-filled models folder must not run these tests with fewer layers and pass.
+    assert built.ready, f"a detector model in {MODELS} is missing or does not load"
+    return built.detectors, PiiFinder
 
 
 def catchers(layers, text: str, value: str) -> set[str]:

@@ -248,11 +248,37 @@ number_labels:
     - meter number
     - meter id
     - meter sl no
-  # A bank account has no kind of its own. It is a number of a kind nobody had listed.
+  SURVEY_NO:
+    - survey no
+    - survey number
+    - sy no
+    - sy.no
+  PLOT_NO:
+    - plot no
+    - plot number
+  # A bank account, a card and a date of birth have no kind of their own. Each is a number of a
+  # kind nobody had listed.
   NUMBER:
     - account no
     - account number
+    - bank account
+    - bank account no
+    - account
     - a/c no
+    - a/c
+    - card no
+    - card number
+    - card
+    - date of birth
+    - dob
+    - d.o.b
+# A label followed by a handle with an @ in it, such as a UPI payment address. Its value has no
+# digits to count, so it has a list of its own.
+handle_labels:
+  CODE:
+    - upi id
+    - upi
+    - vpa
 
 # A person's name follows these. "North by" and the like are in name_alone_triggers: a name
 # after them counts only if it is all that is left on the line, because "North by : Land
