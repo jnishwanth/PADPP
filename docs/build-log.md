@@ -572,3 +572,23 @@ Changes to existing tests: `test_read_document_counts_pages_even_if_the_reader_d
 The reviewer's point was that the lead is an artefact. I checked it, and it is. All three readers have every word of every value (1013 of 1013). Median word box height is 9.0 pt for pdfplumber and 12.2 to 12.3 for pypdfium2 and PyMuPDF. `build_page` groups words into a line when their middles are within half a line height, so the box height changes the grouping, and pdfplumber's shorter boxes happen to keep more addresses in one run. The measure is of the pair (reader, `build_page`). I added two columns marked "not in the rule" to the benchmark output to show this. They take no part in the choice. If a measure only asked whether the words are there, the three would tie, and the rule's second step (permissive licence) would leave pdfplumber and pypdfium2, with speed then favouring pypdfium2 (about 4 times faster). I kept pdfplumber because the rule says so and the ruling was to follow the frozen rule; swapping is one file and one line of config.
 
 **Fixes proved**: the three above.
+
+## Task 7, fix round 2
+
+The memory guard from round 1 was not enough. pdfium's `count_chars` drops text drawn on top of other text and text off the page, but pdfminer keeps it, so 200,000 lines of `(a b) Tj` drawn on one spot (66 KB) read as 9 characters to the guard and then took 9.3 s and 1.5 GB to read (1,000,000 lines: 44 s and 7 GB). And `get_textpage()` builds the whole text page before it counts, so one string of 400 million characters in a 389 KB file cost about 2 GB even though it was refused.
+
+**Fix, commit 0023243**: three cheap checks in `pdf_guard.py`, any of which gives `too_large`, run in this order, none of them building a text page or running pdfminer's layout:
+1. Decompressed content per page, at most 2 MB. Content streams and the forms the page draws (and the forms inside them, to 8 levels deep) are measured with pdfminer's parser, a chunk at a time with `zlib.decompressobj().decompress(chunk, max_length)`, stopping when the limit is passed, so memory stays near the limit. ASCII85 and hex are decoded first (they never grow the data, and reportlab writes ASCII85 over Flate, so every one of our own samples has it). Any other filter, or a chain it does not know, counts as too large. An encrypted file is decrypted before it is measured. A damaged deflate stream counts what could be read, as pdfminer does.
+2. Objects per page, at most 5,000 (`FPDFPage_CountObjects`): each overlapping text object and each drawn form counts.
+3. Characters per page, at most 20,000, which now costs little because it runs last.
+The limits are in `readers/limits.py` (moved out of `document.py`, which still exports `Limits`). The samples have at most 143 objects and 10 KB of content per page.
+
+**Tests (written first)**: `tests/readers/test_pdf_bombs.py` runs each of the reviewer's kinds of file in a process of its own (200,000 and 1,000,000 overlapping lines, 200,000 lines each a little lower, one string of 400 million characters, a form holding 400 million characters) and asks for `too_large`, in under 2 s and under 300 MB. `tests/readers/test_pdf_checks.py` tests each check with the other two set out of the way, and each was seen to fail when only its own check (or decryption, or the ASCII filters) was taken out. `tests/readers/crafted.py` writes the files by hand. The digital samples all pass.
+RED, before the fix, measured with `/usr/bin/time -l`: the overlapping 200,000 file was read in full, 8.5 s and 1.48 GB; the 400 million string was refused but after 1.55 s and 2.1 GB.
+GREEN, after: every crafted file, mine and the reviewer's, is refused in at most 0.04 s with at most 120 MB peak (about 60 MB is the imports). Most are refused by the first check in about 0 s and 60 MB.
+
+**Proof**: `scripts/prove_fix.py --change 0023243 --tests tests/readers/test_pdf_bombs.py tests/readers/test_pdf_checks.py`: proved.
+
+**Changes to existing tests**: `check_pdf` now takes a `Limits` instead of two numbers, so `test_pdf_guard.py` calls it as `check_pdf(data, Limits(max_pages=2))` and `check_pdf(data, Limits())`. The assertions are unchanged. One bug of mine, found by the new tests: my builder first wrote the wrong filter name, so every crafted page looked unmeasurable and the end-to-end tests passed for the wrong reason; fixed before the commit.
+
+**Known risk**: a page can still be expensive in ways these checks miss. For example a small form drawn up to 5,000 times, each time reading as up to 2 MB of content, or very many small objects at the cap, or heavy vector graphics. Task 9's worker should put a time limit on each job, and kill the job if it runs over.

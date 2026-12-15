@@ -1,0 +1,16 @@
+"""The limits on what is read, in one place. Settings may replace them by building their own."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Limits:
+    max_bytes: int = 20 * 1024 * 1024
+    max_pages: int = 30
+    # What one PDF page may hold. Real pages are far below: the samples have at most 143
+    # objects and 10 KB of content, and a full page of small print about 6,000 characters.
+    max_page_objects: int = 5_000
+    max_page_bytes: int = 2 * 1024 * 1024  # of content, once decompressed, forms included
+    max_page_chars: int = 20_000
+    # What a Word file may unpack to. Far above any real one.
+    max_unpacked_bytes: int = 100 * 1024 * 1024

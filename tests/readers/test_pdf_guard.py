@@ -4,13 +4,14 @@ each has its own test."""
 import pytest
 
 from padpp.readers.base import ReadError
+from padpp.readers.document import Limits
 from padpp.readers.pdf_guard import check_pdf
 from tests.readers.test_document import locked_pdf, pdf_with_pages
 
 
 def test_the_guard_refuses_too_many_pages_before_any_page_is_read():
     with pytest.raises(ReadError) as e:
-        check_pdf(pdf_with_pages(3), max_pages=2, max_page_chars=20_000)
+        check_pdf(pdf_with_pages(3), Limits(max_pages=2))
     assert str(e.value) == "too_many_pages"
 
 
@@ -19,5 +20,5 @@ def test_the_guard_refuses_too_many_pages_before_any_page_is_read():
 )
 def test_the_guard_gives_the_same_codes_for_a_locked_or_broken_file(data, code):
     with pytest.raises(ReadError) as e:
-        check_pdf(data, 30, 20_000)
+        check_pdf(data, Limits())
     assert str(e.value) == code and e.value.__cause__ is None
