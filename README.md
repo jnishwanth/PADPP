@@ -122,13 +122,39 @@ uv run pytest --requirements -q     # and a table of each requirement in docs/re
 uv run python -m evaluation.run --with-llm   # accuracy, PII recall, leaks, speed -> evaluation/REPORT.md
 ```
 
-Many tests need the models in `models/` and skip or fail without them. Results:
+Many tests need the models in `models/`. Run `uv run padpp` once first to fetch them, or those
+tests fail. Results, all measured on Nish's Mac (48 GB) on 16 Dec 2026:
 
 | What | Result | Where |
 |---|---|---|
-| PII detector choice (160 texts, 6,422 values) | GLiNER + Chitragupta + ID rules missed 6.2% of values (names 98.9% hidden, IDs 97.6%), wrongly hid 4.2% of other words | benchmarks/results/pii_detectors.md (run 15 Dec 2026) |
+| Test suite, with the models | **3,254 passed, 9 failed**, 1 skipped (15 min 48 s) | `uv run pytest --requirements -q` |
+| Requirements met by tests | **48 of 61** (6 more are met by documents) | docs/requirements.md |
+| Field accuracy, seeds 101-110 (80 documents) | **97.0%** (1,805 of 1,860 fields); type right in 80 of 80 | evaluation/REPORT.md |
+| Finding personal data, same 80 documents | Recall **99.97%** (3,481 of 3,482 values; one PAN missed). Precision 96.0% for people and IDs, 83.9% over every kind (the catch-all NUMBER and CODE kinds over-hide) | evaluation/REPORT.md |
+| Personal values in prompts sent | **0** documents | evaluation/REPORT.md |
+| Time per document (median) | 0.9 s (notice) to 1.5 s (digital bill), 2.5 s (scanned bill), 3.7 s (3-page deed), 10.3 s (5-page scanned deed) | evaluation/REPORT.md |
+| PII detector choice (160 texts, 6,422 values) | GLiNER + Chitragupta + ID rules missed 6.2% of values (names 98.9% hidden, IDs 97.6%, **addresses only 63.8%**), wrongly hid 4.2% of other words | benchmarks/results/pii_detectors.md (run 15 Dec 2026) |
 | OCR engine choice (60 documents) | RapidOCR read 98.4% of values after clean-up, 0.66 s per page | benchmarks/results/ocr_engines.md |
-| Field accuracy and PII precision/recall on seeds 101-110 | **Not measured yet** (needs the models and Splash) | evaluation/REPORT.md |
+
+**Read the accuracy with care.** The 80 documents come from the same generator the rules were
+written for (new seeds, same templates). 97% says the rules read these layouts; it does not say
+how they do on a real bill from another printer. The benchmark's address figure (63.8%, on
+harder, varied texts) is the more honest guide to addresses than the evaluation's 100%.
+
+**The LLM barely ran.** The evaluation was run twice, rules only and with Qwen4-35B-A3B (Q6_K) on
+Splash. The numbers are the same, because the rules filled almost every field: of 11 LLM calls,
+10 (the notices' summaries) were blocked by the final scan and 1 was sent (733 tokens in, 46
+out) and found nothing. Why the summaries were blocked was not looked into.
+
+The 9 failing tests, and why:
+
+- Four come from known, fail-safe limits (DESIGN.md §7): the BESCOM tariff hidden inside a
+  model's address (GW-4, GW-7), a meter date read as a date of birth (COST-1), and a name that
+  runs into the label "Ward" (EXT-1).
+- One is a real fault not yet fixed: one person written two ways gets two tokens (PII-3).
+- Three are bugs in the tests themselves: the metrics test crashes in its own helper on a
+  damaged PDF (OBS-2), and two scans of the no-model sweep run without OCR instead of skipping.
+- One is flaky (about 1 run in 6): a chance match of "31-H" in the SQLite file's bytes.
 
 ## Assumptions
 
@@ -139,7 +165,11 @@ Many tests need the models in `models/` and skip or fail without them. Results:
 
 ## Known limitations
 
-- Accuracy, PII precision/recall, latency and cost have not been measured end to end yet.
+- Accuracy is measured only on synthetic documents from the generator the rules were written
+  for. Addresses are the weakest kind on varied text (63.8% in the detector benchmark).
+- The local LLM path ran, but was asked only once in the evaluation; its effect on accuracy is
+  unmeasured. Notice summaries are blocked by the final scan.
+- The known fail-safe limits and test-side bugs are listed in DESIGN.md §7.
 - Image-level redaction of scans (a bonus item) is not built.
 - The injection guard is a phrase list. Other guards back it up (see DESIGN.md).
 - Classification is by keywords. A document it is unsure of is UNKNOWN, which is never sent to
