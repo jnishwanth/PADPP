@@ -226,7 +226,39 @@ def test_a_known_value_inside_a_longer_word_is_not_found():
 
 
 def test_a_known_value_too_short_to_tell_apart_is_not_looked_for():
-    assert values(KnownValues([(Kind.NUMBER, "5"), (Kind.PERSON, "")]), "5 and 55 and 5") == []
+    # One digit, or a name too short to be one, would match far too much.
+    assert values(KnownValues([(Kind.NUMBER, "5"), (Kind.PERSON, "Raj")]), "5 and 55 and Raj") == []
+
+
+def test_a_short_number_the_rules_read_is_hidden_wherever_it_is_printed():
+    """A plot number such as 13-J is a private field of a deed. Four letters and digits is too
+    strict a minimum for it, so a value with a digit needs only three."""
+    text = "Plot No. 13-J and later plot 13-J again, not 113-J or 13-Jx; survey 45/2."
+    known = [(Kind.PLOT_NO, "13-J"), (Kind.SURVEY_NO, "45/2")]
+    assert values(KnownValues(known), text) == [
+        (Kind.PLOT_NO, "13-J"),
+        (Kind.PLOT_NO, "13-J"),
+        (Kind.SURVEY_NO, "45/2"),
+    ]
+
+
+def test_a_short_value_with_no_digit_is_still_not_looked_for():
+    assert values(KnownValues([(Kind.PLACE, "Ooty"), (Kind.PLACE, "Goa")]), "Goa and Ooty") == [
+        (Kind.PLACE, "Ooty")
+    ]
+
+
+@pytest.mark.parametrize(
+    "text,kind,value",
+    [
+        ("Plot No. 13-J, comprised in", Kind.PLOT_NO, "13-J"),
+        ("situated in Survey No. 45/2 of the village", Kind.SURVEY_NO, "45/2"),
+        ("Survey Number: 9063/5A, Salem", Kind.SURVEY_NO, "9063/5A"),
+        ("bearing plot number 218-M.", Kind.PLOT_NO, "218-M"),
+    ],
+)
+def test_context_finds_a_survey_or_plot_number_by_its_label(text, kind, value):
+    assert (kind, value) in values(ContextDetector(), text)
 
 
 def test_known_values_have_the_second_rank():

@@ -248,6 +248,14 @@ number_labels:
     - meter number
     - meter id
     - meter sl no
+  SURVEY_NO:
+    - survey no
+    - survey number
+    - sy no
+    - sy.no
+  PLOT_NO:
+    - plot no
+    - plot number
   # A bank account, a card and a date of birth have no kind of their own. Each is a number of a
   # kind nobody had listed.
   NUMBER:
