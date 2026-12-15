@@ -26,10 +26,12 @@ the label's horizontal span. The share is the pairs that pass out of all pairs.
 
 Milliseconds per page is the best of three runs of `read_words` over every document.
 
-| reader | licence | values found | label and value on the same line | ms per page | counts |
-|---|---|---|---|---|---|
-| pdfplumber | MIT | 97.4% | 98.9% | 13.0 | 987/1013 values, 267/270 pairs, 50 pages |
-| pypdfium2 | Apache-2.0 or BSD-3-Clause | 96.1% | 98.9% | 3.0 | 973/1013 values, 267/270 pairs, 50 pages |
-| PyMuPDF | AGPL-3.0 or paid | 96.1% | 98.9% | 2.3 | 973/1013 values, 267/270 pairs, 50 pages |
+| reader | licence | values found | label and value on the same line | ms per page | (not in the rule) all words of the value present | (not in the rule) median word box height, points | counts |
+|---|---|---|---|---|---|---|---|
+| pdfplumber | MIT | 97.4% | 98.9% | 13.1 | 100.0% | 9.0 | 987/1013 values, 267/270 pairs, 50 pages |
+| pypdfium2 | Apache-2.0 or BSD-3-Clause | 96.1% | 98.9% | 2.9 | 100.0% | 12.2 | 973/1013 values, 267/270 pairs, 50 pages |
+| PyMuPDF | AGPL-3.0 or paid | 96.1% | 98.9% | 2.5 | 100.0% | 12.3 | 973/1013 values, 267/270 pairs, 50 pages |
 
 **Winner: pdfplumber.** Versions: pdfplumber 0.11.11, pypdfium2 5.15.2, pymupdf 2.2.
+
+The two columns marked 'not in the rule' were added after the first run, to explain why the readers differ, and take no part in the choice. Every reader has every word of every value; the readers differ only in how well `build_page` groups their words into lines, which depends on how tall each reader draws a word's box.

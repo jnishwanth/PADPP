@@ -9,7 +9,9 @@
       "licence": "MIT",
       "values found": "97.4%",
       "label and value on the same line": "98.9%",
-      "ms per page": "13.0",
+      "ms per page": "13.1",
+      "(not in the rule) all words of the value present": "100.0%",
+      "(not in the rule) median word box height, points": "9.0",
       "counts": "987/1013 values, 267/270 pairs, 50 pages"
     },
     {
@@ -17,7 +19,9 @@
       "licence": "Apache-2.0 or BSD-3-Clause",
       "values found": "96.1%",
       "label and value on the same line": "98.9%",
-      "ms per page": "3.0",
+      "ms per page": "2.9",
+      "(not in the rule) all words of the value present": "100.0%",
+      "(not in the rule) median word box height, points": "12.2",
       "counts": "973/1013 values, 267/270 pairs, 50 pages"
     },
     {
@@ -25,9 +29,11 @@
       "licence": "AGPL-3.0 or paid",
       "values found": "96.1%",
       "label and value on the same line": "98.9%",
-      "ms per page": "2.3",
+      "ms per page": "2.5",
+      "(not in the rule) all words of the value present": "100.0%",
+      "(not in the rule) median word box height, points": "12.3",
       "counts": "973/1013 values, 267/270 pairs, 50 pages"
     }
   ],
-  "note": "**Winner: pdfplumber.** Versions: pdfplumber 0.11.11, pypdfium2 5.15.2, pymupdf 2.2."
+  "note": "**Winner: pdfplumber.** Versions: pdfplumber 0.11.11, pypdfium2 5.15.2, pymupdf 2.2.\n\nThe two columns marked 'not in the rule' were added after the first run, to explain why the readers differ, and take no part in the choice. Every reader has every word of every value; the readers differ only in how well `build_page` groups their words into lines, which depends on how tall each reader draws a word's box."
 }

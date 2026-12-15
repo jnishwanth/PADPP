@@ -155,12 +155,33 @@ def pair_found(page: Page, label: str, value: str) -> bool:
     return False
 
 
+def all_words_present(pages_words: list, values: list[str]) -> int:
+    """How many values have every one of their words among the reader's own words, wherever
+    they sit. This does not depend on how `build_page` groups rows."""
+    words = {squash(w.text) for page in pages_words for w in page.words}
+    flat = "".join(squash(w.text) for page in pages_words for w in page.words)
+    return sum(
+        all(squash(part) in words for part in value.split() if squash(part))
+        or squash(value) in flat
+        for value in values
+    )
+
+
+def median_box_height(pages_words: list) -> float:
+    heights = sorted(w.box[3] - w.box[1] for page in pages_words for w in page.words)
+    return heights[len(heights) // 2]
+
+
 def measure(reader) -> dict:
-    found = total = pairs_found = pairs_total = pages = 0
+    found = total = pairs_found = pairs_total = pages = present = 0
+    heights = []
     documents = [(t, s, *draw(t, s)) for t in TEMPLATES for s in SEEDS]
     for template, _seed, data, truth in documents:
-        built = [build_page(p, n, False) for n, p in enumerate(reader.read_words(data), 1)]
+        raw = reader.read_words(data)
+        built = [build_page(p, n, False) for n, p in enumerate(raw, 1)]
         pages += len(built)
+        present += all_words_present(raw, values_of(truth))
+        heights.append(median_box_height(raw))
         f, t = found_in("\n".join(p.text for p in built), values_of(truth))
         found, total = found + f, total + t
         for label, field in LABELS[template]:
@@ -182,6 +203,9 @@ def measure(reader) -> dict:
         "values found": f"{100 * found / total:.1f}%",
         "label and value on the same line": f"{100 * pairs_found / pairs_total:.1f}%",
         "ms per page": f"{1000 * min(runs) / pages:.1f}",
+        # Added after the first run, to explain a result. Not part of the rule.
+        "(not in the rule) all words of the value present": f"{100 * present / total:.1f}%",
+        "(not in the rule) median word box height, points": f"{sorted(heights)[len(heights) // 2]:.1f}",
         "_found": found / total,
         "_ms": min(runs) / pages,
         "_counts": f"{found}/{total} values, {pairs_found}/{pairs_total} pairs, {pages} pages",
@@ -204,7 +228,13 @@ def main() -> None:
     shown = [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows]
     for shown_row, row in zip(shown, rows, strict=True):
         shown_row["counts"] = row["_counts"]
-    note = f"**Winner: {winner['reader']}.** Versions: {versions}."
+    note = (
+        f"**Winner: {winner['reader']}.** Versions: {versions}.\n\n"
+        "The two columns marked 'not in the rule' were added after the first run, to explain "
+        "why the readers differ, and take no part in the choice. Every reader has every word "
+        "of every value; the readers differ only in how well `build_page` groups their words "
+        "into lines, which depends on how tall each reader draws a word's box."
+    )
     save_table("pdf_readers", RULE, shown, note)
     print(note)
     for row in shown:
