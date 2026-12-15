@@ -11,7 +11,7 @@ from pathlib import Path
 
 from padpp.models import Finding, Kind, Source
 from padpp.privacy.detectors.base import Rank, quiet_libraries
-from padpp.privacy.detectors.gliner_names import windows
+from padpp.privacy.detectors.gliner_names import split_to_fit, windows
 from padpp.setup_models import CHITRAGUPTA_FOLDER
 
 # The model's own tag names, and what each is hidden as. A number with no kind of its own is a
@@ -32,6 +32,9 @@ KINDS = {
     "DOB": Kind.NUMBER,
 }
 UNLISTED = Kind.CODE
+# The model reads 512 tokens, the two special ones included, and drops the rest without a word.
+# Dense or noisy text reached 520 tokens in 1,200 characters.
+MAX_TOKENS = 512
 
 
 def load_chitragupta(models: Path):
@@ -54,12 +57,19 @@ class ChitraguptaNames:
     name = "chitragupta"
     rank = Rank.NAME
 
-    def __init__(self, pipe):
+    def __init__(self, pipe, limit: int | None = MAX_TOKENS):
         self.pipe = pipe
+        tokenizer = getattr(pipe, "tokenizer", None)
+        self.fits = (
+            (lambda piece: len(tokenizer(piece)["input_ids"]) <= limit)
+            if limit and tokenizer
+            else (lambda piece: True)
+        )
 
     def find(self, text: str, language: str) -> list[Finding]:
         found = []
-        for start, piece in windows(text):
+        pieces = [part for window in windows(text) for part in split_to_fit(*window, self.fits)]
+        for start, piece in pieces:
             # The same pieces as GLiNER, with line breaks as spaces, one character for one.
             flat = piece.replace("\r", " ").replace("\n", " ")
             with warnings.catch_warnings():

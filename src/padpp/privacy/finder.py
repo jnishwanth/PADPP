@@ -44,10 +44,15 @@ class PiiFinder:
     no until someone has said what must be here. A finder that is not ready still finds what
     its other layers can, but the service then sends nothing to an LLM."""
 
-    def __init__(self, detectors: list[Detector], required: Sequence[str] = ()):
+    def __init__(
+        self,
+        detectors: list[Detector],
+        required: Sequence[str] = (),
+        languages: Path | None = None,
+    ):
         self.detectors = list(detectors)
         self.required = tuple(required)
-        self.languages = available_languages()
+        self.languages = available_languages(languages)
         self._rank = {d.name: d.rank for d in self.detectors}
         self._engine = build_engine(self.detectors, self.languages)
 
@@ -135,7 +140,9 @@ def build_finder(models: Path, config: Path = DEFAULT_CONFIG) -> PiiFinder:
     `pii_detectors` of config/tools.yaml, which are loaded from `models`. The finder is `ready`
     only if every model the file names loaded, and the file names at least one."""
     names = yaml.safe_load((Path(config) / "tools.yaml").read_text("utf-8"))["pii_detectors"]
-    detectors: list[Detector] = [IdShapes(), ContextDetector()]
+    # The words come from the config folder the service was given, not from the one beside the code.
+    words = Path(config) / "languages"
+    detectors: list[Detector] = [IdShapes(words), ContextDetector(words)]
     for name in names:
         if name not in MODEL_DETECTORS:
             raise ValueError("pii_detectors names a detector we do not have")
@@ -149,4 +156,4 @@ def build_finder(models: Path, config: Path = DEFAULT_CONFIG) -> PiiFinder:
             log_event("detector_unavailable", "warning", error=name)
     # What must be here is what the file names, not what happened to load. A file that names no
     # model requires nothing, and a finder that requires nothing is not ready.
-    return PiiFinder(detectors, required=list(names))
+    return PiiFinder(detectors, required=list(names), languages=words)

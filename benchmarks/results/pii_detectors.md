@@ -42,14 +42,16 @@ every text (the sum, for a candidate made of several). Seconds per page are repo
 part in the choice, nor do the shares per kind, the share of address words, or any figure measured
 on the clean text alone.
 
-| candidate | values missed | names hidden | addresses hidden | IDs hidden | other words wrongly hidden | seconds per page | peak memory, MB | (not in the rule) address words hidden | (not in the rule) values missed, clean text only | (not in the rule) values missed, without the spreadsheet |
-|---|---|---|---|---|---|---|---|---|---|---|
-| spaCy only | 2226 of 6422 (34.7%) | 46.2% | 3.5% | 83.6% | 1.49% | 0.01 | 1127 | 52.2% | 32.9% | 46.1% |
-| GLiNER only | 1274 of 6422 (19.8%) | 90.0% | 41.3% | 83.9% | 2.14% | 0.79 | 3923 | 51.4% | 17.7% | 12.5% |
-| Presidio with spaCy and GLiNER | 1254 of 6422 (19.5%) | 90.8% | 42.5% | 83.9% | 3.10% | 0.80 | 5050 | 75.3% | 17.5% | 12.4% |
-| Chitragupta only | 1165 of 6422 (18.1%) | 97.1% | 40.6% | 84.1% | 1.17% | 0.42 | 2868 | 76.7% | 16.9% | 15.9% |
-| GLiNER with Chitragupta | 957 of 6422 (14.9%) | 98.9% | 63.8% | 84.1% | 2.39% | 1.21 | 6790 | 83.8% | 13.5% | 8.0% |
-| All three | 924 of 6422 (14.4%) | 99.0% | 67.8% | 84.1% | 3.30% | 1.22 | 7917 | 91.7% | 12.9% | 7.8% |
-| ID shapes alone (for reference, not a candidate) | 2939 of 6422 (45.8%) | 0.0% | 0.0% | 83.6% | 0.08% | 0.00 | 0 | 11.8% | 44.2% | 68.3% |
+| candidate | values missed | names hidden | addresses hidden | IDs hidden | other words wrongly hidden | seconds per page | peak memory, MB | (not in the rule) address words hidden | (not in the rule) C1 probes hidden by the detectors and ID shapes | (not in the rule) values missed, clean text only | (not in the rule) values missed, without the spreadsheet |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| spaCy only | 2166 of 6422 (33.7%) | 49.7% | 4.1% | 83.7% | 2.20% | 0.02 | 1098 | 54.6% | none | 31.8% | 43.1% |
+| GLiNER only | 1274 of 6422 (19.8%) | 90.0% | 41.3% | 83.9% | 2.14% | 0.89 | 3923 | 51.4% | none | 17.7% | 12.5% |
+| Presidio with spaCy and GLiNER | 1250 of 6422 (19.5%) | 90.7% | 42.6% | 84.0% | 3.69% | 0.91 | 5020 | 75.4% | none | 17.4% | 12.2% |
+| Chitragupta only | 603 of 6422 (9.4%) | 97.1% | 40.7% | 97.6% | 2.97% | 0.44 | 2164 | 76.7% | card, bank account, UPI id, date of birth | 8.9% | 12.4% |
+| GLiNER with Chitragupta | 397 of 6422 (6.2%) | 98.9% | 63.8% | 97.6% | 4.18% | 1.33 | 6087 | 83.8% | card, bank account, UPI id, date of birth | 5.5% | 4.6% |
+| All three | 360 of 6422 (5.6%) | 99.0% | 68.0% | 97.7% | 5.71% | 1.35 | 7185 | 91.8% | card, bank account, UPI id, date of birth | 4.9% | 4.3% |
+| Presidio built-ins with spaCy and GLiNER | 1201 of 6422 (18.7%) | 90.7% | 42.6% | 85.1% | 4.26% | 0.91 | 5464 | 75.6% | card | 16.6% | 12.0% |
+| Presidio built-ins with GLiNER | 1225 of 6422 (19.1%) | 90.0% | 41.3% | 85.0% | 2.71% | 0.89 | 4366 | 51.5% | card | 16.9% | 12.3% |
+| ID shapes alone (for reference, not a candidate) | 2939 of 6422 (45.8%) | 0.0% | 0.0% | 83.6% | 0.08% | 0.00 | 0 | 11.8% | none | 44.2% | 68.3% |
 
 **Winner: GLiNER with Chitragupta.** Versions: presidio-analyzer 2.2.366, spacy 3.8.21, gliner 0.2.30, torch 2.15.0, transformers 5.22.2. Models: en_core_web_lg 3.8.0, knowledgator/gliner-pii-large-v1.0 at f847f54, LatentAILabs/chitragupta-pii-indic at ad42bda. 160 texts. 6422 values, 73626 other words. 0 scored values were printed nowhere in the text (for example, split across two columns) and are in no total.

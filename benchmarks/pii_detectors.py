@@ -76,11 +76,27 @@ on the clean text alone.
 
 # ---- Everything below was written after the rule above was committed ----
 
+# Added below the rule, not in it. The rule is as it was on 2026-12-15 before the first run.
+#
+# 2026-12-15, fix round 1 (after review):
+# - The spaCy candidate now reads the same pieces as every other candidate (1,200 characters,
+#   800 apart, line breaks as spaces). The first run gave it the whole raw text, which the rule
+#   does not allow.
+# - The Chitragupta candidate now keeps every tag the model gives (card, bank account, UPI id,
+#   date of birth, Aadhaar, phone, email, PAN and the rest), as the service does. The first run
+#   kept only person, address and PIN code, which the rule does not say.
+# - A piece over a model's limit (512 tokens for Chitragupta, 768 words for GLiNER) is cut again.
+# - Two candidates were added at the owner's request after the first run: Presidio's own
+#   predefined recognizers (credit card, email, phone, IBAN, IP, URL, Indian vehicle
+#   registration, voter ID and passport) with GLiNER, and with spaCy and GLiNER. They are scored
+#   by the unchanged rule.
+# - The "C1 probes" column is not in the rule and takes no part in the choice.
+
 CACHE = Path(__file__).parent / ".cache"
 MODELS = Path(os.environ.get("PADPP_MODELS_FOLDER", Path(__file__).parents[1] / "models"))
 
 # The detectors that are run on their own. Every candidate is some of these, plus the ID shapes.
-SINGLE = ["spacy", "gliner", "chitragupta"]
+SINGLE = ["spacy", "gliner", "chitragupta", "builtins"]
 CANDIDATES = {
     "spaCy only": ["spacy"],
     "GLiNER only": ["gliner"],
@@ -88,7 +104,17 @@ CANDIDATES = {
     "Chitragupta only": ["chitragupta"],
     "GLiNER with Chitragupta": ["gliner", "chitragupta"],
     "All three": ["spacy", "gliner", "chitragupta"],
+    # Added after the first run, at the owner's request.
+    "Presidio built-ins with spaCy and GLiNER": ["builtins", "spacy", "gliner"],
+    "Presidio built-ins with GLiNER": ["builtins", "gliner"],
 }
+# What the first review found the finished finder leaving visible. Not part of the rule.
+PROBES = [
+    ("card", "Card 4111 1111 1111 1111 was charged on the bill.", "4111 1111 1111 1111"),
+    ("bank account", "Bank account: 0000 2804 1134 with SBI, Salem.", "0000 2804 1134"),
+    ("UPI id", "UPI id murugan.s@examplebank was used.", "murugan.s@examplebank"),
+    ("date of birth", "Date of birth: 12-05-1980", "12-05-1980"),
+]
 NO_MODEL = "ID shapes alone (for reference, not a candidate)"
 
 
@@ -105,6 +131,11 @@ def run_detector(name: str, texts: list[str], queue) -> None:
 
         detector = GlinerNames(load_gliner(MODELS))
         find = lambda text: [(f.start, f.end) for f in detector.find(text, "en")]
+    elif name == "builtins":
+        from benchmarks.candidates.presidio_builtins import PresidioBuiltins
+
+        detector = PresidioBuiltins()
+        find = lambda text: [(f.start, f.end) for f in detector.find(text, "en")]
     else:
         from padpp.privacy.detectors.chitragupta_names import ChitraguptaNames, load_chitragupta
 
@@ -116,14 +147,16 @@ def run_detector(name: str, texts: list[str], queue) -> None:
     seconds = time.perf_counter() - start
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     # macOS counts bytes and Linux kilobytes.
-    queue.put((spans, seconds, peak / (1 if sys.platform == "darwin" else 1024) / 2**20))
+    probes = [find(text) for _, text, _ in PROBES]
+    queue.put((spans, seconds, peak / (1 if sys.platform == "darwin" else 1024) / 2**20, probes))
 
 
 def spans_of(name: str, texts: list[str], fresh: bool) -> dict:
     """One detector over every text, from the cache if it is there."""
     CACHE.mkdir(exist_ok=True)
     path = CACHE / f"pii_{name}.json"
-    key = [len(texts), sum(map(len, texts))]
+    # "v2": the detectors changed in fix round 1, so a cache from the first run is not used.
+    key = [len(texts), sum(map(len, texts)), "v2"]
     if path.exists() and not fresh:
         cached = json.loads(path.read_text("utf-8"))
         if cached["key"] == key:
@@ -132,11 +165,33 @@ def spans_of(name: str, texts: list[str], fresh: bool) -> dict:
     queue = context.Queue()
     child = context.Process(target=run_detector, args=(name, texts, queue))
     child.start()
-    spans, seconds, megabytes = queue.get(timeout=7200)
+    spans, seconds, megabytes, probes = queue.get(timeout=7200)
     child.join()
-    result = {"key": key, "spans": spans, "seconds": seconds, "megabytes": megabytes}
+    result = {
+        "key": key,
+        "spans": spans,
+        "seconds": seconds,
+        "megabytes": megabytes,
+        "probes": probes,
+    }
     path.write_text(json.dumps(result), "utf-8")
     return result
+
+
+def probes_caught(runs: list[dict] | None) -> str:
+    """Which of the probes (see PROBES) the candidate's detectors and the ID shapes hide whole."""
+    caught = []
+    for n, (name, text, value) in enumerate(PROBES):
+        hidden = bytearray(len(text))
+        for found in find_ids(text):
+            hidden[found.start : found.end] = b"\1" * (found.end - found.start)
+        for run in runs or []:
+            for start, end in run["probes"][n]:
+                hidden[start:end] = b"\1" * (end - start)
+        at = text.index(value)
+        if all(hidden[at : at + len(value)]):
+            caught.append(name)
+    return ", ".join(caught) or "none"
 
 
 def measure(label: str, documents, ids, runs: list[dict] | None) -> dict:
@@ -165,6 +220,7 @@ def measure(label: str, documents, ids, runs: list[dict] | None) -> dict:
         "seconds per page": f"{sum(r['seconds'] for r in runs or []) / pages:.2f}",
         "peak memory, MB": f"{sum(r['megabytes'] for r in runs or []):.0f}",
         "(not in the rule) address words hidden": f"{100 * score.address_words[0] / score.address_words[1]:.1f}%",
+        "(not in the rule) C1 probes hidden by the detectors and ID shapes": probes_caught(runs),
         "(not in the rule) values missed, clean text only": (
             f"{100 * clean_score.missed()[0] / clean_score.missed()[1]:.1f}%"
         ),

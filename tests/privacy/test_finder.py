@@ -389,9 +389,14 @@ def test_the_digits_of_a_grouped_number_can_be_allowed_as_a_whole():
 
 
 def tools_with(tmp_path, names: str):
+    import shutil
+
+    from padpp.privacy.finder import DEFAULT_CONFIG
+
     config = tmp_path / "config"
     config.mkdir()
     (config / "tools.yaml").write_text(f"pii_detectors: {names}\n")
+    shutil.copytree(DEFAULT_CONFIG / "languages", config / "languages")
     return config
 
 
@@ -496,3 +501,39 @@ def test_a_value_only_one_model_finds_is_hidden_by_the_built_finder_and_not_with
     assert [d.name for d in finder.detectors] == ["id_shapes", "context", "gliner", "chitragupta"]
     assert value in hidden(text, finder)
     assert value not in hidden(text, without(finder, layer))
+
+
+def test_a_name_at_the_end_of_a_dense_piece_is_found_by_the_real_models(finder):
+    """1,100 characters of short noisy words are over 700 tokens, and Chitragupta reads 512.
+    Without the cut, the name at the end is dropped by it without a word."""
+    text = ("0l 5S 8B rn e1 " * 200)[:1100] + " Murugan Selvaraj."
+    chitragupta = next(d for d in finder.detectors if d.name == "chitragupta")
+    found = chitragupta.find(text, "en")
+    assert "Murugan Selvaraj" in [text[f.start : f.end] for f in found]
+
+
+# ---- The words come from the config folder the finder is given ----
+
+
+def test_the_finder_reads_its_words_from_the_config_folder_it_is_given(fake_models, tmp_path):
+    """The service is given a config folder (PADPP_CONFIG_FOLDER). A label added there must be
+    heard, whatever sits beside the code."""
+
+    from padpp.privacy.finder import DEFAULT_CONFIG, build_finder
+
+    models, _ = fake_models
+    config = tools_with(tmp_path, "[gliner, chitragupta]")
+    english = config / "languages" / "en.yaml"
+    words = english.read_text("utf-8")
+    assert "  CONSUMER_NO:\n    - consumer no\n" in words
+    english.write_text(
+        words.replace(
+            "  CONSUMER_NO:\n    - consumer no\n",
+            "  CONSUMER_NO:\n    - zzkundennummer\n    - consumer no\n",
+            1,
+        ),
+        "utf-8",
+    )
+    text = "zzkundennummer: 4821"
+    assert hidden(text, build_finder(models, config)) == ["4821"]
+    assert hidden(text, build_finder(models, DEFAULT_CONFIG)) == []

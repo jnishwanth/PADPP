@@ -5,6 +5,7 @@ Every word it looks for is in config/languages/, so a new language needs a file 
 
 import re
 import unicodedata
+from pathlib import Path
 
 from padpp.languages import Language, get_language
 from padpp.models import Finding, Kind, Source
@@ -59,11 +60,15 @@ class ContextDetector:
     name = "context"
     rank = Rank.CONTEXT
 
+    def __init__(self, languages: Path | None = None):
+        # The folder of language files the service was given. None is the one beside the code.
+        self.languages = languages
+
     def find(self, text: str, language: str) -> list[Finding]:
         try:
-            words = get_language(language)
+            words = get_language(language, self.languages)
         except KeyError:
-            words = get_language("en")
+            words = get_language("en", self.languages)
         found = [
             *_numbers(text, words),
             *_handles(text, words),

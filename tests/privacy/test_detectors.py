@@ -1,5 +1,6 @@
 """The detectors one by one. The models are replaced by fakes except in the tests that say so."""
 
+import itertools
 import subprocess
 import sys
 
@@ -462,6 +463,101 @@ def test_a_tag_nobody_listed_is_still_hidden_as_a_code():
 
 def test_chitragupta_has_the_name_layer_rank():
     assert ChitraguptaNames(FakePipe()).rank is Rank.NAME
+
+
+# ---- A piece longer than a model can read is cut again, never silently left unread ----
+
+
+def test_a_piece_that_does_not_fit_is_cut_in_two_that_overlap_and_cover_all_of_it():
+    from padpp.privacy.detectors.gliner_names import split_to_fit
+
+    text = " ".join(f"w{n:03d}" for n in range(200))  # 200 words
+    parts = split_to_fit(100, text, lambda piece: len(piece.split()) <= 30)
+    assert all(len(piece.split()) <= 30 for _, piece in parts)
+    assert all(text[start - 100 : start - 100 + len(piece)] == piece for start, piece in parts)
+    covered = set()
+    for start, piece in parts:
+        covered |= set(range(start - 100, start - 100 + len(piece)))
+    assert covered == set(range(len(text)))
+    # Two neighbours share a stretch, so that a name cut at the edge of one is whole in the other.
+    assert all(
+        a_end > b_start
+        for (a_start, a), (b_start, _) in itertools.pairwise(parts)
+        for a_end in [a_start + len(a)]
+    )
+
+
+def test_a_piece_that_fits_is_left_whole_and_a_single_word_is_never_cut_forever():
+    from padpp.privacy.detectors.gliner_names import split_to_fit
+
+    assert split_to_fit(0, "short text", lambda piece: True) == [(0, "short text")]
+    assert split_to_fit(0, "x" * 50, lambda piece: False)  # ends, though nothing ever fits
+
+
+class CountingPipe(FakePipe):
+    """Reads at most `limit` words of a piece, as a model with a token limit does: the rest is
+    never seen, and it says so only by what it does not find."""
+
+    def __init__(self, limit, *answers):
+        super().__init__(*answers)
+        self.limit = limit
+        self.tokenizer = lambda piece: {"input_ids": piece.split()}
+
+    def __call__(self, text):
+        self.asked.append(text)
+        seen = " ".join(text.split()[: self.limit])
+        return (
+            [group(text.index("Murugan"), text.index("Murugan") + 7, "PERSON")]
+            if "Murugan" in seen
+            else []
+        )
+
+
+def test_chitragupta_is_never_given_a_piece_over_its_token_limit():
+    """The model drops what is past 512 tokens without a word. A dense piece is cut again."""
+    text = " ".join(["0l"] * 400) + " Murugan Selvaraj"  # 1,200 characters of short words
+    pipe = CountingPipe(limit=50)
+    found = ChitraguptaNames(pipe, limit=50).find(text, "en")
+    assert all(len(piece.split()) <= 50 for piece in pipe.asked)
+    assert [text[f.start : f.end] for f in found] == ["Murugan"]
+
+
+def test_chitragupta_without_a_limit_shows_the_loss_this_guards_against():
+    text = " ".join(["0l"] * 400) + " Murugan Selvaraj"
+    assert ChitraguptaNames(CountingPipe(limit=50), limit=None).find(text, "en") == []
+
+
+class WordLimitModel:
+    class config:
+        max_len = 40
+
+    def __init__(self):
+        self.asked = []
+
+    def predict_entities(self, text, labels, threshold):
+        self.asked.append(text)
+        seen = text.split()[: self.config.max_len]
+        return (
+            [
+                {
+                    "start": text.index("Murugan"),
+                    "end": text.index("Murugan") + 7,
+                    "label": "name",
+                    "score": 0.9,
+                    "text": "x",
+                }
+            ]
+            if "Murugan" in seen
+            else []
+        )
+
+
+def test_gliner_is_never_given_more_words_than_its_limit():
+    text = " ".join(["0l"] * 300) + " Murugan Selvaraj"
+    model = WordLimitModel()
+    found = GlinerNames(model).find(text, "en")
+    assert all(len(piece.split()) <= 40 for piece in model.asked)
+    assert [text[f.start : f.end] for f in found] == ["Murugan"]
 
 
 # ---- The real models ----
