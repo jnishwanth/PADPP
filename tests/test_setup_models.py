@@ -98,3 +98,15 @@ def test_the_second_model_is_fetched_even_when_the_first_fails(tmp_path, monkeyp
         ensure_models(tmp_path)
     assert fakes == ["chitragupta"]
     assert (tmp_path / setup_models.CHITRAGUPTA_FOLDER / setup_models.DONE).exists()
+
+
+def test_fetching_draws_no_progress_bar(tmp_path, fakes):
+    """OBS-1: a progress bar is not a JSON line. It is switched off for the library that draws it."""
+    from huggingface_hub.utils import are_progress_bars_disabled, enable_progress_bars
+
+    enable_progress_bars()
+    try:
+        ensure_models(tmp_path)
+        assert are_progress_bars_disabled()
+    finally:
+        enable_progress_bars()

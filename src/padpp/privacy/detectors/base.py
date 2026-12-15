@@ -8,6 +8,12 @@ from typing import Protocol
 
 from padpp.models import Finding
 
+# torch's distributed code logs a note when it is imported, through a handler of torch's own on
+# standard error: "Redirects are currently not supported in MacOs". It is not JSON (OBS-1) and
+# says nothing about a document. This file is imported before torch is, and the level of a
+# logger that is set before the import survives it.
+logging.getLogger("torch.distributed.elastic.multiprocessing.redirects").setLevel(logging.CRITICAL)
+
 
 class Rank(IntEnum):
     """Which layer a finding comes from. When findings overlap, the lower number gives the kind.
@@ -44,6 +50,14 @@ _NOISY = ("transformers", "gliner", "presidio-analyzer", "spacy", "torch", "hugg
 def quiet_libraries() -> None:
     for name in _NOISY:
         logging.getLogger(name).setLevel(logging.CRITICAL)
+    # A progress bar is not a JSON line either (OBS-1).
+    os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    from huggingface_hub.utils import disable_progress_bars
+
+    disable_progress_bars()
+    from transformers.utils import logging as transformers_logging
+
+    transformers_logging.disable_progress_bar()  # "Loading weights", drawn by tqdm
     # Tokenizers starts threads, then warns about them when the process forks.
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     for category in (FutureWarning, DeprecationWarning, UserWarning):

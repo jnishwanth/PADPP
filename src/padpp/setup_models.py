@@ -46,6 +46,10 @@ def ensure_models(folder: Path) -> None:
     """
     folder = Path(folder)
     failed = []
+    # A progress bar is not a JSON line (OBS-1).
+    from huggingface_hub.utils import disable_progress_bars
+
+    disable_progress_bars()
     try:
         # Every model is tried even when an earlier one fails: one that did arrive is one less
         # to fetch next time.

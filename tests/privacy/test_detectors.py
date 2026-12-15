@@ -536,3 +536,38 @@ def test_each_model_loads_with_no_network_and_an_empty_cache(models, tmp_path, l
     assert done.stdout.strip().endswith("loaded")
     cache = tmp_path / "empty-cache"
     assert not cache.exists() or not any(cache.rglob("*"))
+
+
+def test_loading_the_finder_prints_only_json_lines(models, tmp_path):
+    """OBS-1: every line the service writes is JSON. Loading a model draws a progress bar, and
+    torch prints a note about redirects. Neither holds text, and neither is JSON."""
+    import json
+
+    script = (
+        "from pathlib import Path\n"
+        "from padpp.logs import setup\n"
+        "setup()\n"
+        "from padpp.privacy.finder import build_finder\n"
+        f"finder = build_finder(Path({str(models)!r}))\n"
+        "finder.find('Paid by Murugan Selvaraj, residing at No. 14, Kamarajar Street, Chennai')\n"
+    )
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "HF_HOME": str(tmp_path / "empty-cache"),
+        "HF_HUB_OFFLINE": "1",
+        "TRANSFORMERS_OFFLINE": "1",
+        "HOME": str(tmp_path),
+        "VIRTUAL_ENV": "",
+    }
+    done = subprocess.run(
+        [sys.executable, "-c", script],
+        check=False,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=900,
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert done.stdout == ""
+    for line in done.stderr.splitlines():
+        json.loads(line)  # a progress bar or a note is not JSON, and fails here
