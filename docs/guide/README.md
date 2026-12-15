@@ -12,6 +12,7 @@ Read the pages in order. Later tasks add a line to the list below.
 2. [Rules that rarely change: amounts, words, dates](02-rules-that-rarely-change.md)
 3. [One bill, end to end](03-one-bill-end-to-end.md) (so far: storage, reading, bill rules, running the service)
 4. [Finding personal data](04-finding-personal-data.md)
+5. [The LLM gateway](05-the-llm-gateway.md) (the one place an LLM is asked, and why it blocks when unsure)
 
 ## Other places to look
 
