@@ -1,0 +1,21 @@
+# Tamil Nadu Power Distribution Corporation, printed as TNPDCL (formerly TANGEDCO). Only what
+# differs from the common labels in config/languages/en.yaml.
+board_name: TANGEDCO
+state: Tamil Nadu
+
+recognise:
+  - Tamil Nadu Power Distribution
+  - TANGEDCO
+  - TNPDCL
+
+labels:
+  consumer_number: [Service Connection Number]
+  consumer_name: [Name]
+  service_address: [Address]
+  tariff_category: [Tariff applied]
+  previous_reading: [Initial reading]
+  current_reading: [Final reading]
+  subsidy: [Govt subsidy]
+
+# Printed as a dash (tax) or not printed at all (arrears). Never asked of an LLM.
+not_charged: [taxes, arrears]

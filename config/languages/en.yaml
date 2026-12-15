@@ -89,9 +89,56 @@ months:
   december: 12
   dec: 12
 
-# Words that label a field on a document, by document type and then field.
-# Bills and deeds add theirs in later tasks.
-labels: {}
+# A word at the start of a line that means the amount is taken off: "Less: Govt subsidy 1,040.00".
+deduction_words:
+  - less
+
+# Words between the two dates of a period, as in "17-05-2026 to 17-06-2026". A dash also works.
+range_words:
+  - to
+  - till
+  - until
+
+# Words that suggest a document is of a type, with a weight each. The classifier adds up the
+# weights of the words it finds. Every word here must be a whole word or phrase of the text.
+keywords:
+  eb_bill:
+    electricity: 3
+    "energy charges": 3
+    kwh: 2
+    "units consumed": 2
+    "net payable": 2
+    tariff: 2
+    "consumer no": 2
+    "service connection": 2
+    meter: 1
+    "due date": 1
+    reading: 1
+
+# Words that label a field on a document, by document type and then field. Each list is tried
+# longest first, after the labels in the board's own file (config/boards/). A board file adds
+# the labels that only that board uses, so this list holds only what many boards share.
+labels:
+  eb_bill:
+    consumer_number: [Consumer No, Consumer Number, Consumer ID, Customer ID, Customer No]
+    consumer_name: [Consumer Name, Name of Consumer, Name of the Consumer, Customer Name]
+    service_address: [Service Address, Consumer Address, Supply Address, Address of Consumer]
+    billing_period: [Billing Period, Bill Period, Period of Bill]
+    billing_period_start: [Period From, Billing Period From, From Date]
+    billing_period_end: [Period To, Billing Period To, To Date]
+    bill_date: [Bill Date, Invoice Date, Date of Issue, Date of Bill]
+    due_date: [Due Date, Last Date of Payment, Pay By]
+    units_consumed: [Units Consumed, Consumption, Total Units, Units]
+    previous_reading: [Previous Reading, Opening Reading, Old Reading]
+    current_reading: [Current Reading, Present Reading, Closing Reading, New Reading]
+    tariff_category: [Tariff Category, Tariff]
+    fixed_charges: [Fixed Charges, Fixed Charge, Demand Charges]
+    energy_charges: [Energy Charges, Energy Charge]
+    taxes: [Electricity Tax, Electricity Duty, Taxes, Tax]
+    other_charges: [Other Charges]
+    subsidy: [Subsidy, Subsidy Amount]
+    arrears: [Arrears, Arrear, Previous Arrears]
+    total_amount: [Net Payable Amount, Net Payable, Total Amount Payable, Amount Payable, Total Amount Due, Total Amount]
 
 # Words printed beside an ID that say what it is. The ID rules use them to trust a PAN, GSTIN
 # or IFSC written in lower case, to read letters that OCR mistook for digits (only after an

@@ -36,8 +36,11 @@ def read_text():
 def copy_boards(tmp_path):
     """A copy of config/boards in a temp folder, with more boards added as `{name: contents}`."""
 
+    count = []
+
     def copy(folder: Path | None = None, extra: dict[str, dict] | None = None) -> Path:
-        target = (folder or tmp_path) / "boards"
+        count.append(1)
+        target = (folder or tmp_path) / f"boards{len(count)}"
         shutil.copytree(CONFIG / "boards", target)
         for name, contents in (extra or {}).items():
             (target / f"{name}.yaml").write_text(yaml.safe_dump(contents), encoding="utf-8")

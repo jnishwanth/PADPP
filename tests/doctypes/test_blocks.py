@@ -77,7 +77,7 @@ def test_right_aligned_lines_join_by_their_right_edge():
         run("PERUNDURAI, ERODE - 638052", 400, 2, right=True),
         run("L0074471178961193", 400, 3.5, right=True),  # the next row, too far below
     )
-    assert texts(below(page, "FLAT A1,")) == [
+    assert texts(below(page, "FLAT A1, VAIGAI ENCLAVE, NO. 4/6,")) == [
         "THENDRAL NAGAR 2ND STREET,",
         "PERUNDURAI, ERODE - 638052",
     ]
@@ -100,3 +100,23 @@ def test_a_page_without_boxes_joins_nothing():
 
     page = text_page("12 MAIN ROAD,\nTOWN - 560066")
     assert lines_below(page, 0, len("12 MAIN ROAD,")) == []
+
+
+def test_a_row_label_between_the_label_column_and_the_line_ends_the_block():
+    # The next row of a box is "Invoice No" and its value, set against the same right edge.
+    page = page_of(
+        run("Address", 300, 0),
+        run("FLAT A1, VAIGAI ENCLAVE,", 500, 0, right=True),
+        run("PERUNDURAI, ERODE - 638052", 500, 1, right=True),
+        run("Invoice No", 300, 2),
+        run("L0074471178961193", 500, 2, right=True),
+    )
+    cell = "FLAT A1, VAIGAI ENCLAVE,"
+    start = page.text.index(cell)
+    assert texts(lines_below(page, start, start + len(cell))) == [
+        "PERUNDURAI, ERODE - 638052",
+        "L0074471178961193",
+    ]
+    assert texts(lines_below(page, start, start + len(cell), column_from=300)) == [
+        "PERUNDURAI, ERODE - 638052"
+    ]

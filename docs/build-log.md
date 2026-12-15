@@ -592,3 +592,43 @@ GREEN, after: every crafted file, mine and the reviewer's, is refused in at most
 **Changes to existing tests**: `check_pdf` now takes a `Limits` instead of two numbers, so `test_pdf_guard.py` calls it as `check_pdf(data, Limits(max_pages=2))` and `check_pdf(data, Limits())`. The assertions are unchanged. One bug of mine, found by the new tests: my builder first wrote the wrong filter name, so every crafted page looked unmeasurable and the end-to-end tests passed for the wrong reason; fixed before the commit.
 
 **Known risk**: a page can still be expensive in ways these checks miss. For example a small form drawn up to 5,000 times, each time reading as up to 2 MB of content, or very many small objects at the cap, or heavy vector graphics. Task 9's worker should put a time limit on each job, and kill the job if it runs over.
+
+## Task 8: Bill rules
+
+**Added**
+- `models.py`: `Field(value, confidence, source, kind=None, needs_review=False)` and `Issue(code, fields)`.
+- `src/padpp/doctypes/base.py`: `FieldSpec` (with an optional `shape`, and `read`), `parse_value`, the `DocTypeHandler` protocol.
+- `src/padpp/doctypes/labels.py`: `find_labelled`, `label_spans`, `span_confidence`. `src/padpp/doctypes/blocks.py`: `lines_below`, `span_box` (joins wrapped lines by word boxes).
+- `src/padpp/doctypes/eb_bill/`: `handler.py` (`EbBill`), `boards.py` (reads `config/boards/*.yaml`), `checks.py`. `HANDLERS` in `doctypes/__init__.py`.
+- `src/padpp/confidence.py`: `base_confidence`, `after_checks`, `gaps`, `ASK_LLM`, `REVIEW`, `LLM_CAP`.
+- `config/boards/bescom.yaml`, `config/boards/tangedco.yaml`. Bill labels, keywords and the "less" and period words in `config/languages/en.yaml`; `languages.py` reads three new keys (`deduction_words`, `range_words`, `keywords`).
+- Guide: a section on bills in `docs/guide/03-one-bill-end-to-end.md`.
+
+**Accuracy** (own fake bills): seeds 1 to 10, every field: BESCOM 200/200, Tamil Nadu 200/200. Seeds 11 to 100: 1,800/1,800 each. Every ADDRESS in `truth.pii` comes out as one value with single spaces. No check raised an issue on any of these 200 bills. This is the generator's layout, which I read while writing the rules, so it is a weak measure; see "Open".
+
+**Tests added**: `tests/doctypes/` (`test_eb_bill.py`, `test_labels.py`, `test_blocks.py`, `test_base.py`) and `tests/test_confidence.py`: the brief's nine tests, plus the field-by-field truth test for seeds 1 to 10 on both boards, the joined address test, label edge cases (case, missing spaces, cell start, longer words, below a heading, "Less"), board file errors that must not quote the file, sums, `not_charged`, rounding limits, the date checks, the made-up board of BILL-2 read by its one file, no board name or label in the code, and no forbidden imports in `doctypes/`. Seen failing first: 169 failed and 13 passed against stubs that raise `NotImplementedError` (commit `613be9d`), then green.
+
+**Decisions**
+- A label counts only at the start of a cell (line start, or after two or more spaces). The brief says labels allow missing spaces and ignore case; it did not say this, but without it "Tax" matched "Interest on Tax" and a sentence.
+- Wrapped addresses are joined by box position, with two rules: same left edge, or same right edge (the Tamil Nadu address is set against the right). The brief and the lead said "the same left edge". The Tamil Nadu box is right-aligned, so the left edge alone joins nothing. The right-edge rule needed a second guard, because the next row's value ("Invoice No") has the same right edge: a line is not joined if another cell starts between the label's left edge and the line's own.
+- `parse_value` takes a `FieldSpec.shape` for text so that a neighbouring label is not read as a value.
+- `board_name` and `state` are optional (not "required"), so an unknown board is not a gap an LLM is asked about. `other_charges`, `subsidy` and `arrears` are optional, as the brief says.
+- `gaps()` leaves out fields that `handler.not_charged(fields)` lists. `EbBill.not_charged` reads the board from the `board_name` field.
+- Warnings (`meter_went_backwards`) flag `needs_review` but do not lower confidence. Failed checks multiply by 0.55 once per field, however many checks name it.
+- `base_confidence` for an LLM source is the word figure capped at 0.7.
+- The meter multiplying factor (MF) is ignored: the bills here have 1.
+
+**Changed existing test**: `tests/test_languages.py::test_english_has_the_words_later_tasks_rely_on` asserted `en.labels == {}` (written for the time before bills). It now asserts the labels are for `eb_bill` only. Not loosened: the file now holds labels, as the test's own comment in `en.yaml` said it would. Nothing else was changed or deleted.
+
+**Checks that each have their own test** (turned off one at a time by hand, 14 changes, each caught by a test written for that check): the vertical gap and the column guard, the right-edge rule and the left-edge rule in `blocks.py`; the cell-start rule, the longer-word rule and the column overlap below a heading in `labels.py`; the `not_charged` skip (separately from the dash not being a number), the "less" sign, the all-or-nothing sum; the 1.00 limit in both directions; the 0.55; the backwards meter.
+
+**Fixes proved**: none this task (new code, not a fix).
+
+**Merged Task 7's branch twice** (the second time for its PDF guard fix, `ceeb13d`). The first merge needed the conflict in `uv.lock`, `pyproject.toml`, `docs/build-log.md` and the guide settled by hand (both sides kept).
+
+**Open**
+- The acceptance tests BILL-1 and BILL-2 stay `@pending("Task 9")`. I could not run them (no service yet); the made-up Demo Vidyut board is read correctly by the rules alone (`test_the_made_up_board_of_the_acceptance_test_is_read_from_its_one_file`), and BILL-1's comparison (restored values equal truth) holds field by field in `test_reads_every_field`.
+- Only two layouts were seen, both made by our generator. A real bill will differ. The held-out board of the design is the real test.
+- English labels only. Another language is another file under `config/languages/` (and board files that may need labels per language).
+- Scans (Task 15): the rules read scan text with `Source.ocr_rule` and 0.9 times word confidence, tested with a made-up scan page, but not on real OCR output.
+- A sum of lines is all or nothing: if one of BESCOM's two "other charges" lines is lost, the field is `None`, not a partial figure.

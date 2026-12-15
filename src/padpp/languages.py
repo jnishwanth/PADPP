@@ -25,6 +25,12 @@ class Language:
     id_words: dict[str, frozenset[str]] = field(default_factory=dict)
     # States and union territories. A PIN code often follows one: "Chennai, Tamil Nadu 600001".
     states: frozenset[str] = frozenset()
+    # A word at the start of a line that means "take this off": "Less: Govt subsidy".
+    deduction_words: frozenset[str] = frozenset()
+    # Words between the two dates of a period: "17-05-2026 to 17-06-2026".
+    range_words: frozenset[str] = frozenset()
+    # Words that suggest a document type, with a weight each, by type: {eb_bill: {kwh: 2}}.
+    keywords: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 def get_language(code: str, folder: Path | None = None) -> Language:
@@ -60,6 +66,11 @@ def _build(data: dict) -> Language:
         date_words=_words(data.get("date_words")),
         ordinal_suffixes=_words(data.get("ordinal_suffixes")),
         states=_words(data.get("states")),
+        deduction_words=_words(data.get("deduction_words")),
+        range_words=_words(data.get("range_words")),
+        keywords={
+            str(kind): _numbers(words) for kind, words in (data.get("keywords") or {}).items()
+        },
         id_words={str(kind): _words(words) for kind, words in (data.get("id_words") or {}).items()},
     )
 

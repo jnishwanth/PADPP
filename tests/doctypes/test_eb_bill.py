@@ -448,3 +448,44 @@ def test_no_forbidden_imports_in_doctypes():
     )
     for path in root.rglob("*.py"):
         assert not forbidden.search(path.read_text(encoding="utf-8")), path.name
+
+
+def test_the_made_up_board_of_the_acceptance_test_is_read_from_its_one_file(copy_boards, read):
+    # The same board and bill that BILL-2 uses from outside. Here only the rules are tried.
+    from tests.acceptance.test_reading import DEMO_BOARD, demo_bill
+    from tests.helpers import as_json
+
+    sample = demo_bill(1)
+    assert "DEMO" not in {f.value for f in EB.extract(read(sample)).values()}
+    handler = EbBill(copy_boards(extra={"demo": DEMO_BOARD}))
+    got = {name: as_json(name, f.value) for name, f in handler.extract(read(sample)).items()}
+    assert got == sample.truth.fields
+
+
+def _board_without(copy_boards, key):
+    """The Tamil Nadu board file with one key taken out, in a folder of its own."""
+    boards = copy_boards()
+    path = boards / "tangedco.yaml"
+    data = yaml.safe_load(path.read_text())
+    del data[key]
+    path.write_text(yaml.safe_dump(data))
+    return boards
+
+
+def test_a_dash_is_no_amount_even_when_the_board_file_does_not_say_so(copy_boards, read):
+    # Two things keep taxes empty on this bill: the file's not_charged list, and the dash not
+    # being a number. Each has its own test, so the list is taken out here.
+    handler = EbBill(_board_without(copy_boards, "not_charged"))
+    assert handler.extract(read(make("bill_tangedco", 1)))["taxes"].value is None
+
+
+def test_not_charged_keeps_a_field_empty_even_if_something_looks_like_its_value(
+    copy_boards, read_text
+):
+    boards = copy_boards()
+    text = "TNPDCL\nElectricity tax        45.00\nArrears    10.00\nSubsidy   5.00"
+    got = EbBill(boards).extract(read_text(text))
+    assert got["taxes"].value is None and got["arrears"].value is None
+    assert got["subsidy"].value == Decimal("5.00"), "only the listed fields are left empty"
+    bare = EbBill(_board_without(copy_boards, "not_charged")).extract(read_text(text))
+    assert bare["taxes"].value == Decimal("45.00") and bare["arrears"].value == Decimal("10.00")
