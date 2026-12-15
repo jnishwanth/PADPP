@@ -11,12 +11,13 @@ from padpp import setup_models
 from padpp.readers import ocr_models
 from padpp.readers.base import ReadError
 from padpp.readers.ocr_rapidocr import Engine
-from tests.readers.conftest import MODELS
+from tests.ocr_models import MODELS, skip_without_ocr_models
 
 BLANK = np.full((200, 600), 255, np.uint8)
 
 
 def copy_models(tmp_path):
+    skip_without_ocr_models()
     for name in ocr_models.OCR_MODELS:
         shutil.copy(MODELS / name, tmp_path / name)
     return tmp_path

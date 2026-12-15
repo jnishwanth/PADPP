@@ -61,7 +61,6 @@ an assertion.
 import base64
 import hashlib
 import json
-import os
 import re
 import secrets
 import shutil
@@ -75,9 +74,9 @@ from pathlib import Path
 import pytest
 
 from synthetic.generate import Sample
+from tests.ocr_models import MODELS, needs_ocr, skip_without_ocr_models
 from tests.plugin import REPO
 
-MODELS = Path(os.environ.get("PADPP_MODELS_FOLDER", REPO / "models"))
 ROLES = ("viewer", "privileged", "admin")
 FINISHED = ("completed", "failed")
 
@@ -237,6 +236,8 @@ class Service:
         return self.http.get(path, headers=self.headers(role))
 
     def post(self, data: bytes, name: str, role: str | None = "viewer"):
+        if needs_ocr(data):
+            skip_without_ocr_models()
         files = {"file": (name, data)}
         return self.http.post("/documents", files=files, headers=self.headers(role))
 
