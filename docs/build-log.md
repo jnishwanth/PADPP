@@ -1560,3 +1560,23 @@ against its traceback and, where needed, run again with the models and a probe o
   the service an empty folder, so the scan could not be read, while the skip checked the real
   folder. Nothing personal was written. The test's folder now links the OCR files when the tests
   have them (still no detector model), and the skip is unchanged for a machine without them.
+- **Scoring (B3 of the review).** `samples/notice_circular.truth.json` has `summary: null`, and
+  `evaluation/score.py` counted any summary as wrong against it ("notice summary wrong 10 of 10").
+  `field_scores` now skips a summary the truth has none for (other null truths are still scored,
+  so a value invented for an empty field stays wrong). Test: `tests/test_score.py`. REPORT.md was
+  not rerun (it needs the models): the notice, `all` and summary numbers are marked "to be
+  re-measured".
+- **Tokens per call.** The report divided tokens by all 11 audited calls, 10 of which were blocked
+  before anything was sent. It now divides by the calls sent (`_calls_section` in
+  `evaluation/run.py`, tests in `tests/test_evaluation_report.py`). REPORT.md was corrected by hand
+  for that line ("per call sent: 733 in, 46 out").
+- **Documents.** README (RAM and download size, skip against fail without models, the definition
+  of "96.0% precision", how many prompts were sent, the sample reply's origin); REPORT (the
+  spreadsheet is counted, matching is lenient); test-data.md (no held-out bill is in the
+  repository); requirements.md (the last column is a build step, read by `tests/plugin.py`);
+  DESIGN section 7 (PII-3 fixed, test-side bugs fixed); stale "Task N" and plan references in
+  the decision record, `readers/base.py` and `tests/acceptance/conftest.py`.
+- **`scripts/prove_checks_task11.py`.** Six of its 26 checks no longer matched the code
+  (searched.py, pipeline.py three times, cleaner.py, worker.py). Their patterns were updated, and
+  each was run by hand (change applied, the named tests run, change undone): all fail, as they
+  should. `tests/test_prove_checks.py` now guards this table too.
