@@ -61,14 +61,23 @@ def label_spans(page: Page, label: str) -> Iterator[tuple[int, int, bool]]:
 
 
 def find_labelled(
-    page: Page, labels: list[str], accept: Callable[[str], bool] | None = None
+    page: Page,
+    labels: list[str],
+    accept: Callable[[str], bool] | None = None,
+    last_in_run: bool = False,
 ) -> LabelHit | None:
     """The value of the first label in the list that has one. `accept` says whether a cell can
-    be the value; without it a value must hold a digit."""
+    be the value; without it a value must hold a digit.
+
+    A row with a quantity and a rate before the amount ("Fixed Charges  2  150  300.00") has
+    several acceptable cells. With `last_in_run` the value is the last of the first run of
+    accepted cells, which is the amount. A cell that is not accepted ends the run, so a box
+    beside the row ("Balance as of ...  3,200.00") is not reached.
+    """
     accept = accept or (lambda raw: bool(_HAS_DIGIT.search(raw)))
     for label in labels:
         for start, end, taken_off in label_spans(page, label):
-            hit = _value_right(page, start, end, label, accept) or _value_below(
+            hit = _value_right(page, start, end, label, accept, last_in_run) or _value_below(
                 page, start, end, accept
             )
             if hit:
@@ -93,7 +102,9 @@ def _cells(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
         yield found.start(), found.end()
 
 
-def _value_right(page: Page, start, end, label: str, accept) -> tuple[str, int, int, float] | None:
+def _value_right(
+    page: Page, start, end, label: str, accept, last_in_run: bool
+) -> tuple[str, int, int, float] | None:
     text = page.text
     line_end = text.find("\n", end)
     line_end = len(text) if line_end < 0 else line_end
@@ -101,14 +112,21 @@ def _value_right(page: Page, start, end, label: str, accept) -> tuple[str, int, 
     # "No." ends with a point that is the label's, not the value's.
     if label[-1:].isalpha() and text[at : at + 1] == ".":
         at += 1
+    best = None
     for cell_start, cell_end in _cells(text, at, line_end):
         raw = text[cell_start:cell_end]
         if lead := _SEPARATOR.match(raw):
             raw = raw[lead.end() :]
         if raw and accept(raw):
-            cell_start = cell_end - len(raw)
-            return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end)
-    return None
+            best = (raw, cell_end - len(raw), cell_end)
+            if not last_in_run:
+                break
+        elif best:
+            break
+    if best is None:
+        return None
+    raw, cell_start, cell_end = best
+    return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end)
 
 
 def _value_below(page: Page, start, end, accept) -> tuple[str, int, int, float] | None:

@@ -118,3 +118,36 @@ def test_the_headings_of_a_board_are_known_too(copy_boards):
     got = {n: f.value for n, f in handler.extract(page).items()}
     assert got["consumer_name"] is None
     assert got["tariff_category"] == "LT-1"
+
+
+# ---- 3. Rows with a quantity and a rate before the amount ----
+
+
+def test_a_charge_with_quantity_and_rate_columns_takes_the_amount_at_the_end():
+    got = read(
+        [(50, "Fixed Charges"), (200, "2"), (260, "150"), (330, "300.00")],
+        [(50, "Energy Charges"), (200, "104"), (260, "5.80"), (330, "603.20")],
+        [(50, "Tax"), (330, "81.29")],
+    )
+    assert got["fixed_charges"] == Decimal("300.00")
+    assert got["energy_charges"] == Decimal("603.20")
+    assert got["taxes"] == Decimal("81.29")
+
+
+def test_a_unit_word_between_the_quantity_and_the_amount_does_not_stop_the_search():
+    got = read([(50, "Energy Charges"), (200, "104 kWh"), (280, "5.80"), (350, "603.20")])
+    assert got["energy_charges"] == Decimal("603.20")
+
+
+def test_a_box_beside_the_charge_is_not_part_of_its_row():
+    got = read(
+        [
+            (50, "Energy charges (HSN 2716)"),
+            (230, "2,152.90"),
+            (330, "Balance as of 01-04-2026"),
+            (480, "3,200.00"),
+        ],
+        [(50, "Fixed charges"), (230, "0.00"), (330, "Interest credited"), (480, "184.32")],
+    )
+    assert got["energy_charges"] == Decimal("2152.90")
+    assert got["fixed_charges"] == Decimal("0.00")

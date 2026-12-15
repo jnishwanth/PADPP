@@ -164,7 +164,9 @@ class EbBill:
 
     def _hit(self, page: Page, spec: FieldSpec, labels: list[str]):
         lang = _code(page.language)
-        hit = find_labelled(page, labels, self._accepts(spec.read, page))
+        hit = find_labelled(
+            page, labels, self._accepts(spec.read, page), last_in_run=spec.value_type == "amount"
+        )
         if hit is None:
             return None
         value = spec.read(hit.raw, lang)
