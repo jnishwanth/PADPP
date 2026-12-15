@@ -20,6 +20,7 @@ _KNOWN_KEYS = {
     "not_charged",
     "sums",
     "name_and_address",
+    "max_address_lines",
 }
 
 
@@ -35,6 +36,8 @@ class Board:
     sums: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # A label with the name on the line below it and the address on the lines after that.
     name_and_address: tuple[str, ...] = ()
+    # An address longer than this is cut here and flagged. None means the handler's default.
+    max_address_lines: int | None = None
 
 
 def load_boards(folder: Path | None, field_names: set[str]) -> list[Board]:
@@ -85,6 +88,7 @@ def _read(path: Path, names: set[str]) -> Board:
         not_charged,
         sums,
         _strings(data.get("name_and_address") or []),
+        _lines(data.get("max_address_lines")),
     )
 
 
@@ -92,3 +96,11 @@ def _strings(value) -> tuple[str, ...]:
     if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
         raise ValueError
     return tuple(value)
+
+
+def _lines(value) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 20:
+        raise ValueError
+    return value

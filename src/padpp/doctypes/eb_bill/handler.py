@@ -48,6 +48,9 @@ FIELDS = (
     FieldSpec("arrears", "amount", required=False),
     FieldSpec("total_amount", "amount"),
 )
+# A wrapped address is at most this many lines, unless the board's file says otherwise. A longer
+# block has probably run into something else, so it is cut here and flagged.
+MAX_ADDRESS_LINES = 4
 # How far to trust a value a rule is unsure of: below ASK_LLM (0.6), so the field is a gap.
 DOUBTFUL = 0.5
 # How far to trust a value that may be only part of what is printed. Below REVIEW (0.75), so a
@@ -323,13 +326,15 @@ class EbBill:
                 if cut or not box
                 else block_below(page, *first, column_from=column, stop=starts)
             )
-            more = block.segments
+            limit = (board.max_address_lines if board else None) or MAX_ADDRESS_LINES
+            more = block.segments[: limit - 1]
             joined = _joined(
                 [raw, *(s.text for s in more)],
                 [hit.confidence, *(s.confidence for s in more)],
                 page,
             )
-            return replace(joined, unverified=box is None, doubtful=cut or block.shortened)
+            long = len(block.segments) > len(more)
+            return replace(joined, unverified=box is None, doubtful=cut or block.shortened or long)
         return None
 
     def _stacked(self, pages: list[Page], board: Board):
@@ -350,10 +355,13 @@ class EbBill:
                     named = _NAME.fullmatch(first) is not None
                     name = _joined([first], [lines[0].confidence], page) if named else None
                     rest = lines[1:] if named else lines
+                    limit = board.max_address_lines or MAX_ADDRESS_LINES
+                    long = len(rest) > limit
+                    rest = rest[:limit]
                     address = (
                         replace(
                             _joined([s.text for s in rest], [s.confidence for s in rest], page),
-                            doubtful=block.shortened,
+                            doubtful=block.shortened or long,
                         )
                         if rest
                         else None

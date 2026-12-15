@@ -477,3 +477,110 @@ def test_a_block_that_ends_by_distance_is_not_flagged():
     got = stacked("FLAT 4, GREEN APARTMENTS,", "BENGALURU - 560001", tail=[(6, [(50, "Tariff")])])
     assert got["service_address"].value == "FLAT 4, GREEN APARTMENTS, BENGALURU - 560001"
     assert not got["service_address"].needs_review
+
+
+# ---- R2. A block longer than usual, or running into a row of label and value ----
+
+ADDRESS = "FLAT 4, GREEN APARTMENTS, BENGALURU - 560001"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        [(50, "Sanctioned Load (kW)"), (250, "2.00")],
+        [(50, "Meter ID"), (250, "ZZ123")],
+        [(50, "GSTIN"), (250, "29ABCDE1234F1Z5")],
+        [(50, "RR No."), (250, "ZZ83798")],
+        [(50, "Bill No."), (250, "0006659527")],
+        [(50, "Phone"), (250, "9000000001")],
+    ],
+)
+def test_a_tight_row_of_label_and_value_below_the_address_is_not_the_address(row):
+    got = extract(
+        [BESCOM],
+        [HEAD],
+        [(50, "ASHA RAO")],
+        [(50, "FLAT 4, GREEN APARTMENTS,")],
+        [(50, "BENGALURU - 560001")],
+        row,
+    )
+    settled(got["service_address"], ADDRESS)
+    assert got["service_address"].value == ADDRESS and got["service_address"].needs_review
+
+
+def test_an_address_line_with_another_column_beside_it_is_still_joined():
+    # BESCOM prints "Sanctioned Load (kW) 2.00" in the next column, on the address's own row.
+    got = extract(
+        [BESCOM],
+        [HEAD],
+        [(50, "ASHA RAO"), (300, "Type"), (400, "Domestic")],
+        [(50, "FLAT 4, GREEN APARTMENTS,"), (300, "Tariff"), (400, "LT-1")],
+        [(50, "BENGALURU - 560001"), (300, "Sanctioned Load (kW)"), (440, "2.00")],
+    )
+    assert got["service_address"].value == ADDRESS and not got["service_address"].needs_review
+
+
+def test_a_block_over_the_line_limit_keeps_its_first_lines_and_is_flagged():
+    lines = [f"LINE {n}," for n in range(1, 8)]
+    got = stacked(*lines)
+    assert got["service_address"].value == "LINE 1, LINE 2, LINE 3, LINE 4,"
+    assert got["service_address"].needs_review and got["service_address"].confidence < ASK_LLM
+
+
+def test_a_block_of_exactly_the_limit_is_not_flagged():
+    got = stacked("LINE 1,", "LINE 2,", "LINE 3,", "LINE 4,")
+    assert got["service_address"].value == "LINE 1, LINE 2, LINE 3, LINE 4,"
+    assert not got["service_address"].needs_review
+
+
+def test_a_same_line_address_is_limited_too():
+    rows = [
+        [(50, "Service Address"), (250, "LINE 1,")],
+        *([(250, f"LINE {n},")] for n in range(2, 8)),
+    ]
+    got = extract(*rows)
+    assert got["service_address"].value == "LINE 1, LINE 2, LINE 3, LINE 4,"
+    assert got["service_address"].needs_review
+
+
+def test_a_board_file_sets_its_own_line_limit(copy_boards):
+    from padpp.doctypes.eb_bill import EbBill
+
+    boards = copy_boards(
+        extra={
+            "demo": {
+                "board_name": "DEMO",
+                "state": "Goa",
+                "recognise": ["Demo Vidyut"],
+                "name_and_address": ["Pata"],
+                "max_address_lines": 2,
+            }
+        }
+    )
+    page = doc(
+        [(50, "Demo Vidyut")],
+        [(50, "Pata")],
+        [(50, "ASHA RAO")],
+        *([(50, f"LINE {n},")] for n in range(1, 5)),
+    )
+    got = EbBill(boards).extract(page)
+    assert got["service_address"].value == "LINE 1, LINE 2,"
+    assert got["service_address"].needs_review
+
+
+@pytest.mark.parametrize("limit", [0, -1, "four", 2.5, True])
+def test_a_wrong_line_limit_in_a_board_file_is_refused(limit, copy_boards):
+    from padpp.doctypes.eb_bill import EbBill
+
+    boards = copy_boards(
+        extra={
+            "demo": {
+                "board_name": "DEMO",
+                "state": "Goa",
+                "recognise": ["Demo"],
+                "max_address_lines": limit,
+            }
+        }
+    )
+    with pytest.raises(ValueError):
+        EbBill(boards)

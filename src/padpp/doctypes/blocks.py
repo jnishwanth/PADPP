@@ -124,6 +124,12 @@ def block_below(
             break
         if candidate[0].box[1] - bottom > max_gap:
             break
+        # A cell that is followed at once by a lone number or ID is a label with its value
+        # ("Meter ID  ZZ123"), however it is worded. It is not a line of the block.
+        at = cells.index(candidate)
+        if at + 1 < len(cells) and _lone_value(cells[at + 1], page):
+            shortened = True
+            break
         ends_here = False
         if stop is not None:
             cut = next(
@@ -151,6 +157,11 @@ def _pitch(page: Page, height: float) -> float:
     tops = sorted({round(min(w.box[1] for _, w in row), 1) for row in _rows(page)})
     steps = [b - a for a, b in pairwise(tops) if b - a > 0.3 * height]
     return median(steps) if steps else 0.0
+
+
+def _lone_value(cell: list[Word], page: Page) -> bool:
+    """A single word that holds a digit, as a number or an ID does."""
+    return len(cell) == 1 and any(c.isdigit() for c in cell[0].text)
 
 
 def _words_in(page: Page, start: int, end: int) -> list[Word]:
