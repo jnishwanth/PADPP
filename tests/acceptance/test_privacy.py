@@ -19,6 +19,7 @@ EXAMPLES = [
     ("The receipt quotes ABCDE1234F and was paid in cash.", "ABCDE1234F"),  # an ID, no label
     ("Send the copy to kayalvizhi.e@example.com today.", "kayalvizhi.e@example.com"),
     ("The land was bought from Basavaraj Hiremath last year.", "Basavaraj Hiremath"),  # no label
+    ("Meter No. 4821 was read on the 5th.", "4821"),  # a short number only a label gives away
     ("Thiru. Vetrivel, S/o. Chinnasamy, aged about 58 years", "Chinnasamy"),  # after S/o
     (
         "residing at No. 14, Kamarajar Street, Velachery, Chennai - 600042, hereinafter called",
@@ -54,14 +55,12 @@ def catchers(layers, text: str, value: str) -> set[str]:
 
 
 @req("PII-1")
-@pending("Task 10")
 def test_every_example_is_found_by_a_layer_on_its_own(layers):
     for text, value in EXAMPLES:
         assert catchers(layers, text, value), f"no single layer finds {value!r}"
 
 
 @req("PII-1")
-@pending("Task 10")
 def test_with_any_one_layer_off_the_others_still_find_their_examples(layers):
     detectors, finder = layers
     for off in detectors:
@@ -72,14 +71,12 @@ def test_with_any_one_layer_off_the_others_still_find_their_examples(layers):
 
 
 @req("PII-1")
-@pending("Task 10")
 def test_at_least_two_layers_each_find_something_no_other_finds(layers):
     only = [catchers(layers, text, value) for text, value in EXAMPLES]
     assert len({next(iter(names)) for names in only if len(names) == 1}) >= 2
 
 
 @req("PII-1")
-@pending("Task 10")
 def test_a_value_the_rules_found_is_hidden_with_no_detector_at_all(layers):
     _, finder = layers
     nothing = finder([])
