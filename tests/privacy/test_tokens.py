@@ -170,3 +170,41 @@ def test_initials_expand_one_way_and_need_one_full_word_in_common():
     assert b.token_for(Kind.PERSON, "Balakrishnan K S") == a
     # Two names with only initials in common are not the same person either.
     assert b.token_for(Kind.PERSON, "K. S.") not in (a,)
+
+
+@pytest.mark.parametrize(
+    "kind, first, second",
+    [
+        (Kind.SURVEY_NO, "12/3", "1/23"),
+        (Kind.SURVEY_NO, "S.No. 123/4A", "S.No. 12/34A"),
+        (Kind.PLOT_NO, "1-23", "12-3"),
+        (Kind.EXTENT, "1.25 acres", "12.5 acres"),
+        (Kind.AMOUNT, "1,000.00", "10,000.0"),
+        (Kind.ADDRESS, "No. 1, 23rd Cross", "No. 12, 3rd Cross"),
+        (Kind.PLACE, "Pettai 1 2", "Pettai 12"),
+    ],
+)
+def test_values_that_differ_only_where_the_groups_break_are_different_values(kind, first, second):
+    b = TokenBook("d1")
+    assert b.token_for(kind, first) != b.token_for(kind, second)
+
+
+@pytest.mark.parametrize(
+    "kind, first, second",
+    [
+        (Kind.SURVEY_NO, "S.No. 123/4A", "s no 123/4a"),
+        (Kind.EXTENT, "1.25 Acres", "1.25 acres"),
+        (Kind.AMOUNT, "1,000.00", "1000"),
+        (Kind.AMOUNT, "Rs. 1,00,000/-", "100000.00"),
+        (Kind.AMOUNT, "1,000.00", "\u20b91,000"),
+    ],
+)
+def test_the_same_value_written_differently_is_still_one_token(kind, first, second):
+    b = TokenBook("d1")
+    assert b.token_for(kind, first) == b.token_for(kind, second)
+
+
+def test_an_amount_that_cannot_be_read_is_compared_as_text():
+    b = TokenBook("d1")
+    assert b.token_for(Kind.AMOUNT, "about ten") == b.token_for(Kind.AMOUNT, "About  Ten")
+    assert b.token_for(Kind.AMOUNT, "about ten") != b.token_for(Kind.AMOUNT, "about tens")

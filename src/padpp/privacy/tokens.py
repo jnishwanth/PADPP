@@ -7,6 +7,7 @@ unsure, a value gets a new token: an extra token costs nothing, a wrong merge mi
 import unicodedata
 
 from padpp.models import Kind
+from padpp.values.numbers import parse_amount
 
 
 def _parts(value: str) -> list[str]:
@@ -64,6 +65,36 @@ def _pair_up(a: list[str], b: list[str], used: list[bool], shared_full_word: boo
     return False
 
 
+# Kinds that are one run of letters and digits, so spaces, dashes and slashes mean nothing.
+_ID_LIKE = {
+    Kind.AADHAAR,
+    Kind.PAN,
+    Kind.GSTIN,
+    Kind.IFSC,
+    Kind.PHONE,
+    Kind.EMAIL,
+    Kind.PINCODE,
+    Kind.CONSUMER_NO,
+    Kind.METER_NO,
+    Kind.NUMBER,
+    Kind.CODE,
+}
+
+
+def _key(kind: Kind, value: str) -> str:
+    """What two spellings of one non-person value have in common. When unsure, they differ."""
+    if kind == Kind.AMOUNT:
+        amount = parse_amount(value)
+        if amount is not None:
+            return format(amount.normalize(), "f")  # "1,000.00" and "1000" are one amount
+    parts = _parts(value)
+    if kind in _ID_LIKE:
+        return "".join(parts) or value.strip()
+    # Survey numbers, plots, extents, addresses: "12/3" and "1/23" are different places, so
+    # the breaks between groups of characters stay.
+    return " ".join(parts) or value.strip()
+
+
 class TokenBook:
     """The tokens of one document, and the real value behind each."""
 
@@ -79,7 +110,7 @@ class TokenBook:
             parts = _parts(value)
             if parts:
                 return self._person(value, parts)
-        key = (kind, "".join(_parts(value)) or value.strip())
+        key = (kind, _key(kind, value))
         if key in self._by_key:
             return self._by_key[key]
         token = self._new(kind, value, [])

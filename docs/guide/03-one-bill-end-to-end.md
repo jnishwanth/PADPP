@@ -27,9 +27,18 @@ This page covers the third milestone. Its goal is to take one electricity bill a
 
 `TokenBook` hands out `<PERSON_1>`, `<PERSON_2>`, and so on, counting each kind separately.
 
-For people, the same name parts in any order, ignoring case and punctuation, are the same person: "K. Murugan" and "MURUGAN K". A single letter is an **initial** and fits any part starting with it: "K. S. Balakrishnan" and "Balakrishnan K S" fit, as does "Kumar Subramani Balakrishnan". We never merge on a subset: "Murugan" and "Murugan Selvaraj" can be two people, so they get two tokens. If an initial could mean two people already in the book, it gets its own new token. A wrong merge mixes two people up; an extra token costs nothing.
+For people, the same name parts in any order, ignoring case and punctuation, are the same person: "K. Murugan" and "MURUGAN K". A single letter is an **initial**. It may stand for a full word that starts with that letter, but under two rules:
 
-Other kinds (consumer numbers, addresses) match when the text is the same once spaces, punctuation and case are removed.
+1. **One direction only.** In one comparison, the initials of one name open into the full words of the other, never both ways round. Otherwise "S. Murugan" and "M. Senthil" would match (S for Senthil, M for Murugan), and so would a father and son in "S. Murugan, S/o M. Selvaraj".
+2. **One full word in common.** At least one full word must be exactly the same on both sides. Names that share only initials never merge.
+
+So "K. S. Balakrishnan", "Kumar Subramani Balakrishnan" and "Balakrishnan K S" are one person, but "A. Basavaraj" and "B. Anitha" are two. We never merge on a subset either: "Murugan" and "Murugan Selvaraj" can be two people. If a new spelling fits two people already in the book, it gets its own token. A wrong merge mixes two people up; an extra token costs nothing.
+
+Other kinds are compared by what they mean, and when unsure they differ:
+
+- IDs (Aadhaar, PAN, consumer number, phone and so on) match when the characters are the same once spaces, dashes and case are removed.
+- Amounts match on their number: "1,000.00" and "1000" are one amount, "10,000.0" is another.
+- Survey numbers, plot numbers, extents, addresses and places keep the breaks between groups: "12/3" and "1/23" are different survey numbers, and "1.25 acres" is not "12.5 acres". Only spacing, punctuation style and case are ignored.
 
 ## The vault
 
