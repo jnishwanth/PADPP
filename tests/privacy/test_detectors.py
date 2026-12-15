@@ -735,3 +735,29 @@ def test_importing_any_privacy_module_first_prints_nothing_that_is_not_json(firs
     assert done.stdout == ""
     for line in done.stderr.splitlines():
         json.loads(line)
+
+
+# A deed's price is private, and so are the duty and fee worked out from it. When the deed's
+# rules miss them, the context layer still hides them, so they never reach an LLM.
+@pytest.mark.parametrize(
+    "text,hidden",
+    [
+        ("Stamp Duty Rs. 1,61,140/-   Registration Fee Rs. 46,040/-", ["1,61,140", "46,040"]),
+        (
+            (
+                "for a total sale consideration of Rs.\n 23,02,000/- (Rupees Twenty Three Lakh Two\n"
+                " Thousand Only) paid"
+            ),
+            ["23,02,000", "Twenty Three Lakh Two\n Thousand"],
+        ),
+        ("Sale consideration: ₹ 5,69,000", ["5,69,000"]),
+    ],
+)
+def test_a_deed_s_price_duty_and_fee_are_found(text, hidden):
+    found = [t for k, t in values(ContextDetector(), text) if k is Kind.AMOUNT]
+    assert found == hidden
+
+
+def test_an_amount_with_no_price_label_is_left_alone():
+    text = "Net amount payable Rs. 1,250.00 by 12-06-2026"
+    assert not [f for f in values(ContextDetector(), text) if f[0] is Kind.AMOUNT]

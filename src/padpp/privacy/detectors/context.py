@@ -73,6 +73,7 @@ class ContextDetector:
             *_numbers(text, words),
             *_handles(text, words),
             *_places(text, words),
+            *_prices(text, words),
             *_names(text, words),
             *_addresses(text, words),
             *_boxed_addresses(text, words),
@@ -130,6 +131,48 @@ def _places(text: str, language: Language) -> list[Finding]:
                 place = word.group().rstrip(".")
                 found.append(_finding(Kind[kind_name], word.start(), word.start() + len(place)))
     return found
+
+
+# After a price label: an optional "of", a currency mark, then the figure. "Rs." may end a line,
+# with the figure on the next.
+_CURRENCY = r"[\s:.\-]*(?:of\s+)?(?:rs\.?|inr|₹)?[\s:.\-]*"
+_FIGURE = re.compile(r"\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d{4,}(?:\.\d{1,2})?")
+PRICE_REACH = 40  # characters from the label to the figure
+WORDS_REACH = 200  # characters from "Rupees" to "Only"
+
+
+def _prices(text: str, language: Language) -> list[Finding]:
+    """The figure after a price label, and the same sum in words if they follow it."""
+    labelled = _phrases(language.price_labels)
+    if not labelled:
+        return []
+    found = []
+    for label in labelled.finditer(text):
+        lead = re.match(_CURRENCY, text[label.end() : label.end() + PRICE_REACH], re.IGNORECASE)
+        figure = _FIGURE.match(text, label.end() + lead.end())
+        if not figure:
+            continue
+        found.append(_finding(Kind.AMOUNT, figure.start(), figure.end()))
+        if words := _amount_in_words(text, figure.end(), language):
+            found.append(words)
+    return found
+
+
+def _amount_in_words(text: str, start: int, language: Language) -> Finding | None:
+    """ "(Rupees Twenty Three Lakh Two Thousand Only)" right after a figure: the words between."""
+    opening, closing = _phrases(language.amount_words_start), _phrases(language.amount_words_end)
+    if not (opening and closing):
+        return None
+    begin = re.match(r"[/\-\s(]*", text[start:])
+    word = opening.match(text, start + begin.end())
+    if not word:
+        return None
+    first = word.end() + len(re.match(r"\s*", text[word.end() :]).group())
+    end = closing.search(text, first, first + WORDS_REACH)
+    if not end:
+        return None
+    last = first + len(text[first : end.start()].rstrip())
+    return _finding(Kind.AMOUNT, first, last) if last > first else None
 
 
 def _name_at(text: str, start: int, titles: frozenset[str]) -> tuple[int, int] | None:

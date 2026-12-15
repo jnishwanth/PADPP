@@ -353,6 +353,20 @@ handle_labels:
     - upi
     - vpa
 
+# A deed's price is private, and so are the stamp duty and fee, which are a share of it. The
+# amount after one of these labels is hidden even when the deed's own rules miss it, and so is
+# the same amount written out in words after it, between amount_words_start and amount_words_end.
+price_labels:
+  - sale consideration
+  - total sale consideration
+  - consideration
+  - stamp duty
+  - registration fee
+amount_words_start:
+  - rupees
+amount_words_end:
+  - only
+
 # A place's name follows these. A TANGEDCO bill's section office serves one town, so it says
 # where the customer lives.
 place_labels:

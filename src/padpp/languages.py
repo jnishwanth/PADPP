@@ -46,6 +46,11 @@ class Language:
     handle_labels: dict[str, frozenset[str]] = field(default_factory=dict)
     # Labels before the name of a place, by kind: {"PLACE": {"section"}}.
     place_labels: dict[str, frozenset[str]] = field(default_factory=dict)
+    # Labels before a private amount: a deed's price, and the duty and fee that give it away.
+    price_labels: frozenset[str] = frozenset()
+    # The word before an amount written out ("Rupees") and the word after it ("Only").
+    amount_words_start: frozenset[str] = frozenset()
+    amount_words_end: frozenset[str] = frozenset()
     # Words before a name ("S/o"), words before a name that must be alone on its line ("North by"),
     # and titles that are not part of a name ("Thiru").
     name_triggers: frozenset[str] = frozenset()
@@ -126,6 +131,9 @@ def _build(data: dict) -> Language:
         place_labels={
             str(kind): _words(words) for kind, words in (data.get("place_labels") or {}).items()
         },
+        price_labels=_words(data.get("price_labels")),
+        amount_words_start=_words(data.get("amount_words_start")),
+        amount_words_end=_words(data.get("amount_words_end")),
         name_triggers=_words(data.get("name_triggers")),
         name_alone_triggers=_words(data.get("name_alone_triggers")),
         titles=_words(data.get("titles")),
