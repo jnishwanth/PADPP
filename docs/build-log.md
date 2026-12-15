@@ -1125,3 +1125,12 @@ Small fixes from the re-review. Each has its own commit and test, seen failing f
 - Guide: `id_kind_order` explained in the "When two layers disagree" section.
 
 Not in this round: two-character known values with a digit, digit groups over-hiding single-spaced columns, the dangling comment in `prove_checks.py`, "Date of birth: 12 May 1980" relying on Chitragupta, English LABELS in `gliner_names.py`, NUMBER having no vault key.
+
+## Memory fix: the models load once per process
+
+The full suite with the real models grew to 46 GB and crashed the Mac twice. Cause: `services._LOADED` kept whole finders by (models folder, config folder). Many tests give their service a config folder of its own, so each one loaded another 6 to 7 GB of GLiNER and Chitragupta.
+
+- **Fix** (`00c1c9f`): `finder._model_detector` keeps each loaded model detector by (resolved models folder, name) in `_MODELS`. `build_finder` builds only the cheap, config-dependent layers (ID shapes, context words, `id_kind_order`) each time and reuses the cached models. `services._LOADED` is gone; the service still builds its finder when first asked, and the worker still asks at start. A model that fails to load or whose folder is missing is not cached, so a finder that is not ready holds nothing and a later one tries again. `ready` is unchanged: every model named in `tools.yaml` must be present.
+- **Tests** (all fake models, a counting loader; no real model was loaded): two config folders with one models folder load each model once and share the detector object; two services do the same; a context label only in the second folder's `en.yaml` is found by the second finder and not the first; a model that failed is tried again by the next finder. `prove_fix`: PROVED for the first three.
+- **Decision:** the cache key is per model name rather than the tuple of names, so two configs that name different subsets still share what they have in common.
+- **Open:** the log has two stray `|||||||` lines (near Task 10 fix round 1 and 2) left by an earlier merge.
