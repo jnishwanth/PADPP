@@ -208,9 +208,12 @@ def test_a_finder_never_looks_for_a_model_or_the_network(monkeypatch):
     assert hidden("Consumer No: 6049318275", finder) == ["6049318275"]
 
 
-def test_a_finder_is_ready_unless_it_is_told_a_model_is_missing():
-    assert PiiFinder([]).ready is True
-    assert PiiFinder([], ready=False).ready is False
+def test_a_finder_is_ready_only_when_every_detector_it_requires_is_in_it():
+    """Fail closed: a finder built by hand, with nothing required, is not ready."""
+    assert PiiFinder([]).ready is False
+    assert PiiFinder([IdShapes()]).ready is False
+    assert PiiFinder([IdShapes()], required=["id_shapes"]).ready is True
+    assert PiiFinder([IdShapes()], required=["id_shapes", "gliner"]).ready is False
     assert PiiFinder([IdShapes()]).detectors[0].name == "id_shapes"
 
 
@@ -380,3 +383,92 @@ def test_groups_are_one_number_only_when_each_has_three_to_five_digits_and_one_s
 
 def test_the_digits_of_a_grouped_number_can_be_allowed_as_a_whole():
     assert hidden("on 2026 1105", PiiFinder([]), allowed=frozenset({"20261105"})) == []
+
+
+# ---- build_finder: which layers it holds, and when it is ready ----
+
+
+def tools_with(tmp_path, names: str):
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "tools.yaml").write_text(f"pii_detectors: {names}\n")
+    return config
+
+
+class FakeModel:
+    def __init__(self, name):
+        self.name, self.rank = name, Rank.NAME
+
+    def find(self, text, language):
+        return []
+
+
+@pytest.fixture
+def fake_models(monkeypatch, tmp_path):
+    """A models folder with both folders finished, and loaders that make fakes."""
+    import padpp.privacy.finder as module
+    from padpp.setup_models import DONE
+
+    fakes = {}
+    for name, (folder, _) in module.MODEL_DETECTORS.items():
+        (tmp_path / "models" / folder).mkdir(parents=True)
+        (tmp_path / "models" / folder / DONE).write_text("ok")
+        fakes[name] = (folder, lambda models, name=name: FakeModel(name))
+    monkeypatch.setattr(module, "MODEL_DETECTORS", fakes)
+    return tmp_path / "models", fakes
+
+
+def test_the_built_finder_holds_the_id_and_context_layers_and_every_model_in_the_file(
+    fake_models, tmp_path
+):
+    from padpp.privacy.finder import build_finder
+
+    models, _ = fake_models
+    finder = build_finder(models, tools_with(tmp_path, "[gliner, chitragupta]"))
+    assert [d.name for d in finder.detectors] == ["id_shapes", "context", "gliner", "chitragupta"]
+    assert finder.ready is True
+
+
+def test_the_models_the_service_uses_are_the_ones_the_config_names():
+    import yaml
+
+    from padpp.privacy.finder import DEFAULT_CONFIG
+
+    names = yaml.safe_load((DEFAULT_CONFIG / "tools.yaml").read_text())["pii_detectors"]
+    assert names == ["gliner", "chitragupta"]
+
+
+def test_a_model_that_fails_to_load_leaves_the_finder_not_ready(fake_models, tmp_path):
+    import padpp.privacy.finder as module
+
+    models, fakes = fake_models
+    fakes["gliner"] = (fakes["gliner"][0], lambda models: 1 / 0)
+    finder = module.build_finder(models, tools_with(tmp_path, "[gliner, chitragupta]"))
+    assert [d.name for d in finder.detectors] == ["id_shapes", "context", "chitragupta"]
+    assert finder.ready is False
+
+
+def test_a_model_folder_that_is_missing_leaves_the_finder_not_ready(fake_models, tmp_path):
+    import shutil
+
+    import padpp.privacy.finder as module
+
+    models, fakes = fake_models
+    shutil.rmtree(models / fakes["chitragupta"][0])
+    finder = module.build_finder(models, tools_with(tmp_path, "[gliner, chitragupta]"))
+    assert finder.ready is False
+
+
+def test_a_config_that_names_no_model_is_not_ready(fake_models, tmp_path):
+    from padpp.privacy.finder import build_finder
+
+    models, _ = fake_models
+    assert build_finder(models, tools_with(tmp_path, "[]")).ready is False
+
+
+def test_a_config_naming_a_model_we_do_not_have_is_refused(fake_models, tmp_path):
+    from padpp.privacy.finder import build_finder
+
+    models, _ = fake_models
+    with pytest.raises(ValueError, match="pii_detectors"):
+        build_finder(models, tools_with(tmp_path, "[nothing]"))

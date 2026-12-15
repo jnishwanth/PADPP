@@ -90,3 +90,11 @@ def test_the_libraries_go_offline_even_when_a_fetch_fails(tmp_path, monkeypatch,
     with pytest.raises(ModelsUnavailable):
         ensure_models(tmp_path)
     assert os.environ["HF_HUB_OFFLINE"] == "1"
+
+
+def test_the_second_model_is_fetched_even_when_the_first_fails(tmp_path, monkeypatch, fakes):
+    monkeypatch.setattr(setup_models, "_fetch_gliner", lambda folder: 1 / 0)
+    with pytest.raises(ModelsUnavailable):
+        ensure_models(tmp_path)
+    assert fakes == ["chitragupta"]
+    assert (tmp_path / setup_models.CHITRAGUPTA_FOLDER / setup_models.DONE).exists()
