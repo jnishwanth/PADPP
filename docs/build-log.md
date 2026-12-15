@@ -1494,3 +1494,29 @@ cell got the mask. `_by_cell` in privacy/tables.py cuts a model's finding of a s
 cell edges and keeps a piece only if `find_ids` sees that kind in it alone. Names, addresses and
 other layers are untouched. Used by both `hide_found_columns` and `hide_in_table`. Tests: four
 in tests/privacy/test_tables.py (three failed first; the name test guards what is kept).
+Fix 4 proved: `--change 65d938c` with the cross-cell table test and
+`test_columns_get_types_and_personal_ones_are_hidden`.
+
+**Full suite on the Mac after fixes 1-4:** 9 failed, 3254 passed, 1 skipped (was 47 failed);
+48 of 61 requirements met by tests (was 32). Still failing:
+- GW-4, GW-7: the BESCOM tariff is hidden inside a model's address (known limit above).
+- COST-1: BESCOM seed 4, the meter-reading date read as a date of birth (known limit above).
+- EXT-1: the model's person runs into the next label "Ward" (known limit above).
+- PII-3: "S. Manimaran" and "MANIMARAN S" get two tokens. A real fault in the token book, seen
+  only now that deed prompts are sent. Not fixed yet.
+- OBS-2 and two `test_full_sweep` without-models cases: test-side (below).
+
+**Test-side problems, noted and not changed:**
+- `test_documents_llm_calls_redactions_and_failures_are_counted` (OBS-2): the helper
+  `needs_ocr` in tests/ocr_models.py opens the deliberately damaged PDF with pypdfium2, which
+  raises before the upload is made.
+- `test_no_personal_value_in_logs_or_storage_without_the_models[bill_tangedco_scan]` and
+  `[deed_multi_scan]`: the test gives the service an empty models folder, but
+  `skip_without_ocr_models` checks the real one, so the scans run with no OCR and fail
+  (`ocr_unavailable`) instead of being skipped.
+- `test_no_personal_value_in_logs_or_storage_without_the_models[deed_simple]` fails about one
+  run in six: "31-H" (a plot number) is "seen" in padpp.db where a hex prompt hash ending in
+  "31" sits next to a random document id starting with "H" and a digit. A chance match in
+  binary bytes, more likely now that deed prompts are sent and their hashes logged.
+- tests/integration's `env` fixture sets no `PADPP_MODELS_FOLDER`, so in the proof script's
+  separate copy the service finds no models (proofs used acceptance tests instead).
