@@ -119,7 +119,8 @@ def fake_finder():
     from padpp.privacy.detectors.id_shapes import IdShapes
     from padpp.privacy.finder import PiiFinder
 
-    return PiiFinder([IdShapes(), ContextDetector()])
+    detectors = [IdShapes(), ContextDetector()]
+    return PiiFinder(detectors, required=[d.name for d in detectors])
 
 
 @pytest.fixture

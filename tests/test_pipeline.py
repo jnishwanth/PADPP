@@ -182,7 +182,7 @@ def test_the_clean_text_hides_what_the_rules_read_wherever_it_is_printed(service
 
     sample = make("bill_bescom", 1)
     # A finder with no detector that finds anything: only the values the rules read hide them.
-    blind = PiiFinder([Blind()])
+    blind = PiiFinder([Blind()], required=["blind"])
     services.get_finder = lambda: blind
     text = run(services, sample).clean_text.text
     fields = sample.truth.fields
@@ -265,11 +265,19 @@ def test_what_the_text_hides_is_in_the_vault_too(services):
 # ---- When a detector is missing ----
 
 
-@pytest.fixture
-def blind(services, fake_finder):
-    """The service as it runs when the models could not be loaded."""
-    fake_finder.ready = False
+def without_models(services):
+    """The service as it runs when a model could not be loaded: the finder wants one it lacks."""
+    from padpp.privacy.finder import PiiFinder
+
+    finder = PiiFinder(services.finder.detectors, required=["gliner"])
+    assert not finder.ready
+    services.get_finder = lambda: finder
     return services
+
+
+@pytest.fixture
+def blind(services):
+    return without_models(services)
 
 
 def test_without_the_models_no_clean_text_is_made_and_the_result_says_so(blind):
@@ -293,7 +301,7 @@ def test_without_the_models_the_level_still_follows_what_could_be_found(blind):
     assert run(blind, sample).sensitivity == Sensitivity.RESTRICTED
 
 
-def test_the_pipeline_gives_clean_the_finders_ready_flag(services, fake_finder, monkeypatch):
+def test_the_pipeline_gives_clean_the_finders_ready_flag(services, monkeypatch):
     # The refusal is in `clean`. If the pipeline stopped passing the flag on, this would fail.
     from padpp import pipeline as module
     from padpp.privacy.cleaner import DetectionUnavailable
@@ -309,8 +317,7 @@ def test_the_pipeline_gives_clean_the_finders_ready_flag(services, fake_finder, 
 
     monkeypatch.setattr(module, "clean", watch)
     run(services, make("bill_bescom", 1))
-    fake_finder.ready = False
-    run(services, make("bill_bescom", 1))
+    run(without_models(services), make("bill_bescom", 1))
     assert asked == [True, False]
 
 
