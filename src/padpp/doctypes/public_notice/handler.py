@@ -170,16 +170,17 @@ def _first_paragraph(text: str, is_label) -> tuple[int, int] | None:
     """Where the first paragraph of the body is: from the first line of a sentence's length that
     is not a label and its value, up to a blank line, a numbered clause or an indented line."""
     start = end = None
-    for line in re.finditer(r"[^\n]*", text):
-        shown = line[0]
+    at = 0
+    for shown in text.split("\n"):
+        line_start, at = at, at + len(shown) + 1
         if start is None:
             if len(shown.split()) >= MIN_BODY_WORDS and not is_label(shown):
-                start, end = line.start() + len(shown) - len(shown.lstrip()), line.end()
+                start, end = line_start + len(shown) - len(shown.lstrip()), line_start + len(shown)
             continue
         indent = len(shown) - len(shown.lstrip())
         if not shown.strip() or _CLAUSE.match(shown) or indent >= NEW_PARAGRAPH_INDENT:
             break
-        end = line.end()
+        end = line_start + len(shown)
     return (start, end) if start is not None else None
 
 

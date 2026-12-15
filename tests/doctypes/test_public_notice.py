@@ -35,6 +35,10 @@ def test_the_summary_is_the_first_paragraph_in_at_most_sixty_words(seed, read):
     assert summary.source == Source.deterministic
     assert summary.value.startswith("In exercise of the powers")
     assert 0 < len(summary.value.split()) <= 60
+    assert (
+        summary.value.endswith("using the space and the funds it already has.")
+        or len(summary.value.split()) == 60
+    )  # all of the paragraph, up to 60 words
     assert "1)" not in summary.value  # the clauses are the next paragraph
 
 

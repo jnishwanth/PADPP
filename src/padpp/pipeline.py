@@ -26,6 +26,11 @@ from padpp.readers.document import read_document
 from padpp.results import Result, Shown, json_value
 from padpp.services import Services
 from padpp.storage.files import OriginalGone
+from padpp.summary import write_summary
+
+
+def _none(_text: str) -> frozenset[str]:
+    return frozenset()
 
 
 class StepFailed(Exception):
@@ -78,7 +83,8 @@ class Pipeline:
             # one of ours, and `clean` accepts only what `search` made from this very text.
             text = doc.text
             language = doc.pages[0].language if doc.pages else "en"
-            allowed = allowed_of(fields)
+            # Dates and amounts the rules read, and the references a notice prints.
+            allowed = allowed_of(fields) | getattr(handler, "public_codes", _none)(text)
             searched = search(services.finder, text, language, known_of(fields), allowed)
             found = searched.findings
             kinds = {f.kind for f in found} | kinds_of(fields)
@@ -99,6 +105,21 @@ class Pipeline:
                 problems.append(Issue("pii_detection_unavailable", ()))
             record["hidden"] = dict(Counter(str(f.kind) for f in found))
             services.vault.save(book, level)
+
+        if getattr(handler, "summarises", False):
+            with self._step(trace, "llm") as record:
+                shown["summary"] = write_summary(
+                    services,
+                    handler,
+                    document_id,
+                    level,
+                    text,
+                    searched,
+                    clean_text,
+                    bool(found),
+                    shown["summary"],
+                    record,
+                )
 
         warnings = [*issues, *problems]
         errors = [Issue("required_field_missing", tuple(missing))] if missing else []
