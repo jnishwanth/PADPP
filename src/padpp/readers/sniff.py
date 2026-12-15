@@ -13,6 +13,8 @@ import zipfile
 _PDF_WINDOW = 1024
 _DELIMITERS = ",;\t|"
 _ROWS_CHECKED = 20
+# A one-column file has no delimiter to go by, so its lines must at least be short, like cells.
+_ONE_COLUMN_LINE = 200
 
 
 def sniff(data: bytes) -> str | None:
@@ -65,7 +67,8 @@ def _is_json(text: str) -> bool:
 
 def _is_csv(text: str) -> bool:
     """At least two lines, with the same number of fields, and more than one, in every line
-    of the first few. A sentence with commas in it fails the first test."""
+    of the first few. A sentence with commas in it fails the first test. A file with no
+    delimiter anywhere is one column if every line is short."""
     lines = [line for line in text.splitlines()[:_ROWS_CHECKED] if line.strip()]
     if len(lines) < 2:
         return False
@@ -76,4 +79,6 @@ def _is_csv(text: str) -> bool:
             continue
         if len(counts) == 1 and counts.pop() > 1:
             return True
-    return False
+    return all(
+        len(line) <= _ONE_COLUMN_LINE and not any(d in line for d in _DELIMITERS) for line in lines
+    )
