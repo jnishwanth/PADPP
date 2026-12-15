@@ -472,3 +472,27 @@ def test_a_config_naming_a_model_we_do_not_have_is_refused(fake_models, tmp_path
     models, _ = fake_models
     with pytest.raises(ValueError, match="pii_detectors"):
         build_finder(models, tools_with(tmp_path, "[nothing]"))
+
+
+# ---- Each model is really in the built finder ----
+# One value that only GLiNER finds and one that only Chitragupta finds, so that a finder built
+# without either of them fails here and not only in how long it takes.
+
+ONLY_GLINER = ("Person to contact: Machhindra Kamthe, Ward 7, Tumakuru", "Ward 7, Tumakuru")
+ONLY_CHITRAGUPTA = ("मुरुगन सेल्वराज ने भुगतान किया", "मुरुगन सेल्वराज")
+
+
+def without(finder, name):
+    return PiiFinder([d for d in finder.detectors if d.name != name])
+
+
+@pytest.mark.parametrize(
+    "layer,sample", [("gliner", ONLY_GLINER), ("chitragupta", ONLY_CHITRAGUPTA)]
+)
+def test_a_value_only_one_model_finds_is_hidden_by_the_built_finder_and_not_without_it(
+    finder, layer, sample
+):
+    text, value = sample
+    assert [d.name for d in finder.detectors] == ["id_shapes", "context", "gliner", "chitragupta"]
+    assert value in hidden(text, finder)
+    assert value not in hidden(text, without(finder, layer))
