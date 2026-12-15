@@ -4,6 +4,7 @@ Every word it looks for is in config/languages/, so a new language needs a file 
 """
 
 import re
+import unicodedata
 
 from padpp.languages import Language, get_language
 from padpp.models import Finding, Kind, Source
@@ -15,8 +16,12 @@ MAX_ADDRESS = 250
 # A word of a name: letters, with a ' or - inside, and perhaps the dot of an initial.
 _WORD = re.compile(r"[^\W\d_]+(?:['’\-][^\W\d_]+)*\.?")
 _SEPARATOR = r"[\s:.\-–—]*"
-_VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-/]*(?:[ ]\d{3,}[A-Za-z0-9\-/]*)*")
-_PIN = re.compile(r"(?<!\d)[1-9]\d{5}(?!\d)")
+# A value begins with a letter or digit of any script ([^\W_] and \d are Unicode) and goes on to
+# the next space or mark of punctuation. "\w" is not used for the rest because it leaves out
+# the vowel signs of Indian scripts, which are marks and not letters.
+_VALUE = re.compile(r"[^\W_][^\s,;:()]*(?:[ ]\d{3,}[^\s,;:()]*)*")
+# Six digits, the first not a zero in any script. Check with `_pin`, which knows what a zero is.
+_PIN_SHAPE = re.compile(r"(?<!\d)\d{6}(?!\d)")
 _BLANK_LINE = re.compile(r"\n\s*\n")
 MIN_DIGITS = 3
 # A survey or plot number may be as short as "45/2" or "13-J": one digit is enough there.
@@ -35,6 +40,14 @@ def _phrases(words: frozenset[str]) -> re.Pattern | None:
         return None
     parts = (re.escape(w).replace(r"\ ", r"\s+") for w in sorted(words, key=len, reverse=True))
     return re.compile(rf"(?<![^\W_])(?:{'|'.join(parts)})(?![^\W_])", re.IGNORECASE)
+
+
+def _pin(text: str, start: int = 0, end: int | None = None) -> re.Match | None:
+    """The first PIN code between `start` and `end`: six digits, the first not a zero of any script."""
+    for match in _PIN_SHAPE.finditer(text, start, len(text) if end is None else end):
+        if unicodedata.digit(match.group()[0]) != 0:
+            return match
+    return None
 
 
 def _is_capital(word: str) -> bool:
@@ -76,9 +89,10 @@ def _numbers(text: str, language: Language) -> list[Finding]:
             start = label.end() + len(re.match(_SEPARATOR, text[label.end() :]).group())
             value = _VALUE.match(text, start)
             kind = Kind[kind_name]
-            digits = sum(c.isdigit() for c in value.group()) if value else 0
-            if value and digits >= MIN_DIGITS_FOR.get(kind, MIN_DIGITS):
-                found.append(_finding(kind, value.start(), value.end()))
+            # A full stop that ends the sentence is not part of the number.
+            number = value.group().rstrip(".") if value else ""
+            if sum(c.isdigit() for c in number) >= MIN_DIGITS_FOR.get(kind, MIN_DIGITS):
+                found.append(_finding(kind, value.start(), value.start() + len(number)))
     return found
 
 
@@ -155,7 +169,7 @@ def _address_from(text: str, start: int, stops: re.Pattern | None) -> Finding | 
     window = text[start : start + MAX_ADDRESS]
     blank = _BLANK_LINE.search(window)
     limit = blank.start() if blank else len(window)
-    pin = _PIN.search(window, 0, limit)
+    pin = _pin(window, 0, limit)
     stop = stops.search(window, 0, limit) if stops else None
     # A stop word before the PIN code ends it: the PIN code is someone else's.
     if pin and not (stop and stop.start() < pin.start()):
@@ -216,7 +230,7 @@ def _box(lines: list[tuple[int, str]], number: int, column: int) -> list[Finding
         end = gap.start() if gap else len(line)
         segment = line[edge:end].rstrip()
         found.append(_finding(Kind.ADDRESS, start + edge, start + edge + len(segment)))
-        if _PIN.search(segment):
+        if _pin(segment):
             break
     return found
 
@@ -241,7 +255,8 @@ def _cell_addresses(text: str) -> list[Finding]:
             at = 0
             for cell in line.split("\t"):
                 stripped = cell.strip()
-                if stripped.count(",") >= 2 and re.search(_PIN.pattern + r"$", stripped):
+                end_pin = _pin(stripped, max(0, len(stripped) - 6))
+                if stripped.count(",") >= 2 and end_pin and end_pin.end() == len(stripped):
                     begin = offset + at + cell.index(stripped)
                     found.append(_finding(Kind.ADDRESS, begin, begin + len(stripped)))
                 at += len(cell) + 1

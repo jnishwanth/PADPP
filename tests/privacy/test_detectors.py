@@ -99,6 +99,37 @@ def test_a_label_with_no_value_after_it_finds_nothing():
         assert values(ContextDetector(), text) == []
 
 
+@pytest.mark.parametrize(
+    "text,kind,value",
+    [
+        ("Consumer No: ६०४९३१८२७५ was", Kind.CONSUMER_NO, "६०४९३१८२७५"),  # Devanagari digits
+        ("Consumer No: ௬௦௪௯௩௧௮ was", Kind.CONSUMER_NO, "௬௦௪௯௩௧௮"),  # Tamil digits
+        ("Meter No. ಕೆ1234567 read", Kind.METER_NO, "ಕೆ1234567"),  # starts with a Kannada letter
+        ("Plot No. ௧௩-J.", Kind.PLOT_NO, "௧௩-J"),
+        (
+            "residing at No. 14, Kamarajar Street, Chennai - ६०००४२ and nothing else here",
+            Kind.ADDRESS,
+            "No. 14, Kamarajar Street, Chennai - ६०००४२",
+        ),
+    ],
+)
+def test_context_reads_letters_and_digits_of_any_script(text, kind, value):
+    assert (kind, value) in values(ContextDetector(), text)
+
+
+def test_a_pin_code_that_starts_with_a_zero_of_any_script_is_not_one():
+    text = "residing at 5 Gandhi Road, Erode 012345, Salem ०१२३४५, Chennai - ६०००४२ and more"
+    found = [t for k, t in values(ContextDetector(), text) if k is Kind.ADDRESS]
+    assert found == ["5 Gandhi Road, Erode 012345, Salem ०१२३४५, Chennai - ६०००४२"]
+
+
+def test_a_cell_ending_in_a_pin_code_of_any_script_is_an_address():
+    row = "a\tNo. 95/8, Punnagai Street, Madurai - ६२५१०६\tb\n"
+    assert [t for k, t in values(ContextDetector(), row) if k is Kind.ADDRESS] == [
+        "No. 95/8, Punnagai Street, Madurai - ६२५१०६"
+    ]
+
+
 def test_context_finds_exactly_the_value_in_the_brief():
     hidden = [t for _, t in values(ContextDetector(), "Consumer No: 6049318275")]
     assert hidden == ["6049318275"]
