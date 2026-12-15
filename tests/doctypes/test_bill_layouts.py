@@ -815,3 +815,34 @@ def test_a_short_last_line_of_an_address_with_a_comma_or_a_pin_code_is_still_joi
     got = extract([BESCOM], [HEAD], [(50, "ASHA RAO")], [(50, "FLAT 4, GREEN APARTMENTS,")], last)
     assert got["service_address"].value.startswith("FLAT 4, GREEN APARTMENTS, ")
     assert not got["service_address"].needs_review
+
+
+# ---- C4. A minus with a space after it ----
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [[(350, "- 250.00")], [(350, "–  250.00")], [(350, "-"), (380, "250.00")], [(350, "— 250.00")]],
+)
+def test_an_amount_after_a_spaced_dash_is_flagged_because_it_may_be_a_credit(cells):
+    got = extract([(50, "Net Payable Amount"), *cells])
+    settled(got["total_amount"], Decimal("-250.00"))
+    assert got["total_amount"].needs_review and got["total_amount"].confidence < ASK_LLM
+
+
+def test_a_charge_after_a_spaced_dash_is_flagged_too():
+    got = extract([(50, "Fixed Charges - 300.00")])
+    settled(got["fixed_charges"], Decimal("-300.00"))
+    assert got["fixed_charges"].needs_review
+
+
+@pytest.mark.parametrize("printed", ["300.00", ": 300.00", "= 300.00", "-300.00", "Rs. 300.00"])
+def test_other_ways_to_print_an_amount_are_not_flagged(printed):
+    got = extract([(50, "Fixed Charges"), (350, printed)])
+    assert got["fixed_charges"].value in (Decimal("300.00"), Decimal("-300.00"))
+    assert not got["fixed_charges"].needs_review
+
+
+def test_a_dash_after_a_text_label_is_not_flagged():
+    got = extract([(50, "Consumer No - 6049318275")])
+    assert got["consumer_number"].value == "6049318275" and not got["consumer_number"].needs_review

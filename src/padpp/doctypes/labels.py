@@ -15,6 +15,7 @@ from padpp.models import Page
 
 _CELL = re.compile(r"\S+(?: \S+)*")  # words one space apart make one cell
 _HAS_DIGIT = re.compile(r"\d")
+_DASH = re.compile(r"[-\u2013\u2014]")
 _TWO_DECIMALS = re.compile(r"\.\d{2}(?!\d)")
 _NUMBER = re.compile(r"[\d.,]+")
 # A mark between a label and its value. A colon or equals sign may touch the value. A dash is
@@ -137,9 +138,12 @@ def _value_right(page: Page, start, end, label: str, accept, last_in_run: bool, 
     if label[-1:].isalpha() and text[at : at + 1] == ".":
         at += 1
     cells = []
+    dashed = []  # whether a dash with a space after it was dropped before the cell's value
     for cell_start, cell_end in _cells(text, at, line_end):
         raw = text[cell_start:cell_end]
-        if lead := _SEPARATOR.match(raw):
+        lead = _SEPARATOR.match(raw)
+        dashed.append(bool(lead and _DASH.search(lead[0])))
+        if lead:
             raw = raw[lead.end() :]
         cells.append((raw, cell_end - len(raw), cell_end))
     if not last_in_run:
@@ -147,10 +151,10 @@ def _value_right(page: Page, start, end, label: str, accept, last_in_run: bool, 
             if raw and accept(raw):
                 return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end), False
         return None
-    return _last_amount(page, cells, accept, language)
+    return _last_amount(page, cells, dashed, accept, language)
 
 
-def _last_amount(page: Page, cells, accept, language):
+def _last_amount(page: Page, cells, dashed, accept, language):
     """The amount at the end of a row that may carry a quantity and a rate before it, and
     whether that choice is a guess.
 
@@ -159,6 +163,8 @@ def _last_amount(page: Page, cells, accept, language):
     other cell that is not acceptable ends the run. The value is the last acceptable cell.
     It is a guess (flagged) when:
 
+    - a dash with a space after it comes between the label and the amount ("Total - 250.00"):
+      it is a separator, or the sign of a credit, and nothing on the row says which;
     - an earlier cell in the run has two decimals, as an amount has, and nothing beside it
       says it is a rate: "300.00  280.00" may be this period and the last;
     - the value is a whole number, and a cell with two decimals follows after something that
@@ -174,7 +180,9 @@ def _last_amount(page: Page, cells, accept, language):
         if kinds[end] == "value":
             last = end
         end += 1
-    doubt = False
+    doubt = any(dashed[: first + 1]) or any(
+        _DASH.fullmatch(cells[j][0].strip()) for j in range(first)
+    )
     for i in range(first, last):
         if kinds[i] == "value" and _TWO_DECIMALS.search(cells[i][0]):
             beside = [kinds[j] for j in (i - 1, i + 1) if 0 <= j < len(cells)]
