@@ -1,4 +1,5 @@
 import secrets
+import sqlite3
 import time
 from contextlib import closing
 
@@ -201,3 +202,42 @@ def test_a_wipe_that_finished_leaves_nothing_pending(keys):
     keys.destroy("d1")
     assert keys.pending_wipes() == 0
     assert keys.finish_wipes() == 0
+
+
+class _LockedWhenClearing:
+    """A connection that behaves as if a writer started just after the checkpoint finished:
+    clearing the pending row is refused as 'database is locked'."""
+
+    def __init__(self, real):
+        self._real = real
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def __enter__(self):
+        self._real.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self._real.__exit__(*exc)
+
+    def execute(self, sql, *args):
+        if sql.startswith("DELETE FROM pending_wipes"):
+            raise sqlite3.OperationalError("database is locked")
+        return self._real.execute(sql, *args)
+
+
+def test_a_writer_that_starts_after_the_checkpoint_does_not_make_destroy_fail(
+    keys, db, db_path, monkeypatch
+):
+    keys.create("d1")
+    blob = wrapped_key(db, "d1")
+    real_connect = db.connect
+    monkeypatch.setattr(db, "connect", lambda: _LockedWhenClearing(real_connect()))
+    keys.destroy("d1")  # must not raise, though it could not clear its own note
+    with pytest.raises(KeyGone):
+        keys.get("d1")
+    assert keys.pending_wipes() == 1  # left for the next try
+    monkeypatch.undo()
+    assert keys.finish_wipes() == 0
+    assert blob not in raw_bytes(db_path)

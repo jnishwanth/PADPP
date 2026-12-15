@@ -117,8 +117,13 @@ class KeyRing:
             except sqlite3.OperationalError:
                 busy = 1
             if not busy:
-                with conn:
-                    conn.execute("DELETE FROM pending_wipes WHERE wipe_id <= ?", (newest,))
+                try:
+                    with conn:
+                        conn.execute("DELETE FROM pending_wipes WHERE wipe_id <= ?", (newest,))
+                except sqlite3.OperationalError:
+                    # A writer started after the checkpoint. The wipe is done; only the note
+                    # is left, and the next call clears it. The caller must not see an error.
+                    pass
             return conn.execute("SELECT count(*) FROM pending_wipes").fetchone()[0]
 
     def pending_wipes(self) -> int:
