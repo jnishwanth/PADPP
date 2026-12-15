@@ -67,6 +67,7 @@ class LlmSpy:
         self.zone = zone
         self.prompts: list[str] = []
         self.schemas: list[dict] = []
+        self.usage: list[tuple[int, int]] = []  # the token counts it reported for each answer
         self.replies: list[str | dict | Callable[[str, dict], str | dict]] = []
         self.status = "ok"
 
@@ -83,7 +84,8 @@ class LlmSpy:
         if callable(reply):
             reply = reply(prompt, schema)
         words = reply if isinstance(reply, str) else json.dumps(reply)
-        return Reply(words, input_tokens=len(prompt.split()), output_tokens=len(words.split()))
+        self.usage.append((len(prompt.split()), len(words.split())))
+        return Reply(words, *self.usage[-1])
 
     @property
     def everything_sent(self) -> str:
