@@ -82,6 +82,15 @@ NETWORK = {
     "openai",
     "anthropic",
     "huggingface_hub",
+    "xmlrpc",
+    "boto3",
+    "botocore",
+    "google.genai",
+    "mistralai",
+    "cohere",
+    "ollama",
+    "litellm",
+    "pycurl",
 }
 ALLOWED = ("gateway/", "setup_models.py")
 
@@ -105,6 +114,32 @@ def network(modules: set[str]) -> set[str]:
     return {m for m in modules if any(m == n or m.startswith(n + ".") for n in NETWORK)}
 
 
+def sneaky_calls(source: str) -> set[str]:
+    """Ways round the import check: importing a module whose name is worked out when the code
+    runs, and starting any other program (which could be curl)."""
+    tree = ast.parse(source)
+    subprocess_names = {"subprocess"}  # as it may be renamed: import subprocess as sp
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            subprocess_names |= {
+                a.asname for a in node.names if a.name == "subprocess" and a.asname
+            }
+        elif isinstance(node, ast.ImportFrom) and node.module == "subprocess":
+            subprocess_names |= {a.asname or a.name for a in node.names}
+    found = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+        constant_name = bool(node.args) and isinstance(node.args[0], ast.Constant)
+        if name in ("import_module", "__import__") and not constant_name:
+            found.add("import by a name worked out at run time")
+        owner = getattr(node.func, "value", node.func)
+        if isinstance(owner, ast.Name) and owner.id in subprocess_names:
+            found.add("subprocess")
+    return found
+
+
 @req("GW-1")
 def test_the_import_check_finds_hidden_imports():
     source = (
@@ -112,6 +147,31 @@ def test_the_import_check_finds_hidden_imports():
         "importlib.import_module('socket')\nfrom os import path\n"
     )
     assert network(imports_in(source)) == {"httpx2", "urllib.request", "socket"}
+    for name in ("xmlrpc.client", "boto3", "botocore.session", "google.genai", "mistralai"):
+        assert network({name}) == {name}
+    assert network({"cohere", "ollama", "litellm", "pycurl", "json", "google.protobuf"}) == {
+        "cohere",
+        "ollama",
+        "litellm",
+        "pycurl",
+    }
+
+
+@req("GW-1")
+def test_the_check_finds_a_module_named_at_run_time_and_a_started_program():
+    dynamic = "import importlib\nimportlib.import_module(name)\n__import__('os' + x)\n"
+    assert sneaky_calls(dynamic) == {"import by a name worked out at run time"}
+    started = [
+        "import subprocess\nsubprocess.run(['curl', url])\n",
+        "import subprocess as sp\nsp.Popen('curl x', shell=True)\n",
+        "from subprocess import check_output as run\nrun(['curl'])\n",
+    ]
+    for source in started:
+        assert sneaky_calls(source) == {"subprocess"}, source
+    assert (
+        sneaky_calls("import importlib\nimportlib.import_module('json')\nimport subprocess\n")
+        == set()
+    )
 
 
 @req("GW-1")
@@ -123,7 +183,8 @@ def test_only_the_gateway_can_import_a_network_library():
     outside = {}
     for path in sorted(src.rglob("*.py")):
         name = path.relative_to(src).as_posix()
-        found = network(imports_in(path.read_text("utf-8")))
+        source = path.read_text("utf-8")
+        found = network(imports_in(source)) | sneaky_calls(source)
         if found and not name.startswith(ALLOWED):
             outside[name] = found
     assert outside == {}
