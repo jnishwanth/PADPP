@@ -25,6 +25,10 @@ from padpp.values.numbers import parse_amount, to_ascii_digits
         ("INR 2,500", "2500"),
         ("rs 99", "99"),
         ("-₹250.00", "-250.00"),
+        ("\u2212250.00", "-250.00"),  # the minus sign PDFs print
+        ("\u2212₹ 1,905.60", "-1905.60"),
+        ("₹\u2212250", "-250"),
+        ("\u2212-250", None),
         ("₹ -250.00", "-250.00"),
         ("₹१२,३४,५६७.००", "1234567.00"),
         # Things that are not one amount must not be guessed at.

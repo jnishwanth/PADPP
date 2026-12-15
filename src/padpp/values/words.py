@@ -6,6 +6,8 @@ from functools import lru_cache
 from padpp.languages import Language, get_language
 
 _SEPARATORS = re.compile(r"[\s\-,.;:()]+")
+# The "/-" that closes an amount on Indian documents: "Rupees Two Lakh Only /-".
+_CLOSING_MARK = re.compile(r"\s*/[-=]\s*$")
 _HUNDRED = 100
 
 
@@ -13,7 +15,7 @@ def words_to_number(text: str, language: str = "en") -> int | None:
     """The number the words stand for, or None if anything in them is not a number word."""
     lang = get_language(language)
     values: list[int] = []
-    for token in _SEPARATORS.split(text.casefold()):
+    for token in _SEPARATORS.split(_CLOSING_MARK.sub("", text.casefold())):
         if not token or token in lang.filler_words:
             continue
         pieces = _split(token, lang)

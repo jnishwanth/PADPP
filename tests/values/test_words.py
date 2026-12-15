@@ -30,6 +30,10 @@ from padpp.values.words import words_to_number
         ("OneHundred", 100),
         ("Rupees Two Lakh, Fifty Thousand.", 250000),
         ("Fifty-Five", 55),
+        ("Rupees Two Lakh Only /-", 200000),
+        ("Rupees Two Lakh Only/-", 200000),
+        ("Rupees Two Lakh Only /=", 200000),
+        ("Two /- Lakh", None),
         # Not an amount in words.
         ("", None),
         ("Rupees Only", None),

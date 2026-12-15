@@ -4,12 +4,12 @@ import re
 import unicodedata
 from decimal import Decimal
 
-# The marks that can come before an amount. They are money marks, not words of a language.
+# The marks that can come before an amount. − (U+2212) is the minus sign PDFs print. They are money marks, not words of a language.
 _AMOUNT = re.compile(
     r"""
-    (?P<sign1>-)?\s*
+    (?P<sign1>[-−])?\s*
     (?:₹|rs\.?|inr)?\s*
-    (?P<sign2>-)?\s*
+    (?P<sign2>[-−])?\s*
     (?P<number>
         (?:
             \d+                          # 1234, no commas
