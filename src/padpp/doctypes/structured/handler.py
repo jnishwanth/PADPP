@@ -10,9 +10,10 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from padpp.doctypes.base import parse_value
+from padpp.confidence import base_confidence
+from padpp.doctypes.base import FieldSpec, parse_value
 from padpp.languages import available_languages, get_language
-from padpp.models import Kind, Table
+from padpp.models import DocType, Field, Issue, Kind, RawDocument, Sensitivity, Source, Table
 from padpp.values.ids import find_ids
 
 # Kinds of ID that a whole cell can be. A PIN code is left out: six digits mean it only with
@@ -21,6 +22,9 @@ _ID_KINDS = {Kind.AADHAAR, Kind.PAN, Kind.GSTIN, Kind.IFSC, Kind.PHONE, Kind.EMA
 # No ID is longer than this, so a longer cell is not looked at (and the scan stays quick).
 _LONGEST_ID = 50
 _WORDS = re.compile(r"[^\W_]+")
+# A whole number a JSON reader keeps exactly (below 2**53). "007" and a 17-digit ID stay text.
+_PLAIN_INT = re.compile(r"0|[1-9]\d{0,14}")
+DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config"
 
 
 @dataclass(frozen=True)
@@ -89,3 +93,71 @@ def _kind_by_values(values: list[str]) -> Kind | None:
         return None
     kind, count = kinds.most_common(1)[0]
     return kind if 2 * count >= len(values) else None
+
+
+class StructuredData:
+    doc_type = DocType.STRUCTURED_DATA
+    base_sensitivity = Sensitivity.INTERNAL
+    # A table is told by the file it came from (see classify), not by words in it.
+    keywords: dict[str, int] = {}  # noqa: RUF012
+    uses_llm = False
+    fields = (
+        FieldSpec("row_count", "int", required=False),
+        FieldSpec("columns", "text", required=False),
+        FieldSpec("rows", "text", required=False),
+    )
+
+    def __init__(self, languages: Path | None = None):
+        # None reads the language files that come with the code.
+        self.languages = languages or DEFAULT_CONFIG / "languages"
+
+    def for_config(self, config: Path) -> "StructuredData":
+        """What `handlers_for` calls: this type, made to read that folder's language files."""
+        return StructuredData(Path(config) / "languages")
+
+    def extract(self, doc: RawDocument) -> dict[str, Field]:
+        table = doc.table
+        if table is None:
+            return {spec.name: Field(None, 0.0, Source.deterministic) for spec in self.fields}
+        columns = describe_columns(table, self.languages)
+        # A personal column is empty: its values are never shown, not even masked.
+        rows = [
+            [
+                None if column.kind else _cell(cell, column.value_type)
+                for cell, column in zip(row, columns, strict=True)
+            ]
+            for row in table.rows
+        ]
+        listed = [
+            {
+                "name": column.name,
+                "value_type": column.value_type,
+                "kind": str(column.kind) if column.kind else None,
+            }
+            for column in columns
+        ]
+        trust = base_confidence(Source.deterministic, 1.0)
+        return {
+            "row_count": Field(len(rows), trust, Source.deterministic),
+            "columns": Field(listed, trust, Source.deterministic),
+            "rows": Field(rows, trust, Source.deterministic),
+        }
+
+    def check(self, fields: dict[str, Field]) -> list[Issue]:
+        return []
+
+    def sections(self, doc: RawDocument, missing: list[str]) -> list[tuple[int, int]]:
+        return []  # nothing is ever sent to an LLM
+
+    def hidden_kinds(self, fields: dict[str, Field]) -> set[Kind]:
+        """The kinds of data in the columns that were hidden, so that they raise the level."""
+        listed = fields["columns"].value or []
+        return {Kind(column["kind"]) for column in listed if column["kind"]}
+
+
+def _cell(text: str, value_type: str) -> object:
+    if not text:
+        return None
+    if value_type == "int" and _PLAIN_INT.fullmatch(text):
+        return int(text)
+    return text

@@ -1,12 +1,19 @@
 """Spreadsheets: which columns hold personal data, and what the rules read from one."""
 
+import csv
+import io
+import json
+from dataclasses import replace
+
 import pytest
 
+from padpp.api.uploads import accept
 from padpp.doctypes.structured.handler import describe_columns
-from padpp.models import Kind, Table
+from padpp.models import DocType, Kind, Sensitivity, Table
+from padpp.pipeline import Pipeline
 from padpp.readers.tables import read_table
 from synthetic.generate import make
-from tests.helpers import table_as
+from tests.helpers import assert_no_pii, table_as
 
 
 def customers(kind: str) -> Table:
@@ -102,3 +109,123 @@ def test_the_words_come_from_the_language_file():
     words = get_language("en").column_headings
     assert {"aadhaar", "mobile"} <= {w for found in words.values() for w in found}
     assert set(words) <= {k.value for k in Kind}
+
+
+# ---- through the whole service (fake finder: no models are loaded) ----
+
+
+def run(services, data: bytes):
+    return Pipeline(services).process(accept(services, data, "upload").document_id)
+
+
+def csv_bytes(columns: dict[str, list[str]]) -> bytes:
+    out = io.StringIO()
+    csv.writer(out).writerows([list(columns), *zip(*columns.values(), strict=True)])
+    return out.getvalue().encode()
+
+
+def seen(result) -> dict:
+    return result.to_json()["extracted_fields"]
+
+
+def test_a_spreadsheet_is_structured_data_with_its_columns_and_rows(services):
+    sample = table_as(make("table_customers", 1), "xlsx")
+    result = run(services, sample.data)
+    assert result.document_type == DocType.STRUCTURED_DATA
+    fields = seen(result)
+    assert fields["row_count"]["value"] == sample.truth.fields["row_count"]
+    columns = fields["columns"]["value"]
+    assert [c["name"] for c in columns] == list(sample.truth.fields["columns"])
+    assert {c["name"]: c["kind"] for c in columns} == sample.truth.fields["columns"]
+    assert all(set(c) == {"name", "value_type", "kind"} for c in columns)
+    assert len(fields["rows"]["value"]) == sample.truth.fields["row_count"]
+    assert all(len(row) == len(columns) for row in fields["rows"]["value"])
+    assert [step["step"] for step in result.trace] == [
+        "read",
+        "classify",
+        "rules",
+        "check",
+        "clean",
+    ]
+
+
+def test_personal_columns_are_empty_and_the_rest_of_each_row_is_kept(services):
+    sample = table_as(make("table_customers", 1), "xlsx")
+    fields = seen(run(services, sample.data))
+    names = [c["name"] for c in fields["columns"]["value"]]
+    rows = fields["rows"]["value"]
+    for name, kind in sample.truth.fields["columns"].items():
+        cells = [row[names.index(name)] for row in rows]
+        if kind:
+            assert cells == [None] * len(rows), name
+    units = [row[names.index("Units")] for row in rows]
+    assert all(type(u) is int for u in units)
+    body = json.dumps(fields)
+    # Names in the notes need the name detector, which a test without models does not have.
+    assert_no_pii(
+        body, replace(sample.truth, pii=[p for p in sample.truth.pii if p[0] != "PERSON"])
+    )
+
+
+def test_a_spreadsheet_with_a_personal_column_is_never_below_restricted_when_it_holds_aadhaar(
+    services,
+):
+    sample = make("table_customers", 1)
+    assert run(services, sample.data).sensitivity == Sensitivity.RESTRICTED
+
+
+@pytest.mark.parametrize(
+    ("columns", "level"),
+    [
+        ({"Item": ["a", "b"], "Units": ["1", "2"]}, Sensitivity.INTERNAL),
+        # A heading says personal and the values are names no detector knows: still hidden.
+        ({"Holder": ["Zed Quux", "Yan Poe"], "Units": ["1", "2"]}, Sensitivity.CONFIDENTIAL),
+    ],
+)
+def test_the_level_follows_the_personal_columns(services, columns, level):
+    assert run(services, csv_bytes(columns)).sensitivity == level
+
+
+def test_personal_data_in_a_notes_column_is_hidden(services):
+    notes = ["S/o Murugan Selvaraj, call 90000 00012", "Meter replaced in June"]
+    result = run(services, csv_bytes({"S.No": ["1", "2"], "Notes": notes}))
+    shown = json.dumps(result.to_json())
+    assert "Murugan" not in shown and "90000" not in shown
+    assert seen(result)["rows"]["value"][1] == [2, "Meter replaced in June"]
+    # What was hidden can be got back by token, through the vault, by a person allowed to.
+    assert "Murugan Selvaraj" in services.vault.load(result.document_id).values()
+
+
+def test_a_heading_row_that_is_really_data_is_cleaned_too(services):
+    result = run(services, csv_bytes({"90000 00012": ["x", "y"], "Units": ["1", "2"]}))
+    assert "90000" not in json.dumps(result.to_json())
+
+
+def test_a_number_with_leading_zeros_stays_text(services):
+    rows = {"Order": ["007", "008"], "n": ["7", "8"]}
+    assert seen(run(services, csv_bytes(rows)))["rows"]["value"][0] == ["007", 7]
+
+
+def test_more_than_ten_thousand_rows_are_cut_with_a_warning(services):
+    rows = {"n": [str(n) for n in range(10_005)], "m": ["x"] * 10_005}
+    result = run(services, csv_bytes(rows))
+    assert seen(result)["row_count"]["value"] == 10_000
+    assert [(w.code, w.fields) for w in result.warnings] == [("rows_limited", ("rows",))]
+
+
+def test_spreadsheets_never_use_an_llm(services):
+    result = run(services, make("table_customers", 1).data)
+    assert "llm" not in [step["step"] for step in result.trace]
+    assert result.clean_text is not None  # nothing is sent, but the cleaned text is made
+    assert services.providers == {}
+
+
+def test_a_spreadsheet_that_the_finder_cannot_search_still_hides_personal_columns(
+    services, fake_finder
+):
+    fake_finder.ready = False  # a detector is missing
+    result = run(services, make("table_customers", 1).data)
+    assert [w.code for w in result.warnings] == ["pii_detection_unavailable"]
+    assert result.clean_text is None
+    assert "Aadhaar" in json.dumps(seen(result)["columns"])
+    assert all(row[2] is None for row in seen(result)["rows"]["value"])

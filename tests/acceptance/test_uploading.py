@@ -26,9 +26,9 @@ FILES = {
     "PNG": (15, lambda: as_image(make("bill_tangedco_scan", 1), "PNG")),
     "JPG": (15, lambda: as_image(make("bill_tangedco_scan", 1), "JPEG")),
     "DOCX": (9, lambda: as_docx(digital("bill_bescom", 1))),
-    "CSV": (17, lambda: table_as(make("table_customers", 1), "csv")),
-    "XLSX": (17, lambda: make("table_customers", 1)),
-    "JSON": (17, lambda: table_as(make("table_customers", 1), "json")),
+    "CSV": (9, lambda: table_as(make("table_customers", 1), "csv")),
+    "XLSX": (9, lambda: make("table_customers", 1)),
+    "JSON": (9, lambda: table_as(make("table_customers", 1), "json")),
 }
 
 

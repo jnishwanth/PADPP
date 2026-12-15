@@ -1,0 +1,145 @@
+"""What the finder found inside a spreadsheet's text, traced back to its cells.
+
+The finder searched the table's text as a whole, so each finding is a place in that text. The
+table puts every cell at a known place (`Table.cell_spans`), which is how a finding is traced
+back to the cell it is in. Two steps use that:
+
+- `hide_found_columns`: a column whose cells the finder found to be, whole, personal data (a
+  column of names under the heading "ref1") is personal, and is emptied.
+- `hide_in_table`: whatever else the finder found in a cell is replaced there.
+"""
+
+from bisect import bisect_left
+from collections import Counter
+from collections.abc import Iterator, Sequence
+from dataclasses import replace
+
+from padpp.models import Field, Finding, Sensitivity, Table
+from padpp.privacy.neutralise import neutralise
+from padpp.privacy.redaction import RedactionRules
+from padpp.privacy.searched import Searched, check
+from padpp.privacy.sensitivity import NOT_PERSONAL
+from padpp.privacy.tokens import TokenBook
+from padpp.results import Shown
+
+
+class _Found:
+    """The findings of a text, ready to be asked which of them touch a stretch of it."""
+
+    def __init__(self, findings: Sequence[Finding]):
+        self.all = sorted(findings, key=lambda f: (f.start, f.end))
+        self._starts = [f.start for f in self.all]
+        self._longest = max((f.end - f.start for f in self.all), default=0)
+
+    def touching(self, start: int, end: int) -> Iterator[Finding]:
+        for finding in self.all[bisect_left(self._starts, start - self._longest) :]:
+            if finding.start >= end:
+                break
+            if finding.end > start:
+                yield finding
+
+
+def hide_found_columns(
+    fields: dict[str, Field], table: Table, offset: int, findings: Sequence[Finding]
+) -> dict[str, Field]:
+    """`fields` with each further personal column marked and emptied. A column is personal when,
+    in at least half of its filled cells, the finder found personal data in nearly every letter
+    and digit. Part of a cell is not enough: a note that mentions a person is still a note."""
+    columns, rows = fields.get("columns"), fields.get("rows")
+    if columns is None or rows is None or columns.value is None or rows.value is None:
+        return fields
+    found = _Found(findings)
+    filled: Counter[int] = Counter()
+    whole: dict[int, Counter] = {}
+    for row, column, start, end in table.cell_spans(offset):
+        cell = ([table.columns, *table.rows])[row][column]
+        if row == 0 or not cell:
+            continue
+        filled[column] += 1
+        if (kind := _whole_kind(cell, start, end, found)) is not None:
+            whole.setdefault(column, Counter())[kind] += 1
+
+    listed, grid = [dict(column) for column in columns.value], [list(r) for r in rows.value]
+    for column, kinds in whole.items():
+        kind = kinds.most_common(1)[0][0]
+        if listed[column]["kind"] is None and 2 * sum(kinds.values()) >= filled[column]:
+            listed[column]["kind"] = str(kind)
+            for row in grid:
+                row[column] = None
+    return fields | {"columns": replace(columns, value=listed), "rows": replace(rows, value=grid)}
+
+
+# A name found without its initial ("S. Manimaran" found as "Manimaran") still makes a cell a name.
+MOSTLY = 0.8
+
+
+def _whole_kind(cell: str, start: int, end: int, found: _Found):
+    """The kind of personal data that covers nearly every letter and digit of the cell, or None."""
+    covered = [False] * len(cell)
+    kinds: Counter = Counter()
+    for finding in found.touching(start, end):
+        if finding.kind in NOT_PERSONAL:
+            continue
+        kinds[finding.kind] += 1
+        for place in range(max(finding.start, start) - start, min(finding.end, end) - start):
+            covered[place] = True
+    letters = [place for place, char in enumerate(cell) if char.isalnum()]
+    if not kinds or not letters or sum(covered[p] for p in letters) < MOSTLY * len(letters):
+        return None
+    return kinds.most_common(1)[0][0]
+
+
+def hide_in_table(
+    table: Table,
+    text: str,
+    offset: int,
+    shown: dict[str, Shown],
+    searched: Searched,
+    book: TokenBook,
+    rules: RedactionRules,
+    level: Sensitivity,
+) -> dict[str, Shown]:
+    """`shown` with the headings and cells cleaned. `text` is the document's text and `offset`
+    is where the table starts in it. Fields the rules did not fill are left as they are, and a
+    cell the rules emptied stays empty."""
+    check(searched, text)
+    columns, rows = shown.get("columns"), shown.get("rows")
+    if columns is None or rows is None or columns.value is None or rows.value is None:
+        return shown
+    grid = [[column["name"] for column in columns.value], *rows.value]
+    if len(grid) != len(table.rows) + 1 or any(len(r) != len(table.columns) for r in grid):
+        raise ValueError("the table and its result differ in shape")  # fail closed
+
+    text = neutralise(text)
+    found = _Found(searched.findings)
+    for row, column, start, end in table.cell_spans(offset):
+        if grid[row][column] is None:
+            continue
+        pieces, at = [], start
+        for finding in found.touching(start, end):
+            if finding.end <= at:
+                continue
+            pieces += [
+                text[at : max(finding.start, at)],
+                _shown(finding, text, book, rules, level),
+            ]
+            at = min(finding.end, end)
+        if pieces:
+            grid[row][column] = "".join([*pieces, text[at:end]])
+        elif isinstance(grid[row][column], str):
+            grid[row][column] = text[start:end]  # the same, with < and > made harmless
+
+    listed = [{**column, "name": name} for column, name in zip(columns.value, grid[0], strict=True)]
+    return shown | {
+        "columns": replace(columns, value=listed),
+        "rows": replace(rows, value=grid[1:]),
+    }
+
+
+def _shown(finding: Finding, text: str, book: TokenBook, rules: RedactionRules, level) -> str:
+    """What one finding becomes in the output: a token, a mask or nothing, as the rules say."""
+    value = text[finding.start : finding.end]
+    how = rules.rule(finding.kind, level).output
+    if how == "token":
+        return book.token_for(finding.kind, value)
+    return rules.mask(finding.kind, value) if how == "mask" else ""

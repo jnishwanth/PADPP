@@ -41,7 +41,6 @@ def columns_of(body: dict) -> dict[str, dict]:
 
 
 @req("STR-1")
-@pending("Task 17")
 @pytest.mark.parametrize("kind", ["csv", "xlsx", "json"])
 def test_spreadsheets_are_read_with_no_llm(service, kind):
     sample = table_as(make("table_customers", 1), kind)
@@ -53,7 +52,7 @@ def test_spreadsheets_are_read_with_no_llm(service, kind):
 
 
 @req("STR-1")
-@pending("Task 17")
+@pending("Task 14")  # it needs the LLM step, to show that a bill is sent where a table is not
 @pytest.mark.parametrize("kind", ["csv", "xlsx", "json"])
 def test_no_spreadsheet_reaches_an_llm_even_when_the_rules_find_nothing(service, kind):
     service.forget_rule_results()
@@ -73,7 +72,6 @@ def column_values(sample: Sample, heading: str) -> list[object]:
 
 
 @req("STR-2")
-@pending("Task 17")
 def test_columns_get_types_and_personal_ones_are_hidden(service):
     sample = make("table_customers", 1)
     body = service.upload(sample)
@@ -97,7 +95,6 @@ def test_columns_get_types_and_personal_ones_are_hidden(service):
 
 
 @req("STR-2")
-@pending("Task 17")
 def test_personal_columns_with_unhelpful_headings_are_hidden(service):
     renamed = {"Customer Name": "ref1", "Aadhaar": "ref3"}  # ref2 already holds the PANs
     sample = table_as(make("table_customers", 1), "xlsx", rename=renamed)
@@ -108,7 +105,6 @@ def test_personal_columns_with_unhelpful_headings_are_hidden(service):
 
 
 @req("STR-2")
-@pending("Task 17")
 def test_aadhaar_numbers_stored_as_numbers_are_hidden(service):
     """Excel often keeps a long ID as a number, which it may show as 4.82177361094E+11."""
     sample = make("table_customers", 1)
