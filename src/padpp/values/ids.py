@@ -9,6 +9,7 @@ import re
 from padpp.languages import Language, get_language
 from padpp.models import Finding, Kind, Source
 from padpp.values.numbers import to_ascii_digits
+from padpp.values.separators import plain_separators
 
 # Verhoeff's check digit: d is a multiplication table of the dihedral group of order 10, p is
 # a permutation that changes with each position. A number is valid when the running product
@@ -92,7 +93,8 @@ def find_ids(text: str, language: Language | None = None) -> list[Finding]:
     language = language or get_language("en")
     words, states = language.id_words, language.states
     # One character becomes one character, so a position here is a position in the original.
-    plain = to_ascii_digits(text)
+    # Every dash is "-" and an invisible character a "-" too: "4821–7736–1094" is an Aadhaar.
+    plain = plain_separators(to_ascii_digits(text), keep_length=True)
     found = [
         *_aadhaar(plain, words.get("aadhaar", frozenset())),
         *_coded(_GSTIN, Kind.GSTIN, plain, words, lambda match: 0.9),
