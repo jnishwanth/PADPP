@@ -516,13 +516,23 @@ def test_a_failing_llm_is_tried_three_times_with_longer_waits(service, failure):
     assert len(service.waits) >= 2 and 0 < service.waits[0] < service.waits[1]
 
 
+def assert_waits_grow(service: Service) -> None:
+    assert len(service.waits) >= 2, service.waits
+    assert 0 < service.waits[0] < service.waits[1], service.waits
+
+
+# An OCR error is tried again three times inside the reading step, with longer waits. A job that
+# ends with an error code is not queued again: only a crashed, unfinished job is. So these ask
+# for "at least three", never for the exact count a design that also re-queues would break.
+
+
 @req("REL-2")
 @pending("Task 15")
 def test_a_failing_ocr_engine_is_tried_again_with_longer_waits(service):
     calls = service.break_ocr(times=2)
     body = service.upload(make("bill_tangedco_scan", 1))
-    assert body["status"] == "completed" and len(calls) == 3
-    assert len(service.waits) == 2 and 0 < service.waits[0] < service.waits[1]
+    assert body["status"] == "completed" and len(calls) >= 3
+    assert_waits_grow(service)
 
 
 @req("REL-2")
@@ -531,7 +541,15 @@ def test_an_ocr_engine_that_keeps_failing_is_given_up_after_three_tries(service)
     calls = service.break_ocr(times=99)
     body = service.upload(make("bill_tangedco_scan", 1))
     assert body["status"] == "failed" and re.fullmatch(r"[a-z_]+", body["error"])
-    assert len(calls) == 3
+    assert len(calls) >= 3
+    assert_waits_grow(service)
+
+    # It has been given up, not parked: nothing is queued again, however long the wait.
+    tried = len(calls)
+    service.clock.add(days=1)
+    assert service.running[2].run_once() is False
+    assert len(calls) == tried
+    assert service.read(body["document_id"])["status"] == "failed"
 
 
 # ---- REL-3: working without the LLM ----

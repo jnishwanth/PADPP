@@ -22,6 +22,10 @@ also rely on the following, which the plan doesn't spell out:
 - Each LLM call is logged as `event: llm_call`, and each use of real values as
   `event: rehydrate`. Log fields come from the list in test_operations.py.
 - Settings `PADPP_KEEP_ORIGINALS_HOURS` and `PADPP_KEEP_VAULT_DAYS` set how long things are kept.
+- An OCR error is tried again, three tries in all, inside the reading step, with growing
+  waits. A job that ends with a known error code is `failed` and is not put in the queue
+  again. Only a job that crashed, and so never finished, is run again. The tests therefore ask
+  for "at least three tries", never for an exact count.
 - If `Services` has a `close()`, it is called when a test is done with the service.
 - The data is in a SQLite file in the data folder, with a `vault` table that has a
   `document_id` column.
