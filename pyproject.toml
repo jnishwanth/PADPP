@@ -6,15 +6,20 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "cryptography>=51.0.1",
     "fastapi>=0.168.1",
+    "numpy>=2.0",
+    "opencv-python-headless>=4.10",
+    "onnxruntime>=1.32.0",
     "gliner==0.2.30",
     "huggingface-hub",
     "pdfplumber>=0.11.11",
+    "pillow>=11.0",
     "presidio-analyzer==2.2.366",
     "psutil>=7.2.2",
     "pypdfium2>=5.15.2",
     "python-docx>=1.2.0",
     "python-multipart>=0.0.34",
     "pyyaml>=6.0.4",
+    "rapidocr>=3.10.1",
     "torch",
     "uvicorn>=0.57.0",
 ]
@@ -30,8 +35,9 @@ build-backend = "uv_build"
 dev = ["httpx2", "openpyxl", "pytest", "ruff"]
 # For the fake document generator and its tests. The service must not rely on this group.
 synthetic = ["numpy", "pillow", "pypdfium2", "python-stdnum", "reportlab", "xlsxwriter"]
-# The PDF reader candidates that lost, so the service needs neither.
-benchmarks = ["pymupdf>=2.2"]
+# The PDF reader and OCR candidates that lost, so the service needs none of them. (RapidOCR won
+# and is a normal dependency. Tesseract also needs a program installed on the machine.)
+benchmarks = ["pymupdf>=2.2", "pytesseract>=0.3.13", "python-doctr>=1.2.0"]
 
 [tool.uv]
 # Installed by a plain `uv run`, so tests and the generator need no extra flags.

@@ -52,7 +52,7 @@ def read_pdf_words(reader: PdfReader, data: bytes, limits: Limits) -> list[PageW
     try:
         return _wait(child, receiver, limits)
     finally:
-        _kill(child)
+        kill(child)
         receiver.close()
 
 
@@ -86,7 +86,7 @@ def _stop_with_parent(parent: int) -> None:
     threading.Thread(target=watch, daemon=True).start()
 
 
-def _limit_the_child(parent: int, limits: Limits) -> None:
+def limit_the_child(parent: int, limits: Limits) -> None:
     _stop_with_parent(parent)
     # A backstop if the parent is alive but not watching: the system ends a process that has
     # used this much processor time.
@@ -105,7 +105,7 @@ def _limit_the_child(parent: int, limits: Limits) -> None:
 def _work(pipe: Connection, reader: PdfReader, data: bytes, limits: Limits, parent: int) -> None:
     """Runs in the child. Sends JSON: the pages, or an error code, and nothing else."""
     silence_this_process()
-    _limit_the_child(parent, limits)
+    limit_the_child(parent, limits)
     from padpp.readers.pdf_guard import check_pdf
 
     try:
@@ -197,27 +197,42 @@ def _word(word: dict) -> RawWord:
 
 
 def _wait(child: multiprocessing.Process, pipe: Connection, limits: Limits) -> list[PageWords]:
-    watched = psutil.Process(child.pid)
-    deadline = time.monotonic() + limits.max_seconds
-    unreadable = 0  # looks at the child's memory that failed, one after another
-    while True:
-        if pipe.poll(POLL_SECONDS):
-            try:
-                answer = pipe.recv_bytes(MAX_ANSWER_BYTES)
-            except (EOFError, OSError):
-                raise ReadError("damaged_file") from None
-            return parse_answer(answer)
-        if not child.is_alive():
-            # It may have sent its answer and exited between the poll and now.
-            if pipe.poll():
-                continue
-            raise ReadError("damaged_file")
-        used = _memory(watched)
-        # One failed look may be the child ending. Two in a row, and we cannot say that its
-        # memory is fine, so it is treated as too much: when unsure, refuse.
-        unreadable = unreadable + 1 if used is None else 0
-        if time.monotonic() > deadline or unreadable >= 2 or (used or 0) > limits.max_memory_bytes:
-            raise ReadError("too_large")
+    return parse_answer(Watch(child, limits).message(pipe, MAX_ANSWER_BYTES))
+
+
+class Watch:
+    """Watches a child process for its time and its memory while the parent waits for it to
+    speak. The clock starts when this is made, and covers every message asked for."""
+
+    def __init__(self, child: multiprocessing.Process, limits: Limits):
+        self.child, self.limits = child, limits
+        self.watched = psutil.Process(child.pid)
+        self.deadline = time.monotonic() + limits.max_seconds
+        self.unreadable = 0  # looks at the child's memory that failed, one after another
+
+    def message(self, pipe: Connection, longest: int) -> bytes:
+        """The next message the child sends, or ReadError if it overruns a limit or dies."""
+        while True:
+            if pipe.poll(POLL_SECONDS):
+                try:
+                    return pipe.recv_bytes(longest)
+                except (EOFError, OSError):
+                    raise ReadError("damaged_file") from None
+            if not self.child.is_alive():
+                # It may have sent its answer and exited between the poll and now.
+                if pipe.poll():
+                    continue
+                raise ReadError("damaged_file")
+            used = _memory(self.watched)
+            # One failed look may be the child ending. Two in a row, and we cannot say that its
+            # memory is fine, so it is treated as too much: when unsure, refuse.
+            self.unreadable = self.unreadable + 1 if used is None else 0
+            if (
+                time.monotonic() > self.deadline
+                or self.unreadable >= 2
+                or (used or 0) > self.limits.max_memory_bytes
+            ):
+                raise ReadError("too_large")
 
 
 def _memory(process: psutil.Process) -> int | None:
@@ -227,7 +242,7 @@ def _memory(process: psutil.Process) -> int | None:
         return None
 
 
-def _kill(child: multiprocessing.Process) -> None:
+def kill(child: multiprocessing.Process) -> None:
     if child.is_alive():
         child.kill()
     child.join()

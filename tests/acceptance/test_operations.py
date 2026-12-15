@@ -42,6 +42,7 @@ from tests.helpers import (
     redraw,
     wrong_fields,
 )
+from tests.ocr_models import have_detector_models
 from tests.plugin import REPO, pending, req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
@@ -115,7 +116,7 @@ class Started:
     """`uv run padpp`, really started, in an empty folder."""
 
     def __init__(self, folder: Path):
-        if find_spec("padpp.setup_models") and not any(MODELS.glob("*")):
+        if find_spec("padpp.setup_models") and not have_detector_models():
             pytest.skip(f"the models are not in {MODELS}. Run `uv run padpp` once to fetch them.")
         self.folder = folder
         self.url = f"http://127.0.0.1:{free_port()}"
@@ -506,7 +507,6 @@ def assert_waits_grow(service: Service) -> None:
 
 
 @req("REL-2")
-@pending("Task 15")
 def test_a_failing_ocr_engine_is_tried_again_with_longer_waits(service):
     calls = service.break_ocr(times=2)
     body = service.upload(make("bill_tangedco_scan", 1))
@@ -515,7 +515,6 @@ def test_a_failing_ocr_engine_is_tried_again_with_longer_waits(service):
 
 
 @req("REL-2")
-@pending("Task 15")
 def test_an_ocr_engine_that_keeps_failing_is_given_up_after_three_tries(service):
     calls = service.break_ocr(times=99)
     body = service.upload(make("bill_tangedco_scan", 1))

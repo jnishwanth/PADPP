@@ -226,7 +226,6 @@ def test_a_new_board_needs_only_one_yaml_file(service):
 
 
 @req("BILL-3")
-@pending("Task 15")
 @pytest.mark.parametrize("seed", range(1, 4))
 def test_scanned_bills_get_at_least_nine_fields_in_ten_right(read_once, seed):
     reading = read_once(make("bill_tangedco_scan", seed))

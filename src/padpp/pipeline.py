@@ -52,8 +52,14 @@ class Pipeline:
             except (OriginalGone, KeyGone):
                 # Deleted on time, or erased, before the worker came to it.
                 raise ReadError("original_gone") from None
-            doc = read_document(data, services.tools)
+            doc = read_document(data, services.tools, services.sleep)
             record["pages"] = len(doc.pages)
+            # A scanned page that gave no text is an unread page. It must not look like a page
+            # that had nothing to say, so it is counted here and flagged in the result.
+            record["unread_pages"] = unread = sum(
+                p.is_scan and not p.text.strip() for p in doc.pages
+            )
+            not_read = [Issue("page_not_read", ())] if unread else []
 
         with self._step(trace, "classify") as record:
             classified = classify(doc, services.handlers)
@@ -62,7 +68,9 @@ class Pipeline:
         found_type = classified.doc_type
         if found_type == DocType.UNKNOWN:
             # No rules, no cleaning: nothing is read, and nothing will be sent to an LLM.
-            return Result(document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, trace=trace)
+            return Result(
+                document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, not_read, trace=trace
+            )
         handler = services.handlers[found_type]
 
         with self._step(trace, "rules") as record:
@@ -107,7 +115,7 @@ class Pipeline:
                 id_fingerprints(services.settings.fingerprint_key, book.originals()),
             )
 
-        warnings = [*issues, *problems]
+        warnings = [*not_read, *issues, *problems]
         errors = [Issue("required_field_missing", tuple(missing))] if missing else []
         return Result(document_id, found_type, level, shown, warnings, errors, trace, clean_text)
 

@@ -37,14 +37,18 @@ def fakes(monkeypatch, offline_env):
         folder.mkdir(parents=True)
         (folder / "pytorch_model.bin").write_bytes(b"x")
 
+    def ocr(folder):
+        calls.append("ocr")
+
     monkeypatch.setattr(setup_models, "_fetch_chitragupta", chitragupta)
     monkeypatch.setattr(setup_models, "_fetch_gliner", gliner)
+    monkeypatch.setattr(setup_models, "fetch_ocr_models", ocr)
     return calls
 
 
 def test_a_missing_model_is_fetched_and_the_libraries_go_offline(tmp_path, fakes):
     ensure_models(tmp_path)
-    assert fakes == ["gliner", "chitragupta"]
+    assert fakes == ["gliner", "chitragupta", "ocr"]
     assert (tmp_path / setup_models.CHITRAGUPTA_FOLDER / "model.safetensors").exists()
     assert (tmp_path / setup_models.GLINER_FOLDER / "pytorch_model.bin").exists()
     assert os.environ["HF_HUB_OFFLINE"] == "1"
@@ -59,7 +63,8 @@ def test_models_already_there_are_not_fetched_again(tmp_path, fakes):
     ensure_models(tmp_path)
     fakes.clear()
     ensure_models(tmp_path)
-    assert fakes == []
+    # The OCR fetch is asked every time and skips a file that is there and right by itself.
+    assert fakes == ["ocr"]
 
 
 def test_a_half_finished_download_is_fetched_again(tmp_path, fakes):
@@ -68,7 +73,7 @@ def test_a_half_finished_download_is_fetched_again(tmp_path, fakes):
     (tmp_path / setup_models.GLINER_FOLDER / setup_models.DONE).unlink()
     fakes.clear()
     ensure_models(tmp_path)
-    assert fakes == ["gliner"]
+    assert fakes == ["gliner", "ocr"]
 
 
 def test_a_failed_download_leaves_no_folder_that_looks_finished(tmp_path, monkeypatch, fakes):
@@ -96,7 +101,7 @@ def test_the_second_model_is_fetched_even_when_the_first_fails(tmp_path, monkeyp
     monkeypatch.setattr(setup_models, "_fetch_gliner", lambda folder: 1 / 0)
     with pytest.raises(ModelsUnavailable):
         ensure_models(tmp_path)
-    assert fakes == ["chitragupta"]
+    assert fakes == ["chitragupta", "ocr"]
     assert (tmp_path / setup_models.CHITRAGUPTA_FOLDER / setup_models.DONE).exists()
 
 
@@ -115,3 +120,18 @@ def test_fetching_draws_no_progress_bar(tmp_path, fakes, monkeypatch):
     assert not are_progress_bars_disabled()
     ensure_models(tmp_path)
     assert are_progress_bars_disabled()
+
+
+def test_the_ocr_models_are_fetched_by_the_same_call_and_a_failure_is_reported(
+    tmp_path, fakes, monkeypatch
+):
+    def broken(folder):
+        raise OSError("Murugan Selvaraj")
+
+    monkeypatch.setattr(setup_models, "fetch_ocr_models", broken)
+    with pytest.raises(ModelsUnavailable) as error:
+        ensure_models(tmp_path)
+    assert "OCR" in str(error.value) and "Murugan" not in repr(error.value)
+    # The detector models were still fetched, and the libraries are offline all the same.
+    assert fakes == ["gliner", "chitragupta"]
+    assert os.environ["HF_HUB_OFFLINE"] == "1"

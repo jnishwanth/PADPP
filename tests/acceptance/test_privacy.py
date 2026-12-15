@@ -7,6 +7,7 @@ import pytest
 from synthetic.generate import make
 from tests.acceptance.conftest import MODELS, assert_error, assert_not_on_disk, visible
 from tests.helpers import assert_no_pii, assert_processed, each_sample, redraw
+from tests.ocr_models import have_detector_models
 from tests.plugin import pending, req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
@@ -45,7 +46,7 @@ def layers():
     """The detectors, as the service builds them, and a way to run any of them on their own."""
     from padpp.privacy.finder import PiiFinder, build_finder
 
-    if not any(MODELS.glob("*")):
+    if not have_detector_models():
         pytest.skip(f"the detector models are not in {MODELS}. Run `uv run padpp` once first.")
     built = build_finder(MODELS)
     # A half-filled models folder must not run these tests with fewer layers and pass.

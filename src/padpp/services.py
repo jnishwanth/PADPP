@@ -67,7 +67,9 @@ def build_services(
         files=EncryptedFiles(settings.data_folder / "files", keys),
         vault=Vault(db, keys, rules),
         rules=rules,
-        tools=load_tools(settings.config_folder / "tools.yaml"),
+        tools=load_tools(
+            settings.config_folder / "tools.yaml", models_folder=settings.models_folder
+        ),
         handlers=handlers_for(settings.config_folder),
         documents=Documents(db, clock),
         get_finder=(lambda: finder) if finder else _finder_when_asked(settings),
