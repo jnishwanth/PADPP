@@ -159,7 +159,7 @@ assignment says the documents are untrusted input.
    (benchmarks/results/pii_detectors.md).
 9. **Aadhaar rules?** Aadhaar is never given to an LLM, shown only masked (XXXX-XXXX-1234), and
    the vault keeps only the last four digits.
-10. **Scaling to 1 million documents a month?** About 23 an hour on average, more at peaks. The
+10. **Scaling to 1 million documents a month?** About 23 a minute on average, more at peaks. The
     API is light; OCR and the NER models are the cost. Run more workers (the queue is in the
     database), move SQLite to PostgreSQL and files to object storage with KMS keys. Size it from
     the measured seconds per page (not yet measured).

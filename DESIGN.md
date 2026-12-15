@@ -43,7 +43,7 @@ folder in `doctypes/` with its fields, rules and floor sensitivity, plus keyword
 | Cleaned text, prompts | **No** | Tokens (`<PERSON_1>`), masks or removal per `config/redaction.yaml`; pre-send scan |
 | External LLM | **No** | Cleaned text only; RESTRICTED documents never go there |
 | Local LLM | **No** (cleaned) | Same cleaned text; stays on the machine |
-| Results in the database | No | Tokens and masks |
+| Results in the database | Masked only | Tokens and masks: a PAN or phone mask, an Aadhaar's last four digits, dates and boundaries. **Kept until erasure is requested**; no retention period yet |
 | Vault | Yes | Sealed with the document's key; Aadhaar kept masked; expires after 30 days |
 | Logs, metrics, audit | **No** | Event names, IDs, counts, prompt hashes; a test scans every log line |
 | Rehydrated reply | Yes | Privileged key only |
@@ -66,7 +66,12 @@ folder in `doctypes/` with its fields, rules and floor sensitivity, plus keyword
 | Kept too long | Retention sweep deletes originals and vault entries on time; erasure destroys the key first. |
 
 Residual risk: a short, unusual ID that no layer recognises and that has fewer than six digits can
-pass. Fields filled by an LLM are always flagged for review.
+pass. So can some unusual spellings of an ID that neither the detectors nor the final scan
+recognise: a PAN with a space between every character ("A B C D E 1 2 3 4 F"), an email written
+with [at] and [dot], an account number printed in two-digit groups, and an Aadhaar or phone number
+written out in words. Every Aadhaar spelling we tried was caught (4-4-4, line breaks, digit by
+digit, Devanagari and full-width digits, OCR letters). Collapsing single-letter spacing before the
+scan is the next fix. Fields filled by an LLM are always flagged for review.
 
 ## 4. DPDP Act 2023 and Aadhaar
 
@@ -75,7 +80,9 @@ pass. Fields filled by an LLM are always flagged for review.
 - **Data minimisation:** the LLM gets tokens, never Aadhaar; output shows masks; the vault keeps
   Aadhaar only masked (last four digits).
 - **Storage limitation:** originals expire after 24 hours and vault entries after 30 days by
-  default; a sweep enforces it.
+  default; a sweep enforces it. The result itself (masks, an Aadhaar's last four digits, dates,
+  boundaries) and the keyed ID fingerprints are kept until erasure is requested. A retention
+  period for results is future work.
 - **Erasure:** `DELETE /documents/{id}` and `POST /erasure-requests` (find every document holding
   an ID through keyed fingerprints, without storing the ID itself). The document's key is
   destroyed first.
@@ -89,8 +96,10 @@ This is engineering alignment with the principles, not legal advice.
 Measured on Nish's Mac (benchmarks/results/, 15 Dec 2026): RapidOCR 0.66 s per page; the chosen
 detectors (GLiNER + Chitragupta) 1.33 s per page of text. So a 5-page scanned deed needs roughly
 **10 s of CPU** (5 x 2 s) for OCR and detection, plus a local LLM call if fields are missing.
-**This is an estimate from component benchmarks, not an end-to-end measurement.** The bottlenecks
-are OCR and the NER models; rules, cleaning and the gateway take milliseconds.
+**Measured end to end** (evaluation/REPORT.md, 16 Dec 2026, median of 10): the 5-page scanned
+deed takes **10.3 s** (4.2 s reading with OCR, 6.1 s finding personal data); a digital bill
+1.5 s, a scanned bill 2.5 s, a 3-page deed 3.7 s, a notice 0.9 s. The bottlenecks are OCR and
+the NER models; rules, classification and the gateway take milliseconds.
 
 1 million documents a month is about 23 a minute on average. At ~10 s each that is about 4 busy
 CPU workers on average; plan for 4-5x at peaks, so ~20 workers. Changes for that scale:
@@ -98,9 +107,18 @@ PostgreSQL for the queue and results (`SELECT ... FOR UPDATE SKIP LOCKED`), obje
 originals, keys in a KMS, workers as separate containers scaled on queue depth, GPU for OCR and
 NER if cost allows, and the LLM only for gaps.
 
-**Cost:** a complete bill makes no LLM call (a test checks this). A call sends only the relevant
-sections. Per-document cost = calls x (input tokens x price in + output tokens x price out);
-`evaluation/run.py --price-in X --price-out Y` computes it from measured tokens. Not yet measured.
+**Cost:** a complete bill makes no LLM call (a test checks this). A document makes **at most one
+LLM call**, for its missing fields only, and the call sends only the sections that can hold them.
+Measured prompt sizes (red-team pass, 15 Dec 2026): a bill 3,700 to 4,300 characters, a deed 900
+to 1,900, a notice 2,000. That is **about 1,000 to 1,200 input tokens** per call, and a few dozen
+output tokens (a JSON object with the asked fields). So:
+
+per-document cost = (share of documents with a gap) x (1,000 to 1,200 x input price + ~50 x output price)
+
+At an illustrative USD 0.15 per million input tokens and 0.60 per million output, that is about
+USD 0.0002 per document that calls, and nothing for one the rules complete. A local model has no
+fee per token, only the machine. `evaluation/run.py --price-in X --price-out Y` computes the cost
+from the tokens measured in a run.
 
 ## 6. Trade-offs, and what I would do with more time
 
@@ -117,3 +135,36 @@ sections. Per-document cost = calls x (input tokens x price in + output tokens x
 - More time: image redaction of scans, a review queue UI, more board layouts, regional-language
   OCR (RapidOCR reads Tamil, Telugu, Hindi and Marathi in the benchmark; the language words are a
   config file).
+- **Upgrade path, classification:** when the keyword score is low, ask a local model to classify
+  the cleaned text (never raw), instead of going straight to UNKNOWN. UNKNOWN stays the answer
+  when the model is unsure too.
+- **Upgrade path, injection:** replace the phrase list with a small trained classifier for
+  hidden instructions, run locally on the cleaned text. The other guards (no tools, data marks,
+  grounding) stay.
+
+## 7. Known limits
+
+Found in the run on the Mac with the models (16 Dec 2026). The first four are fail-safe: each one
+hides too much or blocks an LLM call, and none lets a personal value through.
+
+- **The tariff hidden inside an address (BESCOM bills).** Both name models tag a three-line
+  "address" that crosses the bill's columns and takes in the tariff cell, so the LLM cannot see
+  "LT-1" and the field stays empty when the rules miss it.
+- **A meter-reading date read as a date of birth (BESCOM).** Chitragupta sometimes tags the start
+  of a reading date ("17-06-") as a date of birth. The rest of the date then looks like an
+  unexplained number, and the final scan blocks the call.
+- **A name that runs into the next label.** A name model's person can run over a line break into
+  the next label ("<name> Ward"). If that label is also a field's name, the final scan matches it
+  in the field list and blocks the call. "Ward" can be a surname, so it is not cut off.
+- **One person, two tokens (PII-3).** "S. Manimaran" and "MANIMARAN S" in the same deed get two
+  different tokens. The LLM sees two people where there is one. Nothing leaks, but the link
+  between them is lost.
+- **A flaky test.** `test_no_personal_value_in_logs_or_storage_without_the_models[deed_simple]`
+  fails about one run in six. The leak check reads the SQLite file as bytes, and a hex prompt
+  hash ending in "31" next to a random document id starting with "H" reads as the plot number
+  "31-H". A chance match, not a leak.
+- **Test-side bugs, not service bugs.** The metrics test (OBS-2) crashes in its own helper,
+  which opens the deliberately damaged PDF before uploading it. Two scan cases of the no-model
+  sweep run without OCR instead of being skipped, because the skip checks the real models folder
+  and not the empty one the test gives the service. The integration tests set no models folder,
+  so they cannot be used by `scripts/prove_fix.py` in its separate copy of the repo.
