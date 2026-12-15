@@ -840,3 +840,34 @@ def test_digits_beside_a_label_stay_hidden_when_the_label_is_left_out():
     text = "Vendor 99887766 Ramesh Kumar"
     [shown] = hidden(text, PiiFinder([Phrases(text)]))
     assert "99887766 Ramesh Kumar" in shown and "Vendor" not in shown
+
+
+# ---- A public notice prints the address of the office that issued it ----
+# GLiNER tagged "Karnataka Government Secretariat, Multi-storied Building, Bangalore" as an
+# address, so a circular with nothing personal in it was INTERNAL, never PUBLIC.
+
+OFFICE = "Karnataka Government Secretariat,\n   Multi-storied Building,\n   Bangalore"
+NOTICE = f"Issued from the {OFFICE} on the date above."
+
+
+def test_in_a_notice_an_office_address_a_model_found_is_not_hidden():
+    model = Phrases(OFFICE, kind=Kind.ADDRESS)
+    assert hidden(NOTICE, PiiFinder([model]), offices_public=True) == []
+
+
+def test_elsewhere_the_same_office_address_is_hidden():
+    model = Phrases(OFFICE, kind=Kind.ADDRESS)
+    assert hidden(NOTICE, PiiFinder([model])) == [OFFICE]
+
+
+def test_in_a_notice_a_home_address_is_still_hidden():
+    home = "No. 12, 3rd Cross, Gandhi Nagar, Mysuru"
+    text = f"Objections may be sent to the owner at {home}."
+    model = Phrases(home, kind=Kind.ADDRESS)
+    assert hidden(text, PiiFinder([model]), offices_public=True) == [home]
+
+
+def test_in_a_notice_an_office_address_found_by_another_layer_is_still_hidden():
+    at = NOTICE.index(OFFICE)
+    context = Fixed("c", Rank.CONTEXT, (Kind.ADDRESS, at, at + len(OFFICE), 0.9))
+    assert hidden(NOTICE, PiiFinder([context]), offices_public=True) == [OFFICE]

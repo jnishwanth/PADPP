@@ -67,10 +67,15 @@ class Searched:
         raise TypeError("a Searched cannot be saved or copied")
 
 
-def search(finder, text, language="en", known=(), allowed=frozenset()) -> Searched:
-    """Run the finder on the text, neutralised, and keep what it found with the text's digest."""
+def search(
+    finder, text, language="en", known=(), allowed=frozenset(), offices_public=False
+) -> Searched:
+    """Run the finder on the text, neutralised, and keep what it found with the text's digest.
+    `offices_public`: the document's type prints the address of the office that issued it."""
     text = neutralise(text)
-    found = finder.find(text, language, known=list(known), allowed=allowed)
+    found = finder.find(
+        text, language, known=list(known), allowed=allowed, offices_public=offices_public
+    )
     return Searched(digest(text), tuple(found), finder.ready, _mint=_MINT)
 
 

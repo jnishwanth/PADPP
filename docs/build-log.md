@@ -1452,3 +1452,18 @@ one EXTENT, hidden as a token. Tests: 8 positive cases (failed first) and 4 nega
 tests/privacy/test_detectors.py. Afterwards every leak test passes, with and without the models.
 **Newly visible, not fixed:** PII-3 (`test_a_name_written_two_ways_has_one_token_and_two_people_have_two`)
 now gets prompts and shows "S. Manimaran" and "MANIMARAN S" with two different tokens.
+Fix 2 proved: `--change a0c03ac` with the area tests and the acceptance leak tests for
+deed_simple and deed_multi_scan. (The integration leak test cannot be used for a proof: its
+`env` fixture sets no `PADPP_MODELS_FOLDER`, so in the proof's separate copy the service finds
+no OCR models. A test-side gap, left as it is.)
+
+**Fix 3a: in a notice, a model's address that names an office is let go.** The circular was
+INTERNAL not because of "Central Act 16 of 1908" (a NUMBER never raises the level) but because
+GLiNER (score 0.31, cut-off 0.30) tagged "Karnataka Government Secretariat, Multi-storied
+Building, Bangalore" as an ADDRESS. A handler may now say `office_addresses_are_public`; only
+the notice does. The pipeline passes it through `search` to the finder, which lets go a model's
+ADDRESS holding a word from `office_words` (config/languages/en.yaml). Other layers and other
+documents are untouched. Tests: four in tests/privacy/test_finder.py (one failed first for the
+real reason after a no-op parameter was added; three guard the limits). **Test helper changed:**
+the stand-in finder `Spy` in tests/test_pipeline.py takes the new `offices_public` argument and
+passes it on; nothing it checks changed.

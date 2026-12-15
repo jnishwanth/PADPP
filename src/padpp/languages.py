@@ -61,6 +61,9 @@ class Language:
     # Words that are never a person's name here: roles ("vendor"), offices ("governor") and the
     # small words between them. A model's person made only of these is let go (privacy/not_names.py).
     not_name_words: frozenset[str] = frozenset()
+    # Words that name a government office ("secretariat"). In a notice, a model's address that
+    # holds one is the issuing office's, which is public (privacy/offices.py).
+    office_words: frozenset[str] = frozenset()
     # Words before an address ("residing at"), and words that end one that has no PIN code.
     address_triggers: frozenset[str] = frozenset()
     address_stops: frozenset[str] = frozenset()
@@ -144,6 +147,7 @@ def _build(data: dict) -> Language:
         name_alone_triggers=_words(data.get("name_alone_triggers")),
         titles=_words(data.get("titles")),
         not_name_words=_words(data.get("not_name_words")),
+        office_words=_words(data.get("office_words")),
         address_triggers=_words(data.get("address_triggers")),
         address_stops=_words(data.get("address_stops")),
         address_starts=_words(data.get("address_starts")),

@@ -228,3 +228,17 @@ The context layer now finds a figure followed by a unit of area, and any more th
 Open first: `_extents` in `src/padpp/privacy/detectors/context.py`, and the area tests at the end of `tests/privacy/test_detectors.py`.
 
 **What the panel might ask: is the size of a plot personal?** On its own, no. That is why it does not raise the document's level. But with the village and survey number it points to one plot and so to its owner. Hiding it costs nothing: the rules read it before the text is cleaned.
+
+# Part 5: The office that issued a notice (16 Dec 2026)
+
+A public circular should be PUBLIC: nothing personal in it, so it may go out as written. Ours was INTERNAL. GLiNER tagged the issuing office's address, "Karnataka Government Secretariat, Multi-storied Building, Bangalore", as an address, and an address counts as personal.
+
+Now a document type can say that office addresses in it are public. Only the notice does (`office_addresses_are_public = True` in `src/padpp/doctypes/public_notice/handler.py`). In such a document, an address that a name model found is let go if it holds an office word from `office_words` in `config/languages/en.yaml` (secretariat, vidhana soudha, directorate, commissionerate, ministry).
+
+Open first: `src/padpp/privacy/offices.py`, the check in `PiiFinder.find`, and the four office tests at the end of `tests/privacy/test_finder.py`.
+
+**What the panel might ask**
+
+- **What if a notice names a person's home?** Such an address holds none of these words, so it is still hidden and the notice is INTERNAL. An auction notice with a defaulter's address stays protected.
+- **Why not "office" or "government"?** A home address can hold them: "12, Post Office Road", "Government Quarters". So they are left out on purpose.
+- **Why only for notices?** A deed or a bill has no reason to print an office's address where a person's could be. There, hiding too much is the safe side.

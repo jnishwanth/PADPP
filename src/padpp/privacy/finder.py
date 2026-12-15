@@ -25,6 +25,7 @@ from padpp.privacy.detectors.known import KnownValues
 from padpp.privacy.detectors.presidio_engine import analyze, build_engine
 from padpp.privacy.leftovers import find_leftovers
 from padpp.privacy.not_names import NotNames, board_words
+from padpp.privacy.offices import Offices
 from padpp.setup_models import CHITRAGUPTA_FOLDER, DONE, GLINER_FOLDER
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[3] / "config"
@@ -69,6 +70,7 @@ class PiiFinder:
         self._rank = {d.name: d.rank for d in self.detectors}
         self._forced_off = False
         self._not_names = NotNames(languages, boards)
+        self._offices = Offices(languages)
         self._engine = build_engine(self.detectors, self.languages)
 
     @property
@@ -93,12 +95,15 @@ class PiiFinder:
         language: str = "en",
         known: list[tuple[Kind, str]] = (),
         allowed: frozenset[str] = frozenset(),
+        offices_public: bool = False,
     ) -> list[Finding]:
         """The stretches of the text to hide, in order, with no two overlapping.
 
         `known` are values the rules already read, hidden wherever the text prints them.
         `allowed` are the digits of the dates and amounts the rules recognised, which are not
-        hidden as unexplained numbers.
+        hidden as unexplained numbers. `offices_public` is True for a document whose type prints
+        the address of the office that issued it (a notice): a model's address naming an office
+        is then let go.
         """
         language = language if language in self.languages else "en"
         extra = [KnownValues(list(known))] if known else []
@@ -120,6 +125,14 @@ class PiiFinder:
                 if cut is None:
                     continue
                 start, end = start + cut[0], start + cut[1]
+            elif (
+                kind is Kind.ADDRESS
+                and ranks[name] is Rank.NAME
+                and offices_public
+                and self._offices.named_in(text[start:end], language)
+            ):
+                # The address of the office that issued a notice, which is public.
+                continue
             pieces.append(_Piece(kind, start, end, score, ranks[name]))
         covered = bytearray(len(text))
         for piece in pieces:

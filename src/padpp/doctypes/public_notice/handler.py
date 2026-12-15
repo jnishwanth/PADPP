@@ -41,6 +41,9 @@ _LABELLED_LINE = re.compile(r"[^\n:]{1,40}:")
 class PublicNotice:
     doc_type = DocType.PUBLIC_NOTICE
     base_sensitivity = Sensitivity.PUBLIC
+    # A notice prints the address of the office that issued it. That address is public, so a
+    # model's address naming an office is not hidden in it (privacy/offices.py).
+    office_addresses_are_public = True
     fields = FIELDS
     uses_llm = True
     # Tells the pipeline to ask an LLM for the summary, once the text for it is ready.

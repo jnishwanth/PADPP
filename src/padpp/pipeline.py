@@ -112,7 +112,9 @@ class Pipeline:
             language = doc.pages[0].language if doc.pages else "en"
             # Dates and amounts the rules read, and the references a notice prints.
             allowed = allowed_of(checked) | getattr(handler, "public_values", _none)(text)
-            searched = search(services.finder, text, language, known_of(checked), allowed)
+            # A notice prints the address of the office that issued it, which is public.
+            offices = getattr(handler, "office_addresses_are_public", False)
+            searched = search(services.finder, text, language, known_of(checked), allowed, offices)
             found = searched.findings
             if doc.table is not None:
                 # Columns of names under a plain heading are found by what the finder found in them.
@@ -125,7 +127,9 @@ class Pipeline:
                 decide_sensitivity(found_type, kinds, handler.base_sensitivity),
             )
             book = TokenBook(document_id)
-            shown = self._shown_all(book, checked, level, doc, text, searched, language, allowed)
+            shown = self._shown_all(
+                book, checked, level, doc, text, searched, language, allowed, offices
+            )
             record["tokens"] = sum(1 for field in shown.values() if field.token)
             clean_text, problems = None, []
             # Only the parts of the text that can hold the missing values go to an LLM.
@@ -194,7 +198,7 @@ class Pipeline:
                         # A filled personal value is one the cleaning hid, so it has its token
                         # already, and the vault holds it.
                         shown = self._shown_all(
-                            book, checked, level, doc, text, searched, language, allowed
+                            book, checked, level, doc, text, searched, language, allowed, offices
                         )
 
         missing = [name for name in gaps(checked, handler) if checked[name].value is None]
@@ -202,9 +206,9 @@ class Pipeline:
         errors = [Issue("required_field_missing", tuple(missing))] if missing else []
         return Result(document_id, found_type, level, shown, warnings, errors, trace, clean_text)
 
-    def _shown_all(self, book, fields, level, doc, text, searched, language, allowed):
+    def _shown_all(self, book, fields, level, doc, text, searched, language, allowed, offices):
         """The fields as shown, and for a table also each cell the finder found something in."""
-        shown = self._shown(book, fields, level, language, allowed)
+        shown = self._shown(book, fields, level, language, allowed, offices)
         if doc.table is not None:
             shown = hide_in_table(
                 doc.table, text, doc.table_offset, shown, searched, book, self.services.rules, level
@@ -218,6 +222,7 @@ class Pipeline:
         level: Sensitivity,
         language: str,
         allowed: frozenset[str],
+        offices: bool = False,
     ):
         """Each field with a kind becomes what the rules for its kind and level say: a token, a
         mask or nothing. The real values reach the vault when the book is saved. A free-text field
@@ -235,7 +240,7 @@ class Pipeline:
                     how
                 ]
             elif field.free_text and isinstance(field.value, str):
-                searched = search(services.finder, field.value, language, known, allowed)
+                searched = search(services.finder, field.value, language, known, allowed, offices)
                 value = hide_inside(field.value, searched, book, rules, level)
                 # A detector that was not running may have missed a name: a person looks.
                 review = review or not searched.ready

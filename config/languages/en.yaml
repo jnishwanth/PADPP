@@ -362,6 +362,17 @@ price_labels:
   - consideration
   - stamp duty
   - registration fee
+# Words that name a government office. A public notice prints the address of the office that
+# issued it ("Karnataka Government Secretariat, ..."). In a notice only, an address a name model
+# found that holds one of these is that office's, which is public, and is not hidden. Words that
+# a home address may hold ("office", "government") are left out on purpose: "Post Office Road".
+office_words:
+  - secretariat
+  - vidhana soudha
+  - directorate
+  - commissionerate
+  - ministry
+
 # Units of an area of land. A figure before one is the land's extent, which a deed keeps private:
 # "2,400 sq. ft.", "6 acres 3 guntas". A dot in a unit may be left out and a space may be any run
 # of spaces or none, so "sq. ft." also matches "Sq.Ft" and "sq ft".

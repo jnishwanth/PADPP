@@ -204,9 +204,9 @@ class Spy:
         self.inner, self.seen = inner, []
         self.ready, self.detectors = inner.ready, inner.detectors
 
-    def find(self, text, language="en", known=(), allowed=frozenset()):
+    def find(self, text, language="en", known=(), allowed=frozenset(), offices_public=False):
         self.seen.append((text, list(known), allowed))
-        return self.inner.find(text, language, known, allowed)
+        return self.inner.find(text, language, known, allowed, offices_public)
 
 
 def watch(services):
