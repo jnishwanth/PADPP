@@ -214,3 +214,54 @@ def test_a_value_that_is_not_valid_text_is_refused_without_quoting_it(setup, vau
     # UnicodeEncodeError holds the text in `.object`, so it must not be what is raised.
     assert type(error) is ValueError and "Murugan" not in str(error)
     assert error.__context__ is None and error.__cause__ is None
+
+
+# ---- A full Aadhaar never gets in, whatever kind the finder gave the stretch around it ----
+
+
+@pytest.mark.parametrize(
+    "kind,value,hidden",
+    [
+        (Kind.PHONE, "+91-90000-00012/3841-2753-5946", "3841-2753-5946"),
+        (Kind.EMAIL, "murugan.selvaraj@example.com/384127535946", "384127535946"),
+        (Kind.ADDRESS, "No. 5, Gandhi Road, 3841 2753 5946, Madurai", "3841 2753 5946"),
+        (Kind.PERSON, "Murugan 384127535946", "384127535946"),
+    ],
+)
+def test_an_aadhaar_inside_a_value_of_another_kind_is_masked(setup, vault, kind, value, hidden):
+    b = TokenBook("d1")
+    token = b.token_for(kind, value)
+    vault.save(b, Sensitivity.RESTRICTED)
+    kept = vault.load("d1")[token]
+    assert hidden not in kept and hidden.replace(" ", "").replace("-", "") not in kept
+    assert "XXXX-XXXX-5946" in kept
+
+
+def test_the_rest_of_the_value_is_kept_so_it_can_still_be_restored(setup, vault):
+    b = TokenBook("d1")
+    token = b.token_for(Kind.PHONE, "+91-90000-00012/3841-2753-5946")
+    vault.save(b, Sensitivity.RESTRICTED)
+    assert vault.load("d1")[token].startswith("+91-90000-00012/")
+
+
+def test_a_twelve_digit_consumer_number_is_kept_whole(setup, vault):
+    # Some boards print a consumer number of twelve digits: a restore must give it back.
+    b = TokenBook("d1")
+    token = b.token_for(Kind.CONSUMER_NO, "384127535946")
+    vault.save(b, Sensitivity.CONFIDENTIAL)
+    assert vault.load("d1")[token] == "384127535946"
+
+
+def test_the_masking_does_not_need_a_valid_check_digit(setup, vault):
+    # Our fake Aadhaars fail the Verhoeff check by design, and so may a misread one.
+    b = TokenBook("d1")
+    token = b.token_for(Kind.PHONE, "x 000000000000 y")
+    vault.save(b, Sensitivity.RESTRICTED)
+    assert "000000000000" not in vault.load("d1")[token]
+
+
+def test_a_twelve_digit_run_in_the_middle_of_a_longer_number_is_left_alone(setup, vault):
+    b = TokenBook("d1")
+    token = b.token_for(Kind.PHONE, "9000000012345")  # thirteen digits: not an Aadhaar
+    vault.save(b, Sensitivity.RESTRICTED)
+    assert vault.load("d1")[token] == "9000000012345"
