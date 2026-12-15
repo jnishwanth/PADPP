@@ -133,6 +133,41 @@ CHECKS = [
         "",
         (f"{TV}::test_the_injection_phrases_come_from_the_service_config_folder",),
     ),
+    Check(
+        "injection: look-alike letters",
+        f"{G}/injection.py",
+        "    if _mixes_scripts(text):\n        return True\n",
+        "",
+        (f"{TI}::test_look_alike_letters_invisible_joins_and_other_wordings_are_seen",),
+    ),
+    Check(
+        "injection: an invisible join read as a space",
+        f"{G}/injection.py",
+        '    for invisible in ("", " "):\n',
+        '    for invisible in ("",):\n',
+        (f"{TI}::test_look_alike_letters_invisible_joins_and_other_wordings_are_seen",),
+    ),
+    Check(
+        "injection: any, all or the before previous instructions",
+        "config/languages/en.yaml",
+        "  - ignore any previous instructions\n",
+        "",
+        (f"{TI}::test_look_alike_letters_invisible_joins_and_other_wordings_are_seen",),
+    ),
+    Check(
+        "scan: the street of a three-part address",
+        SC,
+        "    if len(parts) >= 3:\n",
+        "    if len(parts) >= 4:\n",
+        (f"{TS}::test_the_street_of_a_short_address_is_still_found",),
+    ),
+    Check(
+        "scan: a two-part piece has a street only with a door number",
+        SC,
+        "    elif len(parts) == 2 and any(c.isdigit() for c in parts[0]):\n",
+        "    elif len(parts) == 2:\n",
+        (f"{TS}::test_a_town_in_a_short_piece_of_address_is_not_a_street",),
+    ),
     # ---- The scan ----
     Check(
         "scan in the gateway",
