@@ -13,7 +13,11 @@ build-backend = "uv_build"
 dev = ["httpx2", "openpyxl", "pytest", "python-docx", "ruff"]
 # For the fake document generator and its tests. The service must not rely on this group.
 synthetic = ["numpy", "pillow", "pypdfium2", "python-stdnum", "reportlab", "xlsxwriter"]
-benchmarks = []
+benchmarks = [
+    "pdfplumber>=0.11.11",
+    "pymupdf>=2.2",
+    "pypdfium2>=5.15.2",
+]
 
 [tool.uv]
 # Installed by a plain `uv run`, so tests and the generator need no extra flags.
