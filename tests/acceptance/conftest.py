@@ -388,14 +388,42 @@ def visible(body: object) -> str:
     return json.dumps(without_timings(body), ensure_ascii=False)
 
 
+def _squashed_texts(data: bytes) -> list[str]:
+    """What a file says as plain text however it is spaced: UTF-8 and UTF-16, undecodable bytes
+    dropped, case, spaces, line breaks and punctuation removed."""
+    return [squash(data.decode(code, errors="ignore")) for code in ("utf-8", "utf-16-le")]
+
+
+def _what_to_look_for(kind: str, value: str) -> set[str]:
+    """Pieces of a value that give it away, as they would be after squashing."""
+    pieces = {squash(value)}
+    if kind == "ADDRESS":
+        # An address wrapped over lines, or stored in parts. The last two are town and district.
+        pieces |= {squash(part) for part in value.split(",")[:-2]}
+    if kind == "PERSON":  # not the file name: it also holds the board's name, which is no secret
+        pieces |= {part.casefold() for part in re.findall(r"[^\W\d_]{6,}", value)}
+    # Short pieces turn up by chance in any large file. Numbers more so: squashing joins the
+    # digits of a timestamp's parts, so a ten-digit phone number can appear that way (the
+    # exact search above still covers it). Twelve digits, an Aadhaar, is long enough.
+    return {
+        piece
+        for piece in pieces
+        if len(piece) >= (12 if piece.isdigit() else 6 if kind == "PERSON" else 8)
+    }
+
+
 def assert_not_on_disk(folder: Path, truth, *also: str) -> None:
     """No private value, and none of `also`, can be read in any file in the folder.
 
-    Each value is looked for as printed, in capitals and in small letters, and an ID also
-    without its spaces, in the two ways text is usually stored: UTF-8 and UTF-16.
+    Two searches. First, each value as printed, in capitals and in small letters, and an ID also
+    without its spaces, in the two ways text is usually stored: UTF-8 and UTF-16. Second, each
+    file read as plain text with case, spaces, line breaks and punctuation taken out, for the
+    value squashed the same way, for the parts of an address, and for every name part of six
+    letters or more. That finds a value stored with a line break where it wrapped, or in parts.
     """
     files = [(path, path.read_bytes()) for path in folder.rglob("*") if path.is_file()]
     assert files, f"nothing was saved in {folder}"
+    texts = [(path, _squashed_texts(data)) for path, data in files]
     for kind, value in [*truth.pii, *[("given", value) for value in also]]:
         forms = {value, value.upper(), value.lower(), squash(value), squash(value).upper()}
         # Short values, and short numbers above all, turn up by chance in any large file.
@@ -404,6 +432,11 @@ def assert_not_on_disk(folder: Path, truth, *also: str) -> None:
             for stored in (form.encode(), form.encode("utf-16-le")):
                 for path, data in files:
                     assert stored not in data, f"the {kind} {value!r} can be read in {path.name}"
+        for piece in _what_to_look_for(kind, value):
+            for path, seen in texts:
+                assert not any(piece in text for text in seen), (
+                    f"the {kind} {value!r} can be read in {path.name}, as {piece!r}"
+                )
 
 
 def stored_originals(folder: Path, sample) -> list[Path]:

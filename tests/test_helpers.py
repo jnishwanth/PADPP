@@ -15,7 +15,7 @@ from PIL import Image
 
 from synthetic.common import Truth, rupees
 from synthetic.generate import TEMPLATES, make
-from tests.acceptance.conftest import pieces
+from tests.acceptance.conftest import assert_not_on_disk, pieces
 from tests.helpers import (
     as_docx,
     as_image,
@@ -354,3 +354,34 @@ def test_a_blob_of_exactly_one_piece_gives_one_piece(length, count):
     data = bytes(range(256)) * 5
     assert len(pieces(data[:length])) == count
     assert all(len(piece) == 32 for piece in pieces(data[:length]))
+
+
+# ---- assert_not_on_disk: values that are stored in a changed form ----
+
+ADDRESS = "Flat B2, Vaigai Enclave, No. 106/2, Punnagai Street, Melur, Madurai - 625106"
+
+
+@pytest.mark.parametrize(
+    "kind,value,stored",
+    [
+        ("ADDRESS", ADDRESS, b"Flat B2, Vaigai Enclave,\nNo. 106/2, Punnagai\nStreet, Melur"),
+        ("ADDRESS", ADDRESS, b'{"building": "VAIGAI  ENCLAVE", "x": 1}'),
+        ("ADDRESS", ADDRESS, "No. 106/2, Punnagai Street".encode("utf-16-le")),
+        ("PERSON", "Murugan Selvaraj", b"owner=SELVARAJ;"),
+        ("PERSON", "Murugan Selvaraj", b"Selvaraj,\n  Murugan"),
+        ("PAN", "OSHDG8235O", b"OSHDG\n8235O"),
+        ("AADHAAR", "3841 2753 5946", b"3841\n2753\n5946"),
+    ],
+)
+def test_a_value_stored_in_a_changed_form_is_found_on_disk(tmp_path, kind, value, stored):
+    (tmp_path / "other.bin").write_bytes(bytes(range(256)) * 20)
+    (tmp_path / "one.txt").write_bytes(b"nothing here " + stored + b" or here")
+    with pytest.raises(AssertionError):
+        assert_not_on_disk(tmp_path, truth_with(kind, value))
+
+
+def test_nothing_is_found_on_disk_in_a_folder_without_the_values(tmp_path):
+    (tmp_path / "other.bin").write_bytes(bytes(range(256)) * 20)
+    (tmp_path / "one.txt").write_bytes(b"Melur Taluk, Madurai District. Ref 1234. Mugan")
+    for kind, value in [("ADDRESS", ADDRESS), ("PERSON", "Murugan Selvaraj")]:
+        assert_not_on_disk(tmp_path, truth_with(kind, value))
