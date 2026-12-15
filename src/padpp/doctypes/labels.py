@@ -15,6 +15,9 @@ from padpp.models import Page
 
 _CELL = re.compile(r"\S+(?: \S+)*")  # words one space apart make one cell
 _HAS_DIGIT = re.compile(r"\d")
+# A mark between a label and its value. A colon or equals sign may touch the value. A dash is
+# a separator only when it stands alone: "- 300.00" is 300.00, but "-1,020.89" is a minus.
+_SEPARATOR = re.compile(r"(?:\s*[:=]\s*|\s*[-\u2013\u2014]\s+)+")
 
 
 @dataclass(frozen=True)
@@ -99,7 +102,9 @@ def _value_right(page: Page, start, end, label: str, accept) -> tuple[str, int, 
     if label[-1:].isalpha() and text[at : at + 1] == ".":
         at += 1
     for cell_start, cell_end in _cells(text, at, line_end):
-        raw = text[cell_start:cell_end].lstrip(": ")
+        raw = text[cell_start:cell_end]
+        if lead := _SEPARATOR.match(raw):
+            raw = raw[lead.end() :]
         if raw and accept(raw):
             cell_start = cell_end - len(raw)
             return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end)

@@ -1,0 +1,76 @@
+"""Crafted layouts, each built from words with `build_page`, as a reader would give them.
+
+The generator makes two layouts and the rules read both perfectly, which proves little. A real
+bill will lay things out another way. Each case here must give the right value or None. A wrong
+value at high confidence is the one outcome that is never acceptable, because the checks may
+agree with it and nothing asks an LLM.
+"""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from padpp.doctypes import HANDLERS
+from padpp.models import DocType, RawDocument
+from padpp.readers.base import PageWords, RawWord
+from padpp.readers.layout import build_page
+
+EB = HANDLERS[DocType.EB_BILL]
+CHAR, HEIGHT = 5.0, 9.0
+
+
+def doc(*rows, pitch: float = 12.0, height: float = HEIGHT) -> RawDocument:
+    """A page from rows. A row is a list of (x, text); the text may hold several words.
+    A row may also be (position, cells), to put it between two others."""
+    words = []
+    for number, row in enumerate(rows):
+        position, cells = (
+            row if isinstance(row[0], int | float) and isinstance(row[1], list) else (number, row)
+        )
+        top = 100 + position * pitch
+        for x, text in cells:
+            for part in text.split(" "):
+                words.append(RawWord(part, (x, top, x + CHAR * len(part), top + height), 1.0))
+                x += CHAR * (len(part) + 1)
+    return RawDocument([build_page(PageWords(600, 800, words), 1, False)])
+
+
+def read(*rows, **layout) -> dict:
+    return {name: field.value for name, field in EB.extract(doc(*rows, **layout)).items()}
+
+
+# ---- 1. A dash used as the separator ----
+
+
+def test_a_dash_between_label_and_value_is_not_part_of_the_value():
+    got = read([(50, "Consumer No"), (200, "- 6049318275")])
+    assert got["consumer_number"] == "6049318275"
+
+
+@pytest.mark.parametrize("dash", ["-", "–", "—", "=", ":"])
+def test_a_standalone_separator_is_dropped_before_text_and_amounts(dash):
+    got = read(
+        [(50, "Consumer No"), (200, f"{dash} 6049318275")],
+        [(50, "Fixed Charges"), (200, f"{dash} 300.00")],
+        [(50, "Energy Charges"), (200, f"{dash}   551.00")],
+    )
+    assert got["consumer_number"] == "6049318275"
+    assert got["fixed_charges"] == Decimal("300.00")
+    assert got["energy_charges"] == Decimal("551.00")
+
+
+def test_a_dash_after_the_label_does_not_flip_the_sign_of_a_charge():
+    got = read([(50, "Fixed Charges - 300.00")], [(50, "Energy Charges - 551.00")])
+    assert got["fixed_charges"] == Decimal("300.00")
+    assert got["energy_charges"] == Decimal("551.00")
+
+
+def test_a_minus_glued_to_its_digits_is_kept():
+    got = read([(50, "GoK subsidy"), (250, "-1,020.89")], [(50, "Subsidy"), (250, "-5.00")])
+    assert got["subsidy"] == Decimal("-5.00")
+
+
+def test_a_colon_glued_or_spaced_is_dropped():
+    for text in ("Due Date:15-11-2026", "Due Date : 15-11-2026", "Due Date: 15-11-2026"):
+        assert read([(50, text)])["due_date"] == date(2026, 11, 15)
