@@ -44,7 +44,10 @@ def split_to_fit(start: int, piece: str, fits) -> list[tuple[int, str]]:
     # Near the middle and at a space, so both halves are clearly shorter than the piece.
     cut = piece.rfind(" ", middle // 2, middle)
     cut = middle if cut < 0 else cut
-    overlap = min(OVERLAP, middle // 4)
+    # Both halves must be shorter than the piece, or the cutting never ends: cut inside it
+    # (at least one character on each side) and keep the overlap within what is left.
+    cut = min(max(cut, 1), len(piece) - 1)
+    overlap = min(OVERLAP, middle // 4, cut - 1, len(piece) - cut - 1)
     left, right = piece[: cut + overlap], piece[cut - overlap :]
     return [
         *split_to_fit(start, left, fits),

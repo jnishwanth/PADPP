@@ -161,6 +161,13 @@ CHECKS = [
         (f"{TF}::test_ready_refuses_anything_but_false",),
     ),
     Check(
+        "cutting a piece always makes progress",
+        f"{DETECTORS}/gliner_names.py",
+        "cut = min(max(cut, 1), len(piece) - 1)",
+        "cut = cut",
+        (f"{TD}::test_a_piece_that_never_fits_ends_and_loses_none_of_its_text",),
+    ),
+    Check(
         "most sensitive ID kind wins",
         F,
         "return (Rank.ID, id_order[piece.kind], piece.rank,",

@@ -494,6 +494,19 @@ def test_a_piece_that_fits_is_left_whole_and_a_single_word_is_never_cut_forever(
     assert split_to_fit(0, "x" * 50, lambda piece: False)  # ends, though nothing ever fits
 
 
+@pytest.mark.parametrize("piece", [" x", "a b", " ab", "ab", "a  b c", "   ", "x" * 30])
+def test_a_piece_that_never_fits_ends_and_loses_none_of_its_text(piece):
+    """Whatever the piece, the cutting makes progress: it cannot recurse for ever."""
+    from padpp.privacy.detectors.gliner_names import split_to_fit
+
+    parts = split_to_fit(7, piece, lambda part: False)
+    covered = set()
+    for start, part in parts:
+        assert piece[start - 7 : start - 7 + len(part)] == part
+        covered |= set(range(start - 7, start - 7 + len(part)))
+    assert covered == set(range(len(piece)))
+
+
 class CountingPipe(FakePipe):
     """Reads at most `limit` words of a piece, as a model with a token limit does: the rest is
     never seen, and it says so only by what it does not find."""
