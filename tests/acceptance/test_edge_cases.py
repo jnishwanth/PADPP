@@ -17,7 +17,6 @@ from tests.plugin import pending, req
 
 
 @req("EDGE-1")
-@pending("Task 15")
 @pytest.mark.parametrize("turn,tilt", [(90, 0), (180, 0), (270, 0), (0, 4), (0, -4)])
 def test_a_turned_or_tilted_scan_is_still_read(read_once, turn, tilt):
     """On top of the 1.2 degrees the scan is already tilted by."""
@@ -64,7 +63,6 @@ def smudged(template: str, seed: int, words: str) -> Sample:
 
 
 @req("EDGE-2")
-@pending("Task 15")
 @pytest.mark.parametrize("field", ["consumer_number", "consumer_name", "due_date"])
 def test_a_smudged_field_comes_back_empty_or_flagged_never_confidently_wrong(service, field):
     bill = digital("bill_tangedco", 1)

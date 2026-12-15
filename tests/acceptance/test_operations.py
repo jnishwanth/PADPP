@@ -507,7 +507,6 @@ def assert_waits_grow(service: Service) -> None:
 
 
 @req("REL-2")
-@pending("Task 15")
 def test_a_failing_ocr_engine_is_tried_again_with_longer_waits(service):
     calls = service.break_ocr(times=2)
     body = service.upload(make("bill_tangedco_scan", 1))
@@ -516,7 +515,6 @@ def test_a_failing_ocr_engine_is_tried_again_with_longer_waits(service):
 
 
 @req("REL-2")
-@pending("Task 15")
 def test_an_ocr_engine_that_keeps_failing_is_given_up_after_three_tries(service):
     calls = service.break_ocr(times=99)
     body = service.upload(make("bill_tangedco_scan", 1))
