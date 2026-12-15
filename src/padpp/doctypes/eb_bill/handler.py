@@ -120,6 +120,29 @@ class EbBill:
         """The handler for a config folder, with boards/ and languages/ inside it."""
         return cls(config / "boards", config / "languages")
 
+    def for_config(self, config: Path) -> "EbBill":
+        """What `handlers_for` calls: this type, made to read that folder."""
+        return self.from_config(config)
+
+    @classmethod
+    def unloaded(cls) -> "EbBill":
+        """A handler that has read no file. It reads the config that comes with the code the
+        first time anything needs it (the keywords, the boards), which only tools and tests do:
+        the service uses `for_config`. This lets the package list its types at import time
+        without opening a file, so a copy of the code with no config beside it can still be
+        imported."""
+        handler = cls.__new__(cls)
+        handler.__dict__["_unloaded"] = True
+        return handler
+
+    def __getattr__(self, name: str):
+        # Reached only for an attribute that is not set, so a handler made by `unloaded` reads
+        # its config on first use. Anything else is an ordinary missing attribute.
+        if not name.startswith("__") and self.__dict__.pop("_unloaded", False):
+            self.__init__()
+            return getattr(self, name)
+        raise AttributeError(name)
+
     def _language(self, code: str) -> Language:
         """The words of a language, from this handler's folder. An unknown code gives English."""
         try:

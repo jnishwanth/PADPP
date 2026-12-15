@@ -1,24 +1,26 @@
-"""One folder per document type. A type's rules never import privacy, gateway, storage or api."""
+"""One folder per document type. A type's rules never import privacy, gateway, storage or api.
 
-import os
+`HANDLERS` lists the types, as handlers that have read no file: importing this package opens no
+config. The service gets its own handlers, made from its config folder, by `handlers_for`, and
+nothing else makes them. A new type adds itself to `HANDLERS` (one line), and if it has config of
+its own it gives itself a `for_config(folder)` method that `handlers_for` calls.
+"""
+
 from pathlib import Path
 
 from padpp.doctypes.eb_bill import EbBill
-from padpp.doctypes.eb_bill.handler import DEFAULT_CONFIG
 from padpp.models import DocType
 
+HANDLERS = {DocType.EB_BILL: EbBill.unloaded()}
 
-def _config_for_import() -> Path:
-    """The config folder to read when this module is imported, before any settings exist.
 
-    The service builds its own handlers from its settings (`build_handlers`), so this one serves
-    tools and tests. A copy of the code, as the requirement test EXT-1 makes, has no config folder
-    beside it, so the one named by the environment, or the one in the working folder, is used first.
+def handlers_for(config: Path) -> dict:
+    """Every document type, made to read this config folder (boards, labels, words).
+
+    A type that reads no config is passed through as it is. The registry is not changed, and no
+    other folder is looked in, so a stray `./config` cannot be picked up by mistake.
     """
-    for named in (os.environ.get("PADPP_CONFIG_FOLDER"), Path.cwd() / "config"):
-        if named and (Path(named) / "boards").is_dir():
-            return Path(named)
-    return DEFAULT_CONFIG
-
-
-HANDLERS = {DocType.EB_BILL: EbBill.from_config(_config_for_import())}
+    return {
+        doc_type: handler.for_config(config) if hasattr(handler, "for_config") else handler
+        for doc_type, handler in HANDLERS.items()
+    }

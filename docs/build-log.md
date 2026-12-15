@@ -810,7 +810,7 @@ Seeds 1 to 100: 4,000 of 4,000 right, none flagged.
 - Unknown documents stop after `classify`: no rules, no fields, level RESTRICTED. Their trace has two steps.
 - `validation_errors` holds one `required_field_missing` entry naming the required fields that have no value. `warnings` holds every failed check.
 - The queue is the `jobs` table (new columns `attempts`, `run_after`, `error`). A crashed job waits 30 s, then 60 s. The third crash gives `processing_failed`. A known code (`ReadError`) fails at once. The time limit is `PADPP_JOB_SECONDS` (300), by a timer signal in the worker's main thread. It cannot stop one long call into C code.
-- Uploads: kind checked by content at the door (empty 400, over 20 MB 413, no known kind 415). A request with no `Content-Length` is refused (411), so its size can be limited. Starlette's parser spools over 1 MB to a temp file, so a subclass raises that limit above 20 MB.
+- Uploads: kind checked by content at the door (empty 400, over 20 MB 413, no known kind 415). A request with no `Content-Length` is refused (411). Starlette's parser spools over 1 MB to a temp file, so the limit is raised above the largest upload (see fix round 2: the size is counted as the body arrives, not taken from the header).
 - No `/docs`, `/redoc` or `/openapi.json` (they load scripts from the internet).
 - `HANDLERS` (import time) now finds its config from `PADPP_CONFIG_FOLDER`, then `./config`, then the one next to the code. The copy of the code that EXT-1 makes has no config beside it, so the old default crashed the import. The service itself builds the bill handler with `EbBill.from_config(settings.config_folder)`.
 - The worker is started with `multiprocessing` (`spawn`), never `subprocess`. It stops when its parent is gone.
@@ -849,3 +849,34 @@ Result: the 11 tests fail for the right reason now (`UNKNOWN`, `('failed', 'unsu
 **2. `refactor:` the PDF reader is named in a list.** `readers/document.py` imported a module from the name in `config/tools.yaml`. It now has `PDF_READERS = {"pdfplumber": Reader}` and refuses any other name with `ValueError("pdf_reader is not a reader we have")`. GW-1's check (Task 12) now finds nothing in this file; `tests/readers/test_tools.py` runs that check on it. Adding a reader means one import and one line there.
 
 **Merged `main`** (Tasks 7 and 8 final). The documents of both sides were kept, `pyproject.toml` has main's dependencies plus `fastapi`, `uvicorn` and `python-multipart`, and `uv.lock` was regenerated.
+
+## Task 9, fix round 2
+
+A review found two Important problems and some smaller ones. One fix per commit, tests written first and seen failing, and each proved with `scripts/prove_fix.py` (run with `PADPP_MODELS_FOLDER` set).
+
+| Fix | Commit | Tests (failing before) | Proof |
+|---|---|---|---|
+| The 20 MB cap trusted the `Content-Length` header | `95b64ba` | `tests/api/test_upload_limits.py` | proved |
+| Ctrl-C and a failing start printed plain-text tracebacks | `2579f49` | `tests/test_cli_main.py`, `tests/test_service_stop.py` | proved (see note) |
+| Two ways of finding the config for the document types | `77bf841` | `tests/doctypes/test_handlers_for.py` | proved |
+| A GW-1 slip (an import by a computed name) fixed under a `refactor:` label | `2fa0d07` (round 1) | `tests/test_no_hidden_imports.py` (new) | proved |
+
+**1. The size cap (Important).** h11, the HTTP parser behind uvicorn, accepts a request with both `Content-Length` and `Transfer-Encoding: chunked`, and the chunks win. The app saw the small header and the server delivered a 23 MB body. Starlette puts a file part over `spool_max_size` into a temp file, so the raw upload reached the disk (rollover seen at 22,020,096 bytes in the reviewer's script) and the 413 came only after all of it was read. This broke AGENTS.md rule 2 and design section 4.
+- The size is now counted as the body arrives (`counted()` in `_read_upload`): at more than the limit plus 64 KB for the multipart wrapping, the stream stops with 413. A request with a `Transfer-Encoding` header is refused with **411** `length_required`, as is one with no `Content-Length`. A declared length over the limit is refused with 413 before any of the body is read. The key is checked before any of it too.
+- The memory limit of a part (`spool_max_size`) is set from the same figure, so a part cannot reach it: a size limit of 30 MB works in memory (a test sets one), and the old hard-coded 21 MB is gone.
+- Tests call the app below the web server (ASGI), with a header that says 1000 and a body of 23 MB and of 40 MB: 413, the app asked for no more than one piece past the line, and `SpooledTemporaryFile.rollover` was never called. Also the 411 replies, the early 413, the key-first order, an honest 3 MB upload, and the 30 MB case. The reviewer's `smuggle.py` now gets `411 {"error":"length_required"}` and no rollover. The guide (line 274) and the Task 9 report no longer say the header limits the size.
+
+**2. Ctrl-C (Important).** A Ctrl-C goes to every process in the group, the worker included, and `multiprocessing` printed `Process padpp-worker: Traceback ...` (15 of 18 lines were not JSON). The same happened when `build_services` failed in the worker or in `main`.
+- `run_worker` ignores Ctrl-C (the parent stops it), catches everything (`BaseException`), logs `worker_failed` with the error's type and leaves with `os._exit(1)`. The worker is started with Ctrl-C ignored (a new `start_worker`), so a Ctrl-C while it starts is quiet too. `main` stops quietly on `KeyboardInterrupt` and logs a `build_services` failure as `startup_failed` (step and error type) with exit code 2, before any worker is started.
+- Tests: `test_service_stop.py` starts the real service and stops it with Ctrl-C and with SIGTERM, and checks that every line of both streams is JSON and there is no traceback (the Ctrl-C one failed with `a line that isn't JSON: 'Process padpp-worker:'`). `test_cli_main.py` covers the `startup_failed` line and exit code 2 (also for a bad board file), the quiet stop, the worker's three ways to fail, and the start with Ctrl-C ignored. The reviewer's `ctrlc.py` now shows 3 lines, none not JSON, exit code 0.
+- Proof note: the Ctrl-C test and two others abort pytest itself when the fix is undone (`KeyboardInterrupt` escapes), and `scripts/prove_fix.py` calls that "can't tell". They were left out of the proof; the others fail as they should.
+
+**3. One factory for the document types (ruling A).** `padpp.doctypes` looked in `PADPP_CONFIG_FOLDER`, then `./config`, then the packaged copy, when it was imported, while the service used `Settings.config_folder` and rebuilt only the bill handler. Now `HANDLERS` holds handlers that have read no file (`EbBill.unloaded()` reads the packaged config only if something uses it, as tools and tests do) and `handlers_for(config)` is the one way to make them, used by `build_services`. A type with its own config gives itself a `for_config(folder)`; any other (like the EXT-1 test's) is passed through. Importing the package opens no yaml (a test with an audit hook), and a stray `./config` is never read. `build_handlers` is gone. A bad `./config/boards` can no longer crash the import.
+
+**4. Proof for `2fa0d07` (ruling B).** That commit replaced `importlib.import_module(f"padpp.readers.pdf_{name}")` with a list of readers. It has no test of its own that fails when it is undone (its own test file cannot be imported without it). New `tests/test_no_hidden_imports.py` runs GW-1's own check (`sneaky_calls`, `network`) on the readers and on all of `src/padpp` outside the gateway. `prove_fix.py --change 2fa0d07 --tests tests/test_no_hidden_imports.py`: **proved**. The commit is still labelled `refactor:`, because history is not rewritten.
+
+**5. Wording (rulings C and D).** `logs.py` and the guide said a name "cannot" be logged. The real protection is the fixed list of fields (there is no field for a name, a message or a value); the value check refuses anything with a space, but one word would pass. Both now say so. The guide's panel answer about a dead worker said another run picks the job up: only the next start does, and `/health` still says `ok`. Corrected, and left as a known gap.
+
+**Small:** the 411 reply has its tests (E). The comment in `worker.py` about the waits said three, there are two.
+
+**Not in scope, recorded:** `accept()` blocks the event loop (and the duplicate check depends on that: add a unique index on `(kind, fingerprint)` if it moves to a thread); a dead worker is not restarted and `/health` does not report it; `time_limit` does nothing off the main thread; the review's nits; and the PII-2 test stays as it is, under Task 14.
