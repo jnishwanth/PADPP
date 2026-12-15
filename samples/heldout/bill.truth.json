@@ -1,19 +1,53 @@
 {
-  "board_name": "Sahyadri State Electricity Board",
-  "state": "Maharashtra",
-  "consumer_number": "004829105374",
-  "consumer_name": "Pranav Madhukar Patankar",
-  "service_address": "Flat 402, Neelgagan Enclave, Silver Banyan Lane, Pune - 411099, Maharashtra",
-  "billing_period_start": "2026-10-01",
-  "billing_period_end": "2026-10-31",
-  "bill_date": "2026-11-04",
-  "due_date": "2026-11-19",
-  "units_consumed": 285,
-  "previous_reading": 14520,
-  "current_reading": 14805,
-  "tariff_category": "LT-I Residential",
-  "fixed_charges": 135.0,
-  "energy_charges": 1978.5,
-  "taxes": 338.16,
-  "total_amount": 2451.66
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "Sahyadri State Electricity Board",
+    "state": "Maharashtra",
+    "consumer_number": "004829105374",
+    "consumer_name": "Pranav Madhukar Patankar",
+    "service_address": "Flat 402, Neelgagan Enclave, Silver Banyan Lane, Pune - 411099, Maharashtra",
+    "billing_period_start": "2026-10-01",
+    "billing_period_end": "2026-10-31",
+    "bill_date": "2026-11-04",
+    "due_date": "2026-11-19",
+    "units_consumed": 285,
+    "previous_reading": 14520,
+    "current_reading": 14805,
+    "tariff_category": "LT-I Residential",
+    "fixed_charges": 135.0,
+    "energy_charges": 1978.5,
+    "taxes": 338.16,
+    "total_amount": 2451.66
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Pranav Madhukar Patankar"
+    ],
+    [
+      "ADDRESS",
+      "Flat 402, Neelgagan Enclave, Silver Banyan Lane, Pune - 411099, Maharashtra"
+    ],
+    [
+      "PINCODE",
+      "411099"
+    ],
+    [
+      "CONSUMER_NO",
+      "004829105374"
+    ],
+    [
+      "METER_NO",
+      "ZZ7492081"
+    ],
+    [
+      "PLACE",
+      "Pune"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00042",
+    "billing@example.com",
+    "SSEB-2026-10-88412"
+  ]
 }
