@@ -1,0 +1,143 @@
+"""A scan or a photo is a file someone else made. Turning it into pixels must not cost more
+than the limits allow, whatever it claims to be, and what it says must never be shown.
+"""
+
+import io
+import struct
+import time
+import zlib
+from dataclasses import replace
+
+import pytest
+from PIL import Image
+from reportlab.pdfgen.canvas import Canvas
+
+from padpp.readers.base import ReadError
+from padpp.readers.document import read_document
+from padpp.readers.limits import Limits
+from padpp.readers.page_images import render_pages
+from synthetic.generate import make
+from tests.helpers import joined
+
+
+class Counting:
+    name = "counting"
+    languages = frozenset({"en"})
+
+    def __init__(self):
+        self.calls = 0
+
+    def read_words(self, image, language):
+        from padpp.readers.base import PageWords
+
+        self.calls += 1
+        return PageWords(float(image.shape[1]), float(image.shape[0]), [])
+
+
+def refused(data: bytes, tools) -> str:
+    with pytest.raises(ReadError) as error:
+        read_document(data, tools)
+    assert error.value.__cause__ is None
+    return error.value.code
+
+
+def png_claiming(width: int, height: int) -> bytes:
+    """A PNG of a few bytes that says it is this big. No library may believe it."""
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+        )
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(b"\x00" * 10))
+        + chunk(b"IEND", b"")
+    )
+
+
+def test_a_picture_that_claims_a_huge_size_is_refused_before_it_is_opened(tools):
+    start = time.perf_counter()
+    assert refused(png_claiming(60_000, 60_000), tools) == "too_large"
+    assert time.perf_counter() - start < 10
+
+
+def test_a_real_picture_over_the_pixel_limit_is_refused(tools):
+    file = io.BytesIO()
+    Image.new("L", (8000, 7000), 255).save(file, "PNG")  # 56 million dots
+    assert len(file.getvalue()) < 1_000_000  # small to send, large once opened
+    assert refused(file.getvalue(), tools) == "too_large"
+
+
+def test_the_pixel_limit_is_the_limit_given(tools):
+    file = io.BytesIO()
+    Image.new("L", (400, 300), 255).save(file, "PNG")
+    small = replace(tools, limits=Limits(max_page_pixels=100_000))
+    assert refused(file.getvalue(), small) == "too_large"
+    assert (
+        refused(file.getvalue(), replace(small, limits=Limits(max_page_pixels=120_000)))
+        != "too_large"
+    )
+
+
+def test_a_pdf_page_that_would_be_huge_at_300_dpi_is_refused(tools):
+    file = io.BytesIO()
+    canvas = Canvas(file, pagesize=(14_000, 14_000))  # about 194 inches a side
+    canvas.drawString(100, 100, "x")
+    canvas.save()
+    # Its text is too short to be read as text, so it is a page that needs OCR, and the page
+    # is too large to draw.
+    assert refused(file.getvalue(), tools) == "too_large"
+
+
+def test_more_pages_than_the_limit_are_refused_before_any_is_drawn():
+    one = make("bill_tangedco_scan", 1).data
+    with pytest.raises(ReadError) as error:
+        render_pages(joined(*[(one, [0])] * 31), "pdf", Limits())
+    assert error.value.code == "too_many_pages"
+
+
+def test_thirty_pages_are_allowed(tools):
+    one = make("bill_tangedco_scan", 1).data
+    engine = Counting()
+    doc = read_document(joined(*[(one, [0])] * 30), replace(tools, ocr_engine=engine))
+    assert len(doc.pages) == 30 and engine.calls >= 30
+
+
+def test_only_the_pages_asked_for_are_drawn():
+    deed = make("deed_multi_scan", 1).data
+    pages = render_pages(deed, "pdf", Limits(), only=[1, 3])
+    assert len(pages) == 2 and all(p.pixels().shape == (p.height, p.width) for p in pages)
+    assert pages[0].width == pytest.approx(2481, abs=2)  # A4 at 300 dots per inch
+
+
+def test_drawing_pages_stops_at_the_time_limit():
+    start = time.perf_counter()
+    with pytest.raises(ReadError) as error:
+        render_pages(make("deed_multi_scan", 1).data, "pdf", Limits(max_seconds=0.05))
+    assert error.value.code == "too_large"
+    assert time.perf_counter() - start < 10
+
+
+def test_drawing_pages_stops_at_the_memory_ceiling():
+    # A fresh Python with numpy, Pillow and pdfium loaded takes more than this.
+    with pytest.raises(ReadError) as error:
+        render_pages(make("deed_multi_scan", 1).data, "pdf", Limits(max_memory_bytes=20 * 2**20))
+    assert error.value.code == "too_large"
+
+
+def test_the_drawing_process_is_gone_afterwards():
+    import psutil
+
+    before = {p.pid for p in psutil.Process().children(recursive=True)}
+    render_pages(make("bill_tangedco_scan", 1).data, "pdf", Limits())
+    assert {p.pid for p in psutil.Process().children(recursive=True)} <= before
+
+
+def test_a_file_that_is_not_a_picture_is_a_damaged_file_and_says_no_more(tools):
+    broken = b"\x89PNG\r\n\x1a\n" + b"Murugan Selvaraj" * 20
+    assert refused(broken, tools) == "damaged_file"
+    cut = b"\xff\xd8\xff\xe0" + b"Murugan Selvaraj" * 20
+    assert refused(cut, tools) == "damaged_file"
