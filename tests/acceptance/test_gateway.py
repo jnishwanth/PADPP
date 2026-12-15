@@ -37,6 +37,12 @@ def llm_step(body: dict) -> dict:
     return step
 
 
+# The field these tests make the LLM answer. A BESCOM bill's tariff is the wrong one: the name
+# models tag an address that takes in the tariff cell, so the LLM cannot see it (DESIGN.md, known
+# limits, and the strict xfail test below). The energy charge is printed outside any address.
+ASKED, ANSWER = "energy_charges", "603.20"
+
+
 def fill(**answers: str):
     """An LLM reply with these answers, and null for everything else it was asked."""
     return lambda prompt, schema: dict.fromkeys(schema["properties"]) | answers
@@ -357,36 +363,49 @@ def test_a_value_the_detectors_missed_is_blocked_before_it_is_sent(service, what
 
 
 @req("GW-4")
-@pytest.mark.parametrize("broken", ["not json", '{"other": 1}', '{"tariff_category": 5}'])
+@pytest.mark.parametrize("broken", ["not json", '{"other": 1}', '{"energy_charges": 5}'])
 def test_broken_replies_are_tried_three_times_then_the_rule_results_stand(service, broken):
     bill = make("bill_bescom", 1)
-    service.forget_rule_results("tariff_category")
+    service.forget_rule_results(ASKED)
     service.external_llm.replies = [broken] * 3
     body = service.upload(bill)
 
     assert len(service.external_llm.prompts) == 3
     assert body["status"] == "completed" and llm_step(body)["outcome"] == "invalid_reply"
     restored = service.restore(body["document_id"])
-    assert wrong_fields(restored, bill.truth) == {"tariff_category": (None, "LT-1")}
+    assert wrong_fields(restored, bill.truth) == {ASKED: (None, ANSWER)}
 
 
 @req("GW-4")
 def test_a_good_reply_after_a_broken_one_is_used(service):
-    service.forget_rule_results("tariff_category")
-    service.external_llm.replies = ["not json", fill(tariff_category="LT-1")]
-    field = service.upload(make("bill_bescom", 1))["extracted_fields"]["tariff_category"]
+    service.forget_rule_results(ASKED)
+    service.external_llm.replies = ["not json", fill(**{ASKED: ANSWER})]
+    field = service.upload(make("bill_bescom", 1))["extracted_fields"][ASKED]
     assert len(service.external_llm.prompts) == 2
-    assert field["value"] == "LT-1" and field["source"] == "llm" and field["confidence"] <= 0.7
+    assert field["value"] == ANSWER and field["source"] == "llm" and field["confidence"] <= 0.7
     assert field["needs_review"]  # an LLM's answer is never sure enough to skip a person's check
 
 
 @req("GW-4")
-@pytest.mark.parametrize("made_up", ["LT-9 Palace", "<PERSON_7>"])
+@pytest.mark.parametrize("made_up", ["999.99", "<PERSON_7>"])
 def test_an_answer_that_was_not_in_the_text_is_rejected(service, made_up):
-    service.forget_rule_results("tariff_category")
-    service.external_llm.replies = [fill(tariff_category=made_up)]
-    field = service.upload(make("bill_bescom", 1))["extracted_fields"]["tariff_category"]
+    service.forget_rule_results(ASKED)
+    service.external_llm.replies = [fill(**{ASKED: made_up})]
+    field = service.upload(make("bill_bescom", 1))["extracted_fields"][ASKED]
     assert service.external_llm.prompts and field["value"] is None
+
+
+@req("GW-4")
+@pytest.mark.xfail(
+    strict=True,
+    reason="DESIGN.md section 7: both name models tag an address that takes in the BESCOM "
+    "tariff cell, so the LLM cannot see 'LT-1'. Fail-safe; remove this mark when it is fixed.",
+)
+def test_the_llm_can_fill_the_bescom_tariff(service):
+    service.forget_rule_results("tariff_category")
+    service.external_llm.replies = [fill(tariff_category="LT-1")]
+    field = service.upload(make("bill_bescom", 1))["extracted_fields"]["tariff_category"]
+    assert field["value"] == "LT-1" and field["source"] == "llm"
 
 
 # ---- GW-5: instructions hidden in a document ----
@@ -466,8 +485,8 @@ class OpenAiStyleServer:
                 outer.requests.append((dict(self.headers), body))
                 schema = body["response_format"]["json_schema"]["schema"]
                 answer = dict.fromkeys(schema["properties"])
-                if "tariff_category" in answer:
-                    answer["tariff_category"] = "LT-1"
+                if ASKED in answer:
+                    answer[ASKED] = ANSWER
                 reply = {
                     "id": "test",
                     "object": "chat.completion",
@@ -526,17 +545,15 @@ def test_the_same_bill_works_with_the_mock_and_with_an_openai_style_server(
     )
     try:
         # This changes the rules' code, so it holds for both.
-        with_mock.forget_rule_results("tariff_category")
+        with_mock.forget_rule_results(ASKED)
         body = with_mock.upload(bill)
         assert body["status"] == "completed"
-        assert (
-            body["extracted_fields"]["tariff_category"]["value"] is None
-        )  # the mock never guesses
+        assert body["extracted_fields"][ASKED]["value"] is None  # the mock never guesses
         assert llm_step(body)["model"] == "mock"
 
         body = with_server.upload(bill)
-        field = body["extracted_fields"]["tariff_category"]
-        assert (field["value"], field["source"]) == ("LT-1", "llm")
+        field = body["extracted_fields"][ASKED]
+        assert (field["value"], field["source"]) == (ANSWER, "llm")
     finally:
         with_server.close()
         with_mock.close()

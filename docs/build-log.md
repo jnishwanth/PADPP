@@ -1519,3 +1519,42 @@ Fix 4 proved: `--change 65d938c` with the cross-cell table test and
   binary bytes, more likely now that deed prompts are sent and their hashes logged.
 - tests/integration's `env` fixture sets no `PADPP_MODELS_FOLDER`, so in the proof script's
   separate copy the service finds no models (proofs used acceptance tests instead).
+
+## Post-submission fixes (after the tag `submission`)
+
+Eight tests failed in the full run with the models on the submission commit. Each was checked
+against its traceback and, where needed, run again with the models and a probe of the prompt.
+
+- **PII-3, a real bug, fixed in the code.** The name model tagged "Thiru. S. Manimaran" (with
+  the title) in the first mention and "MANIMARAN S" in the second. The title made them three and
+  two words, so `TokenBook` never matched them (the same for "Tmt. Swarnalatha Medikonda" and
+  "Swarnalatha Medikonda"). `TokenBook` now takes the language file's `titles` and leaves them
+  out when comparing, but only while two or more words stay, so "Selvi Ammal" (Selvi as a name)
+  is kept. Tests: `tests/privacy/test_tokens.py` (new cases; they failed first); the acceptance
+  test passes with the models.
+- **GW-4 (two tests), GW-7, OBS-2, COST-1: test problem, a field the scan blocks.** The tests
+  made the LLM fill a BESCOM bill's `tariff_category`. The name models tag an address that takes
+  in the tariff cell, so "LT-1" is not in the text the LLM sees: the answer is correctly dropped
+  (GW-4) or the call is blocked, and no prompt is ever recorded (OBS-2, COST-1, GW-7). That is the
+  fail-safe limit in DESIGN.md section 7, not a fault of the retry, provider or cost logic. The
+  tests now use `energy_charges` ("603.20", printed in a table outside any address), so each still
+  asserts the LLM path (two tries, source `llm`, the mock never guessing, a call made or not).
+  The limit itself is kept visible as a strict xfail,
+  `test_the_llm_can_fill_the_bescom_tariff`. `test_an_answer_that_was_not_in_the_text_is_rejected`
+  and the broken-replies test moved to the same field, so they check the grounding rather than
+  pass because the tariff was hidden.
+- **COST-1 also needed another bill.** Seed 4 of a BESCOM bill is blocked whatever the field (a
+  meter-reading date read as a date of birth, DESIGN.md section 7). The loop of complete bills
+  now uses seeds 2 to 4 and the "LLM is asked" step uses seed 1, which the models read cleanly.
+- **EXT-1: test problem.** The test forgot the property tax receipt's `ward`, and the model's
+  person "Nagarathna Shetty" runs into the label "Ward" (the limit "a name that runs into the next
+  label"), so the call was blocked. It now forgets `tax_paid`, which the scan does not block; the
+  assertions that no value reaches the LLM and that a prompt was sent are unchanged.
+- **OBS-2: test problem.** `needs_ocr` opened the deliberately damaged PDF and raised. It now
+  returns False for a PDF that cannot be opened (the service fails such a file at once, without
+  OCR). New test in `tests/test_helpers.py`.
+- **`test_full_sweep` without the models, `bill_tangedco_scan` and `deed_multi_scan`: test problem,
+  not a leak.** The logs showed `job_failed ... ocr_unavailable` at the read step: the test gave
+  the service an empty folder, so the scan could not be read, while the skip checked the real
+  folder. Nothing personal was written. The test's folder now links the OCR files when the tests
+  have them (still no detector model), and the skip is unchanged for a machine without them.
