@@ -823,12 +823,29 @@ Seeds 1 to 100: 4,000 of 4,000 right, none flagged.
 
 **Fixes proved**: none (new code, not a fix).
 
-**Open: the suite is not green, and I need a decision.** 11 acceptance tests carry a strict pending mark for a later task, and now pass. The service is correct. Documents it cannot read yet come out as `UNKNOWN` and RESTRICTED, or as failed, and these tests ask nothing of an unread document:
-- `test_no_personal_value_reaches_any_llm[deed_injection]` (Task 16): an unknown document is never sent.
-- `test_every_sample_gets_its_level[deed_simple | deed_multi_scan | deed_injection]` (Task 16): an unknown document is RESTRICTED, which is a deed's level too.
-- `test_no_private_value_can_be_read_in_the_data_folder[bill_tangedco_scan | deed_* | table_customers | notice_circular]` (Tasks 15 to 18): nothing private is kept for a document that is not read.
-- `test_one_bill_shows_a_token_a_mask_and_a_removal_and_the_file_decides` (Task 14): Task 9's `clean` already follows `redaction.yaml` for the output.
-The brief says to remove only Task 9 marks, so I left these marks on. Each mark has to go, or the suite breaks. I wrote the change (a `passing=` argument on `each_sample`, and removing the one Task 14 mark) and an automatic check refused to let me apply it, so it is not applied. They need to be approved. Until then `uv run pytest` shows these 11 as XPASS(strict).
-- GW-1 (`test_only_the_gateway_can_import_a_network_library`, Task 12) will flag `readers/document.py`, which loads the PDF reader with `importlib.import_module(name)` (from Task 7). Task 12 must change that line or the test.
+**Open**
+- Eleven later-task tests passed too early. Fixed in "Task 9, fix round 1" below.
+- GW-1: `readers/document.py` loaded the PDF reader with `importlib.import_module(name)`. Fixed in fix round 1.
 - Nothing runs the sweep (expiry) yet: Task 19. `DELETE /documents/{id}`, `/erasure-requests` and `/metrics` are Task 19.
 - The job time limit works only when the worker runs in its main thread. In the API's threads there is none, and none is needed there.
+
+## Task 9, fix round 1
+
+**1. Eleven requirement tests were wrong, and are fixed (commit `51f9861`).** With Task 9 in place, a document the service cannot read yet comes out UNKNOWN (level RESTRICTED) or failed. That holds no private value, is never sent to an LLM, and is RESTRICTED, which is also a deed's level. So these tests, which carry strict pending marks for later tasks, passed without proving anything, and the suite broke on XPASS. The marks are right (the features are not built). The tests were not strong enough. Removing marks, or a `passing=` list, would have reported those requirements as met too early, so neither was done.
+
+New helper `tests/helpers.py::assert_processed(body, truth, warnings=(), has_fields=True)`: status `completed`, `document_type` equal to `truth.doc_type`, at least one field with a value, and the named warning codes. It has its own tests in `tests/test_helpers.py` (a failed, queued, unknown, wrong-type and empty document are each refused). It is called first in:
+
+| Test | Also needs | Why it will pass when its feature exists |
+|---|---|---|
+| LEAK-1 `test_no_personal_value_reaches_any_llm` (all samples; `deed_injection` was the one passing) | `has_fields=False` (rules are off in this test), and for the trap deed a `possible_injection` warning | Task 16 reads the deed and the injection scan (GW-5) flags it; the rest of the test is unchanged |
+| CLS-2 `test_every_sample_gets_its_level` (3 deeds) | a real read | Task 16 gives deeds their type and RESTRICTED level |
+| PII-4 `test_no_private_value_can_be_read_in_the_data_folder` (scan, 3 deeds, table, notice) | a real read | each sample is read in Tasks 15 to 18 and still keeps nothing private |
+| PII-2 `test_one_bill_shows_a_token_a_mask_and_a_removal...` | one field left to the LLM so it is called (`forget_rule_results("tariff_category")`); no private value in any prompt; the removed address is still restorable by a privileged user | Task 14 sends cleaned text to the external zone, and `redaction.yaml` output rules already hold |
+
+**Other tests with the same weakness.** I read every acceptance test for an assertion that holds for an UNKNOWN or failed document. One more: STR-1 `test_no_spreadsheet_reaches_an_llm_even_when_the_rules_find_nothing` (silence after a spreadsheet upload means nothing if the spreadsheet was never read; Task 14 would have made it pass while it carries a Task 17 mark). It now needs `assert_processed(..., has_fields=False)` on the spreadsheet. The others already ask for something an unread document cannot give (a prompt, a field, a warning, a wrong-fields comparison, a document type).
+
+Result: the 11 tests fail for the right reason now (`UNKNOWN`, `('failed', 'unsupported_type')`, or "no LLM call"), as expected failures. Earlier edits in my Task 9 entry that said these marks were left unresolved are superseded by this.
+
+**2. `refactor:` the PDF reader is named in a list.** `readers/document.py` imported a module from the name in `config/tools.yaml`. It now has `PDF_READERS = {"pdfplumber": Reader}` and refuses any other name with `ValueError("pdf_reader is not a reader we have")`. GW-1's check (Task 12) now finds nothing in this file; `tests/readers/test_tools.py` runs that check on it. Adding a reader means one import and one line there.
+
+**Merged `main`** (Tasks 7 and 8 final). The documents of both sides were kept, `pyproject.toml` has main's dependencies plus `fastapi`, `uvicorn` and `python-multipart`, and `uv.lock` was regenerated.
