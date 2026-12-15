@@ -414,3 +414,29 @@ A review of Task 4 found one important problem and two smaller ones. Each fix is
 No test was deleted or loosened. Tests were only added. The guide page and the Task 4 entry above were corrected where they said a decimal comma is rejected.
 
 **Fixes proved**: the three above.
+
+## Task 5, fix round 1
+
+One fix per commit, each with its tests in `tests/values/test_ids.py` (or `tests/test_models.py`). Each was run through `scripts/prove_fix.py`, which undoes only that commit's source change in a separate copy and runs the tests again. All five were proved: the tests fail without the change and pass with it.
+
+| Fix | Commit | Tests | Proof |
+|---|---|---|---|
+| No decimal tail: `Amt 482177361094.50` is not an Aadhaar, `Rs 9876543210.00` is not a phone | 6d0c25c | `tests/values/test_ids.py` | proved |
+| PAN, GSTIN and IFSC in lower case are found, score 0.5 unless a label is just before | 4869454 | `tests/values/test_ids.py` | proved |
+| An Aadhaar with uneven spacing is found | 7e41d7e | `tests/values/test_ids.py` | proved |
+| `Sensitivity` is written by name | 28447f4 | `tests/test_models.py` | proved |
+| A PIN code after a state name needs no dash | 633da81 | `tests/values/test_ids.py` | proved |
+
+Housekeeping: feeb816 (`chore:`) puts `.claude/` in `.gitignore` and ruff's `extend-exclude`. Nothing to prove.
+
+**Decisions**
+- Decimals: `_START` and `_END` now also refuse a value preceded by "digit and point" or followed by "point and digit". A full stop that ends a sentence still works ("Call 9876543210. Then").
+- Lower case: patterns spell out `a-zA-Z`. A case-blind flag would let the Kelvin sign and the long s match K and s. The words "pan", "gstin", "ifsc" are in `id_words` of the language file. A word that only starts with a label (such as "panel") counts as a label, which only affects the score.
+- Aadhaar spacing: 12 digit-like characters with up to three of space, CR, LF, hyphen, slash between any two. Tabs are excluded so that spreadsheet cells are never joined. 4-4-4 and 12-in-a-row need no label; any other grouping does (the billing period `17-05-2026 - 17-06-2026` is 12 digits in four groups and is not reported). The chain rule (a digit group joined by a space or hyphen) now also looks past a double space. Behaviour unchanged for the brief's lookalikes. Mixed separators such as `4821 7736-1094` are accepted without a label.
+- `Sensitivity`: `str(level)` and f-strings give the name, and `Sensitivity.from_name(name)` reads it back. `json.dumps` still writes an `IntEnum` as a number, so Task 9 must call `str(level)` when it builds a reply. `Sensitivity` ordering is unchanged. I chose `__str__` over `to_json` because `str()` is what a result writer calls anyway.
+- State PIN rule: a state or union territory (from `states:` in the language file), then spaces or commas, then six digits scores 0.8. A state name alone, a number that starts with 0, and a 5 or 7 digit number do not count.
+
+**Open**
+- `uv run ruff check .` reports one import-order error in `tests/acceptance/conftest.py` (line 299). It is not our file, and another agent is working under `tests/acceptance/`; left alone.
+- Unlabelled 4-4-4 groups joined by a newline or slash are now reported as an Aadhaar. A column of three adjacent 4-digit numbers split by newlines could be a false hit. Hiding it costs little.
+- 12 digits starting 91 are still reported as both phone and Aadhaar.

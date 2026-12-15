@@ -86,6 +86,12 @@ Why we still hide a number that fails it: **the checksum only changes the score,
 
 OCR confuses `O` with `0`, `I` and `l` with `1`, `B` with `8` and `S` with `5`. We read those letters as digits only when the word "Aadhaar" (or another word from `id_words` in the language file) is within 20 characters before the number. Without the label, `4821 77B6 1O94` is probably not an Aadhaar and is left alone. With it, we trust the context.
 
+### Uneven spacing, lower case and decimals
+
+- **OCR spaces the groups of an Aadhaar unevenly**: `4821 77361094`, `4821 7736\n1094`, `4821/7736/1094`, a double space. Between any two digits the rule accepts up to three of: space, line break, hyphen, slash. A tab is not allowed, because a tab separates two cells of a spreadsheet. If the groups are 4-4-4 (or all 12 digits together) no label is needed. Any other grouping needs the word "Aadhaar" nearby, so that dates, bill numbers and phones are not caught.
+- **Lower case.** `abcde1234f` is still a PAN. The same goes for a GSTIN and an IFSC. Without a label such as "PAN" just before it, the score drops to 0.5. The patterns list `a-z` and `A-Z` by hand, because a case-blind pattern would also take the Kelvin sign for a K.
+- **Decimals.** `Rs 9876543210.50` is an amount. A value followed by a point and a digit, or preceded by a digit and a point, is not an ID.
+
 ### What is not an ID
 
 - **A value inside a longer run of letters or digits.** `L0074471178961193` is an invoice number. It holds 10 digits that look like a phone and 12 that look like an Aadhaar, but a real ID is not glued to other characters. A value is only an ID if the character before and after it is not a letter, digit or underscore.
@@ -98,7 +104,8 @@ Six-digit numbers are everywhere: meter readings, amounts, bill numbers. So a PI
 
 1. **A PIN word before it**, such as `PIN 636455` or `Pincode: 636455` (score 0.9).
 2. **A place name and a dash**, such as `Salem - 636455`. The dash may sit at the end of a line, because PDFs break lines there (score 0.7).
-3. **The end of an address**: a word, a comma, then the number, then the end of the line or a full stop, as in `Annur, Coimbatore, 641653.` (score 0.5).
+3. **A state name before it**, with no dash, as in `Chennai, Tamil Nadu 600001` (score 0.8). The state names are in the language file under `states`.
+4. **The end of an address**: a word, a comma, then the number, then the end of the line or a full stop, as in `Annur, Coimbatore, 641653.` (score 0.5).
 
 A bare `Reading 636455` is not reported. This is the one place where we accept a miss, because hiding every six-digit number would make the output useless. A PIN code alone also points to a town, not a person.
 
