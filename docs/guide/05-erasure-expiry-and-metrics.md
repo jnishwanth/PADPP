@@ -21,6 +21,10 @@ This page covers Task 19. Three jobs that happen after a document is processed: 
 - *"If the fingerprint secret leaks?"* Someone with the database and the secret could test guesses of IDs. That is why it is a separate secret from the master key, and why only four kinds of ID are fingerprinted.
 - *"Erasing a person erases the whole document, even other people's details in it."* Yes. We chose to remove too much rather than too little.
 - *"Why does the audit log keep the document ID?"* It records that an erasure happened (who, when, which ID) and holds no personal value. The tables `access_log` and `llm_calls` are the only ones that keep an erased ID.
+- *"Why does /metrics need no key?"* It shows four totals (documents completed, documents failed, values hidden, LLM calls) with no IDs and no values, so the most anyone learns is how busy the service is.
+- *"Can erasure by consumer number erase too much?"* Yes. The number is fingerprinted without the board's name, so a document from another board with the same number is erased too. We chose the safe side: too much erased, never too little.
+- *"Are fingerprints kept after expiry?"* Yes, the ID fingerprints stay when the vault expires, so erasure by ID still reaches old results. Only the file's own fingerprint goes.
+- *"Does a phone written as +91 98765 43210 match 98765 43210?"* Yes. A phone is fingerprinted by its last ten digits, and digits in any script (for example Devanagari) are turned into 0-9 first.
 - *"After expiry, can I get the real values back?"* No. The reply is `410 expired`. The tokenised result is still readable.
 - *"Is uploading the same file again after erasure the same document?"* No. The file's fingerprint is deleted with it, so it is a new document.
 
