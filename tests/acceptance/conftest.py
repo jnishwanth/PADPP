@@ -59,7 +59,7 @@ import shutil
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -354,18 +354,15 @@ class Service:
         return calls
 
     def blind_detectors_to(self, *values: str) -> None:
-        """Make every detector miss these values, so that only the last check can stop them."""
+        """Make every detector miss these values, so that only the last check can stop them.
+        A finding is cut around the value, not dropped, so the text next to it stays found.
+        This needs a finding to be a dataclass with `start` and `end`."""
         from padpp.privacy.finder import PiiFinder
 
         find = PiiFinder.find
-        blind = [squash(value) for value in values]
 
         def half_blind(finder, text, *args, **kwargs):
-            def missed(found) -> bool:
-                seen = squash(text[found.start : found.end])
-                return any(seen and (seen in b or b in seen) for b in blind)
-
-            return [found for found in find(finder, text, *args, **kwargs) if not missed(found)]
+            return cut_out(find(finder, text, *args, **kwargs), text, values)
 
         self.patch.setattr(PiiFinder, "find", half_blind)
 
@@ -383,6 +380,27 @@ class Service:
 
         self.patch.setattr(engine, "read_words", flaky)
         return calls
+
+
+def cut_out(findings: list, text: str, values: tuple[str, ...] | list[str]) -> list:
+    """The findings, less whatever part of them lies on one of these values in the text, wherever
+    the value is written, in any case and with anything between its characters."""
+    spans = []
+    for value in values:
+        shape = r"[\W_]*".join(map(re.escape, squash(value)))
+        spans += [match.span() for match in re.finditer(shape, text, re.IGNORECASE)]
+    kept = []
+    for found in findings:
+        pieces = [(found.start, found.end)]
+        for start, end in spans:
+            pieces = [
+                part
+                for (a, b) in pieces
+                for part in ((a, min(b, start)), (max(a, end), b))
+                if part[0] < part[1]
+            ]
+        kept += [replace(found, start=a, end=b) for a, b in pieces]
+    return kept
 
 
 def without_timings(body: object) -> object:

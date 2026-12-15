@@ -4,7 +4,7 @@ import functools
 import io
 import json
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
@@ -15,7 +15,7 @@ from PIL import Image
 
 from synthetic.common import Truth, rupees
 from synthetic.generate import TEMPLATES, make
-from tests.acceptance.conftest import assert_not_on_disk, pieces
+from tests.acceptance.conftest import assert_not_on_disk, cut_out, pieces
 from tests.helpers import (
     as_docx,
     as_image,
@@ -385,3 +385,33 @@ def test_nothing_is_found_on_disk_in_a_folder_without_the_values(tmp_path):
     (tmp_path / "one.txt").write_bytes(b"Melur Taluk, Madurai District. Ref 1234. Mugan")
     for kind, value in [("ADDRESS", ADDRESS), ("PERSON", "Murugan Selvaraj")]:
         assert_not_on_disk(tmp_path, truth_with(kind, value))
+
+
+# ---- cut_out: blinding a detector to one value and no more ----
+
+
+@dataclass
+class Found:
+    start: int
+    end: int
+
+
+def test_a_finding_is_cut_around_the_value_not_dropped():
+    text = "Pay Rajan Selvam of 12 Mill Road, 560066 today"
+    value = "Mill Road, 560066"
+    at = text.index(value)
+    wide = Found(text.index("Rajan"), len(text))  # holds the value, with words either side
+    inside, apart = Found(at, at + 4), Found(0, 3)
+    cut = cut_out([wide, inside, apart], text, [value])
+    assert [text[f.start : f.end] for f in cut] == ["Rajan Selvam of 12 ", " today", "Pay"]
+
+
+def test_the_value_is_cut_out_however_it_is_written():
+    text = "to MILL  road,\n560066 and"
+    cut = cut_out([Found(0, len(text))], text, ["Mill Road, 560066"])
+    assert [text[f.start : f.end] for f in cut] == ["to ", " and"]
+
+
+def test_a_finding_away_from_the_value_is_left_as_it_is():
+    text = "Rajan Selvam, 560066"
+    assert cut_out([Found(0, 12)], text, ["999999"]) == [Found(0, 12)]
