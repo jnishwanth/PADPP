@@ -7,3 +7,4 @@ data/
 models/
 .superpowers/
 .DS_Store
+.claude/

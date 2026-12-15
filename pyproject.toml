@@ -29,4 +29,4 @@ filterwarnings = ["error"]
 [tool.ruff]
 line-length = 100
 # Ruff would also reformat the python examples inside the markdown documents.
-extend-exclude = ["docs", ".superpowers"]
+extend-exclude = ["docs", ".superpowers", ".claude"]
