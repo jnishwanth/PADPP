@@ -248,3 +248,35 @@ def test_a_crash_during_erasure_never_leaves_a_live_key_and_a_retry_finishes(
     assert erase_document(services, document_id) is True  # the document is still findable
     assert tables_holding(services, document_id) == []
     assert_no_pii(everything_on_disk(services).decode("latin-1"), sample.truth)
+
+
+# ---- An erasure that lands while the worker is still processing ----
+
+
+def _erased_mid_processing(services):
+    from padpp.pipeline import Pipeline
+
+    document_id = accept(services, make("bill_bescom", 1).data, "a.pdf").document_id
+    result = Pipeline(services).process(document_id)  # the worker is part way through
+    erase_document(services, document_id)  # ... and the erasure lands
+    return document_id, result
+
+
+def test_a_result_that_arrives_after_the_erasure_is_not_kept(services):
+    document_id, result = _erased_mid_processing(services)
+    services.documents.finish(document_id, result.to_json(private=True), "EB_BILL", "CONFIDENTIAL")
+    assert tables_holding(services, document_id) == []
+    assert services.documents.load_result(document_id) is None
+
+
+def test_fingerprints_that_arrive_after_the_erasure_are_not_kept(services):
+    document_id, _ = _erased_mid_processing(services)
+    services.documents.set_id_fingerprints(document_id, [("CONSUMER_NO", "f" * 64)])
+    assert tables_holding(services, document_id) == []
+
+
+def test_a_result_for_a_document_still_there_is_saved(services):
+    document_id = process(services, make("bill_bescom", 1))
+    assert services.documents.load_result(document_id) is not None
+    with closing(services.db.connect()) as conn:
+        assert conn.execute("SELECT count(*) FROM fingerprints WHERE kind != 'FILE'").fetchone()[0]

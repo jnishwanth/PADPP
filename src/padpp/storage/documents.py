@@ -69,9 +69,11 @@ class Documents:
             conn.execute(
                 "DELETE FROM fingerprints WHERE document_id = ? AND kind != ?", (document_id, FILE)
             )
+            # Only while the document is there: an erasure may have landed while the worker ran.
             conn.executemany(
-                "INSERT INTO fingerprints (document_id, kind, fingerprint) VALUES (?, ?, ?)",
-                [(document_id, str(kind), fingerprint) for kind, fingerprint in rows],
+                "INSERT INTO fingerprints (document_id, kind, fingerprint)"
+                " SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM documents WHERE document_id = ?)",
+                [(document_id, str(kind), fp, document_id) for kind, fp in rows],
             )
 
     def with_id(self, kind: str, fingerprint: str) -> list[str]:
@@ -161,9 +163,11 @@ class Documents:
         """Save the result, replacing any older one, and mark the job completed."""
         now = self._now()
         with closing(self._db.connect()) as conn, conn:
+            # Only while the document is there: an erasure may have landed while the worker ran.
             conn.execute(
-                "INSERT OR REPLACE INTO results (document_id, body) VALUES (?, ?)",
-                (document_id, json.dumps(body)),
+                "INSERT OR REPLACE INTO results (document_id, body)"
+                " SELECT ?, ? WHERE EXISTS (SELECT 1 FROM documents WHERE document_id = ?)",
+                (document_id, json.dumps(body), document_id),
             )
             conn.execute(
                 "UPDATE documents SET doc_type = ?, sensitivity = ? WHERE document_id = ?",
