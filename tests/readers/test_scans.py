@@ -260,3 +260,19 @@ def test_a_flat_deep_picture_does_not_divide_by_zero():
 
     flat = Image.fromarray(np.full((3, 3), 700, np.int32), "I")
     assert set(np.asarray(_grey(flat)).ravel()) == {255}
+
+
+def test_a_page_is_shrunk_to_at_most_a4_at_300_dpi_before_the_engine_sees_it(waits):
+    from padpp.readers.image_prep import A4_AT_300_DPI
+    from padpp.readers.ocr import read_scan_page
+
+    seen = []
+
+    class Watching(Flaky):
+        def read_words(self, image, language):
+            seen.append(image.shape[0] * image.shape[1])
+            return super().read_words(image, language)
+
+    big = np.full((7071, 5657), 255, np.uint8)
+    read_scan_page(big, 1, Watching(fails=0), waits.append, clean_up=False)
+    assert seen and max(seen) <= A4_AT_300_DPI

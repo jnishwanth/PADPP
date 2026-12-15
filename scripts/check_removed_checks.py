@@ -176,6 +176,27 @@ CHECKS = [
         [UPRIGHT],
     ),
     (
+        "memory: a page larger than A4 at 300 dpi is shrunk before it is read",
+        READERS + "ocr.py",
+        "read_upright(shrink(image), Retrying",
+        "read_upright(image, Retrying",
+        [SCANS + "::test_a_page_is_shrunk_to_at_most_a4_at_300_dpi_before_the_engine_sees_it"],
+    ),
+    (
+        "memory: the detector is shown at most 2,000 dots",
+        READERS + "ocr_rapidocr.py",
+        "MAX_SIDE = 2000",
+        "MAX_SIDE = 4000",
+        ["tests/readers/test_ocr_memory.py"],
+    ),
+    (
+        "memory: one line is recognised at a time",
+        READERS + "ocr_rapidocr.py",
+        "REC_BATCH = 1",
+        "REC_BATCH = 6",
+        ["tests/readers/test_ocr_memory.py"],
+    ),
+    (
         "pipeline: an unread scanned page is flagged",
         "src/padpp/pipeline.py",
         'not_read = [Issue("page_not_read", ())] if unread else []',
