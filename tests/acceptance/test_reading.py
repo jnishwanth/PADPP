@@ -248,14 +248,12 @@ def deed(request, read_once):
 
 
 @req("DEED-1")
-@pending("Task 16")
 def test_registration_details_match(deed):
     fields = ("document_number", "registration_date", "sub_registrar_office")
     assert wrong_fields(deed.restored, deed.truth, *fields) == {}
 
 
 @req("DEED-2")
-@pending("Task 16")
 def test_every_seller_and_buyer_is_found_with_their_details(deed):
     assert wrong_fields(deed.restored, deed.truth, "sellers", "buyers") == {}
 
@@ -271,7 +269,6 @@ def test_every_seller_and_buyer_is_found_with_their_details(deed):
 
 
 @req("DEED-3")
-@pending("Task 16")
 def test_the_property_matches(deed):
     assert wrong_fields(deed.restored, deed.truth, "property") == {}
     # The assignment locks the whole property description (survey and plot number, extent,
@@ -285,7 +282,6 @@ def test_the_property_matches(deed):
 
 
 @req("DEED-4")
-@pending("Task 16")
 def test_all_four_boundaries_are_found_with_neighbours_hidden(deed):
     assert wrong_fields(deed.restored, deed.truth, "boundaries") == {}
 
@@ -301,7 +297,6 @@ def test_all_four_boundaries_are_found_with_neighbours_hidden(deed):
 
 
 @req("DEED-5")
-@pending("Task 16")
 def test_the_sale_price_matches_and_agrees_with_its_words(deed):
     fields = ("sale_consideration", "consideration_in_words")
     assert wrong_fields(deed.restored, deed.truth, *fields) == {}
@@ -310,7 +305,6 @@ def test_the_sale_price_matches_and_agrees_with_its_words(deed):
 
 
 @req("DEED-5", "OUT-3")
-@pending("Task 16")
 @pytest.mark.parametrize("template", ["deed_simple", "deed_multi_scan"])
 def test_a_price_whose_words_differ_gets_a_warning(service, template):
     price = int(digital(template, 1).truth.fields["sale_consideration"])
@@ -323,14 +317,12 @@ def test_a_price_whose_words_differ_gets_a_warning(service, template):
 
 
 @req("DEED-6")
-@pending("Task 16")
 def test_stamp_duty_and_fee_match(deed):
     assert wrong_fields(deed.restored, deed.truth, "stamp_duty", "registration_fee") == {}
     assert_no_pii(visible(deed.seen), deed.truth)  # either would give the price away
 
 
 @req("DEED-7")
-@pending("Task 16")
 def test_every_witness_is_found_and_hidden(deed):
     assert wrong_fields(deed.restored, deed.truth, "witnesses") == {}
     assert_no_pii(visible(deed.seen), deed.truth)

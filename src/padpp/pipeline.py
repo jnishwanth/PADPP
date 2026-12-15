@@ -21,10 +21,12 @@ from padpp.classify.classifier import classify
 from padpp.confidence import after_checks, gaps
 from padpp.filling import filled, merge_answers, resolve_tokens
 from padpp.gateway.gateway import GapRequest, Outcome
+from padpp.gateway.injection import looks_like_instructions
 from padpp.models import DocType, Field, Issue, Sensitivity, Source
 from padpp.privacy.cleaner import DetectionUnavailable, clean
 from padpp.privacy.crypto import KeyGone
 from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
+from padpp.privacy.inline import hide_inside
 from padpp.privacy.fingerprints import id_fingerprints
 from padpp.privacy.searched import search
 from padpp.privacy.sensitivity import decide_sensitivity
@@ -87,6 +89,10 @@ class Pipeline:
 
         with self._step(trace, "check") as record:
             issues = handler.check(fields)
+            if looks_like_instructions(doc.text, services.settings.config_folder / "languages"):
+                # Seen here, in the document itself, so the rules' results stand and the gateway
+                # sends nothing. The warning has no field: it is about the whole document.
+                issues.append(Issue("possible_injection", ()))
             checked = after_checks(fields, issues)
             wanted = gaps(checked, handler)
             record["issues"] = len(issues)
@@ -110,7 +116,7 @@ class Pipeline:
                 decide_sensitivity(found_type, kinds, handler.base_sensitivity),
             )
             book = TokenBook(document_id)
-            shown = self._shown_all(book, checked, level, doc, text, searched)
+            shown = self._shown_all(book, checked, level, doc, text, searched, language, allowed)
             record["tokens"] = sum(1 for field in shown.values() if field.token)
             clean_text, problems = None, []
             # Only the parts of the text that can hold the missing values go to an LLM.
@@ -158,28 +164,40 @@ class Pipeline:
                     checked = after_checks(merged, issues)
                     # A filled personal value is one the cleaning hid, so it has its token
                     # already, and the vault holds it.
-                    shown = self._shown_all(book, checked, level, doc, text, searched)
+                    shown = self._shown_all(
+                        book, checked, level, doc, text, searched, language, allowed
+                    )
 
         missing = [name for name in gaps(checked, handler) if checked[name].value is None]
         warnings = [*not_read, *issues, *problems]
         errors = [Issue("required_field_missing", tuple(missing))] if missing else []
         return Result(document_id, found_type, level, shown, warnings, errors, trace, clean_text)
 
-    def _shown_all(self, book, fields, level, doc, text, searched):
+    def _shown_all(self, book, fields, level, doc, text, searched, language, allowed):
         """The fields as shown, and for a table also each cell the finder found something in."""
-        shown = self._shown(book, fields, level)
+        shown = self._shown(book, fields, level, language, allowed)
         if doc.table is not None:
             shown = hide_in_table(
                 doc.table, text, doc.table_offset, shown, searched, book, self.services.rules, level
             )
         return shown
 
-    def _shown(self, book: TokenBook, fields: dict[str, Field], level: Sensitivity):
+    def _shown(
+        self,
+        book: TokenBook,
+        fields: dict[str, Field],
+        level: Sensitivity,
+        language: str,
+        allowed: frozenset[str],
+    ):
         """Each field with a kind becomes what the rules for its kind and level say: a token, a
-        mask or nothing. The real values reach the vault when the book is saved."""
-        rules, shown = self.services.rules, {}
+        mask or nothing. The real values reach the vault when the book is saved. A free-text field
+        (a boundary) keeps its words, with what is personal inside it hidden the same way."""
+        services = self.services
+        rules, shown = services.rules, {}
+        known = known_of(fields)
         for name, field in fields.items():
-            token, value = None, json_value(field.value)
+            token, value, review = None, json_value(field.value), field.needs_review
             if field.kind is not None and field.value is not None:
                 original = as_text(field.value)
                 token = book.token_for(field.kind, original)
@@ -187,9 +205,12 @@ class Pipeline:
                 value = {"token": token, "mask": rules.mask(field.kind, original), "remove": None}[
                     how
                 ]
-            shown[name] = Shown(
-                value, field.confidence, field.source.value, field.needs_review, token
-            )
+            elif field.free_text and isinstance(field.value, str):
+                searched = search(services.finder, field.value, language, known, allowed)
+                value = hide_inside(field.value, searched, book, rules, level)
+                # A detector that was not running may have missed a name: a person looks.
+                review = review or not searched.ready
+            shown[name] = Shown(value, field.confidence, field.source.value, review, token)
         return shown
 
     @staticmethod

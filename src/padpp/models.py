@@ -86,7 +86,9 @@ class Field:
     """One value a document type's rules read, with how far to trust it.
 
     `needs_review` asks a person to look. `kind` is set only for personal values, so that the
-    privacy steps know to hide them.
+    privacy steps know to hide them. `free_text` is for a value that has no one kind but may
+    hold personal values inside it (a boundary: "Plot 4 belonging to Sri. Mani"): the privacy
+    steps keep its wording and hide only what they find inside.
     """
 
     value: object
@@ -94,6 +96,7 @@ class Field:
     source: Source
     kind: Kind | None = None
     needs_review: bool = False
+    free_text: bool = False
 
 
 @dataclass(frozen=True)

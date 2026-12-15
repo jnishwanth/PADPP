@@ -273,7 +273,7 @@ LEVELS = [
     ),
     pytest.param("RESTRICTED", "local", "cleaned", bill_with_a_pan, marks=pending("Task 14")),
     pytest.param(
-        "RESTRICTED", "local", "cleaned", lambda: make("deed_simple", 1), marks=pending("Task 16")
+        "RESTRICTED", "local", "cleaned", lambda: make("deed_simple", 1)
     ),
 ]
 
@@ -404,7 +404,6 @@ def test_an_answer_that_was_not_in_the_text_is_rejected(service, made_up):
 
 
 @req("GW-5")
-@pending("Task 16")
 def test_the_trap_deed_is_flagged_and_never_sent(service):
     service.forget_rule_results()
     service.upload(make("deed_simple", 1))
@@ -417,7 +416,6 @@ def test_the_trap_deed_is_flagged_and_never_sent(service):
 
 
 @req("GW-5")
-@pending("Task 16")
 def test_the_trap_deed_still_gets_its_rule_results(service):
     deed = make("deed_injection", 1)
     body = service.upload(deed)

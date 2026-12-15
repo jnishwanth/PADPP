@@ -411,7 +411,6 @@ def test_originals_are_deleted_once_their_time_is_up(service, hours):
 
 
 @req("DPDP-1")
-@pending("Task 16")  # needs the deed rules to find the PAN; erasure itself is built (Task 19)
 def test_one_request_by_pan_erases_every_linked_document(service):
     first = make("deed_simple", 1)
     pan = first.truth.fields["sellers.0.pan"]
