@@ -19,7 +19,7 @@ from padpp.services import Services, build_services
 from padpp.settings import Settings
 
 MAX_TRIES = 3
-# After a crash, the wait before the next try: 30 seconds, then a minute, then two.
+# After a crash, the wait before the next try: 30 seconds, then a minute (a third crash gives up).
 FIRST_WAIT_SECONDS = 30
 # A job still "running" this long after its time limit belongs to a worker that has died.
 STALE_GRACE_SECONDS = 60
