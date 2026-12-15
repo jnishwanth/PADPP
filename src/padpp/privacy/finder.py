@@ -64,12 +64,24 @@ class PiiFinder:
         order = read_id_order(DEFAULT_CONFIG) if id_order is None else list(id_order)
         self._id_order = {kind: place for place, kind in enumerate(order)}
         self._rank = {d.name: d.rank for d in self.detectors}
+        self._forced_off = False
         self._engine = build_engine(self.detectors, self.languages)
 
     @property
     def ready(self) -> bool:
         held = {d.name for d in self.detectors}
-        return bool(self.required) and all(name in held for name in self.required)
+        return (
+            not self._forced_off
+            and bool(self.required)
+            and all(name in held for name in self.required)
+        )
+
+    @ready.setter
+    def ready(self, value: bool) -> None:
+        """Only False is accepted: a finder can be taken out of use, never declared fit."""
+        if value is not False:
+            raise ValueError("ready can only be set to False")
+        self._forced_off = True
 
     def find(
         self,
@@ -109,11 +121,15 @@ class PiiFinder:
 
 def _kind_order(piece: _Piece, id_order: dict[Kind, int]) -> tuple:
     # A PIN code inside an address is part of the address, so it never gives the stretch its kind.
-    rank = Rank.LEFTOVER if piece.kind is Kind.PINCODE else piece.rank
-    # Among ID pieces the most sensitive kind wins, not the longest: an Aadhaar next to a phone
-    # number is an Aadhaar. Other layers keep the longest.
-    sensitivity = id_order.get(piece.kind, len(id_order)) if rank is Rank.ID else 0
-    return (rank, sensitivity, -(piece.end - piece.start), -piece.score)
+    if piece.kind is Kind.PINCODE:
+        return (Rank.LEFTOVER, 0, piece.rank, -(piece.end - piece.start), -piece.score)
+    # A piece of an ID kind is an ID whichever layer found it (a model finds Aadhaar numbers too),
+    # and the most sensitive kind wins, not the longest: an Aadhaar next to a phone number is an
+    # Aadhaar. Other layers keep the longest. Between equals the lower layer wins, so a number
+    # that the ID rules also found is theirs.
+    if piece.kind in id_order:
+        return (Rank.ID, id_order[piece.kind], piece.rank, -(piece.end - piece.start), -piece.score)
+    return (piece.rank, 0, piece.rank, -(piece.end - piece.start), -piece.score)
 
 
 def _settle(pieces: list[_Piece], id_order: dict[Kind, int]) -> list[Finding]:

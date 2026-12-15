@@ -1,6 +1,7 @@
 """The detectors one by one. The models are replaced by fakes except in the tests that say so."""
 
 import itertools
+import os
 import subprocess
 import sys
 
@@ -494,6 +495,19 @@ def test_a_piece_that_fits_is_left_whole_and_a_single_word_is_never_cut_forever(
     assert split_to_fit(0, "x" * 50, lambda piece: False)  # ends, though nothing ever fits
 
 
+@pytest.mark.parametrize("piece", [" x", "a b", " ab", "ab", "a  b c", "   ", "x" * 30])
+def test_a_piece_that_never_fits_ends_and_loses_none_of_its_text(piece):
+    """Whatever the piece, the cutting makes progress: it cannot recurse for ever."""
+    from padpp.privacy.detectors.gliner_names import split_to_fit
+
+    parts = split_to_fit(7, piece, lambda part: False)
+    covered = set()
+    for start, part in parts:
+        assert piece[start - 7 : start - 7 + len(part)] == part
+        covered |= set(range(start - 7, start - 7 + len(part)))
+    assert covered == set(range(len(piece)))
+
+
 class CountingPipe(FakePipe):
     """Reads at most `limit` words of a piece, as a model with a token limit does: the rest is
     never seen, and it says so only by what it does not find."""
@@ -667,3 +681,37 @@ def test_loading_the_finder_prints_only_json_lines(models, tmp_path):
     assert done.stdout == ""
     for line in done.stderr.splitlines():
         json.loads(line)  # a progress bar or a note is not JSON, and fails here
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "padpp.privacy.detectors.presidio_engine",
+        "padpp.privacy.finder",
+        "padpp.privacy.detectors.gliner_names",
+        "padpp.privacy.detectors.chitragupta_names",
+    ],
+)
+def test_importing_any_privacy_module_first_prints_nothing_that_is_not_json(first, tmp_path):
+    """OBS-1. torch notes that "Redirects are not supported" when it is first imported, and the
+    silencing used to depend on which of our modules was imported first."""
+    import json
+
+    done = subprocess.run(
+        [sys.executable, "-c", f"import {first}"],
+        check=False,
+        # The code under test is the one on PYTHONPATH when there is one (a copy of the repo).
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(tmp_path),
+            "VIRTUAL_ENV": "",
+            "PYTHONPATH": os.environ.get("PYTHONPATH", ""),
+        },
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stderr[-1500:]
+    assert done.stdout == ""
+    for line in done.stderr.splitlines():
+        json.loads(line)

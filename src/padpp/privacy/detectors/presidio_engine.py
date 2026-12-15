@@ -24,6 +24,7 @@ from padpp.models import Kind
 from padpp.privacy.detectors.base import Detector, DetectorFailed, quiet_libraries
 
 ENTITIES = [kind.value for kind in Kind]
+SEPARATOR = "|"
 
 
 class DetectorRecognizer(EntityRecognizer):
@@ -45,7 +46,11 @@ class DetectorRecognizer(EntityRecognizer):
             raise DetectorFailed(f"detector {self.name} failed") from None
         return [
             RecognizerResult(
-                entity_type=item.kind.value,
+                # Presidio drops a result inside another of the same type with an equal or higher
+                # score, whichever recognizer it came from. That would let one detector's score
+                # cancel another's piece, and with it the layer. So each detector's results have a
+                # type of their own, and `analyze` below turns it back into the kind.
+                entity_type=f"{self.name}{SEPARATOR}{item.kind.value}",
                 start=item.start,
                 end=item.end,
                 # Presidio drops a result whose score is zero.
@@ -79,7 +84,7 @@ def analyze(
     return [
         (
             result.recognition_metadata[RecognizerResult.RECOGNIZER_NAME_KEY],
-            Kind(result.entity_type),
+            Kind(result.entity_type.rsplit(SEPARATOR, 1)[1]),
             result.start,
             result.end,
             result.score,
