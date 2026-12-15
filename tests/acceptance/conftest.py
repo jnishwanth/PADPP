@@ -45,6 +45,11 @@ also rely on the following, which the plan doesn't spell out:
 - Tables that keep an erased document's ID are only the audit tables `access_log` and
   `llm_calls`. Every other table is emptied of it, and a table about a document has a
   `document_id` column (`documents` has `id`).
+- GW-1 bans importing a network library and starting another program in `src/padpp/` outside
+  `gateway/` and `setup_models.py`. It flags `subprocess`, `os.system`, `os.popen`,
+  `asyncio.create_subprocess_exec` and `_shell`, and a module imported by a name worked out at
+  run time. It is easy to get round (`multiprocessing`, `pty`, `ctypes`, a `__import__` kept in
+  a variable), so it catches slips, not an attack: the gateway is read by a person too.
 - If `Services` has a `close()`, it is called when a test is done with the service.
 - The data is in a SQLite file in the data folder, with a `vault` table that has a
   `document_id` column.

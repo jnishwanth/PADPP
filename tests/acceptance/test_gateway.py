@@ -114,18 +114,27 @@ def network(modules: set[str]) -> set[str]:
     return {m for m in modules if any(m == n or m.startswith(n + ".") for n in NETWORK)}
 
 
+# What starts another program, by module: None means any call into the module.
+STARTS_A_PROGRAM = {
+    "subprocess": None,
+    "os": {"system", "popen"},
+    "asyncio": {"create_subprocess_exec", "create_subprocess_shell"},
+}
+
+
 def sneaky_calls(source: str) -> set[str]:
     """Ways round the import check: importing a module whose name is worked out when the code
-    runs, and starting any other program (which could be curl)."""
+    runs, and starting another program (which could be curl). This catches the usual ways only.
+    `multiprocessing`, `pty`, `ctypes` and a `__import__` stored in a variable still get through,
+    which is why a reviewer reads the gateway too."""
     tree = ast.parse(source)
-    subprocess_names = {"subprocess"}  # as it may be renamed: import subprocess as sp
+    modules = {module: module for module in STARTS_A_PROGRAM}  # the name used -> the module
+    functions: dict[str, str] = {}  # from os import system as run -> {"run": "os.system"}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            subprocess_names |= {
-                a.asname for a in node.names if a.name == "subprocess" and a.asname
-            }
-        elif isinstance(node, ast.ImportFrom) and node.module == "subprocess":
-            subprocess_names |= {a.asname or a.name for a in node.names}
+            modules |= {a.asname: a.name for a in node.names if a.asname}
+        elif isinstance(node, ast.ImportFrom) and node.module in STARTS_A_PROGRAM:
+            functions |= {a.asname or a.name: f"{node.module}.{a.name}" for a in node.names}
     found = set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -134,9 +143,18 @@ def sneaky_calls(source: str) -> set[str]:
         constant_name = bool(node.args) and isinstance(node.args[0], ast.Constant)
         if name in ("import_module", "__import__") and not constant_name:
             found.add("import by a name worked out at run time")
-        owner = getattr(node.func, "value", node.func)
-        if isinstance(owner, ast.Name) and owner.id in subprocess_names:
-            found.add("subprocess")
+        if isinstance(node.func, ast.Name):
+            called = functions.get(node.func.id)
+        elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+            module = modules.get(node.func.value.id)
+            called = f"{module}.{node.func.attr}" if module in STARTS_A_PROGRAM else None
+        else:
+            called = None
+        if called:
+            module, function = called.split(".")
+            allowed = STARTS_A_PROGRAM[module]
+            if allowed is None or function in allowed:
+                found.add("subprocess" if module == "subprocess" else called)
     return found
 
 
@@ -168,6 +186,20 @@ def test_the_check_finds_a_module_named_at_run_time_and_a_started_program():
     ]
     for source in started:
         assert sneaky_calls(source) == {"subprocess"}, source
+    others = {
+        "import os\nos.system('curl x')\n": {"os.system"},
+        "import os as o\no.popen('curl x')\n": {"os.popen"},
+        "import asyncio\nasyncio.create_subprocess_exec('curl')\n": {
+            "asyncio.create_subprocess_exec"
+        },
+        "from asyncio import create_subprocess_shell as go\ngo('curl')\n": {
+            "asyncio.create_subprocess_shell"
+        },
+    }
+    for source, flagged in others.items():
+        assert sneaky_calls(source) == flagged, source
+    harmless = "import os, asyncio\nos.getcwd()\nos.path.join('a')\nasyncio.sleep(1)\n"
+    assert sneaky_calls(harmless) == set()
     assert (
         sneaky_calls("import importlib\nimportlib.import_module('json')\nimport subprocess\n")
         == set()
