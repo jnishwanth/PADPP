@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from padpp.models import Finding, Kind, Sensitivity, Source
-from padpp.privacy.clean_text import CleanText
+from padpp.privacy.clean_text import CleanText, is_genuine
 from padpp.privacy.cleaner import (
     DetectionUnavailable,
     NotPublic,
@@ -363,15 +363,88 @@ def test_a_clean_text_cannot_be_pickled_or_copied(clean_it):
         copy.deepcopy(done)
 
 
+# What a file outside privacy/ would write to make a CleanText or a Searched without the key.
+TRICKS = ("_MINT", "CleanText(", "Searched(", "object.__new__", "__class__ =", "object.__setattr__")
+
+
 def test_only_privacy_makes_one():
-    """No file outside privacy/ names the key, the class's maker or builds a CleanText."""
+    """No file outside privacy/ names the key, builds a CleanText or a Searched, or uses the
+    tricks that skip a constructor. The tricks are looked for in every file that names either."""
     outside = [
-        path
+        (path.name, trick)
         for path in SRC.rglob("*.py")
         if "privacy" not in path.relative_to(SRC).parts[:1]
-        and ("_MINT" in path.read_text("utf-8") or "CleanText(" in path.read_text("utf-8"))
+        for trick in TRICKS
+        if trick in path.read_text("utf-8")
+        and (trick in ("_MINT", "CleanText(", "Searched(") or _names(path, "CleanText", "Searched"))
     ]
     assert outside == []
+
+
+def _names(path, *words):
+    text = path.read_text("utf-8")
+    return any(word in text for word in words)
+
+
+def test_the_scan_sees_the_tricks(tmp_path):
+    # The scan is only worth anything if it can fail.
+    mine = tmp_path / "x.py"
+    mine.write_text("x = object.__new__(CleanText)\n")
+    assert _names(mine, "CleanText") and "object.__new__" in mine.read_text()
+
+
+def make_by_trick(real):
+    """A CleanText made without the key, by `object.__new__` and the slots: what a person
+    going out of the way can do, and what `is_genuine` is for."""
+    fake = object.__new__(CleanText)
+    put = object.__setattr__
+    put(fake, "_text", "Murugan Selvaraj 9000000012")
+    put(fake, "_tokens", frozenset())
+    put(fake, "_allowed", frozenset())
+    put(fake, "_confirmed", True)
+    put(fake, "_originals", {})
+    return fake
+
+
+def test_a_forged_clean_text_is_not_genuine(clean_it):
+    real = clean_it("Murugan Selvaraj")
+    forged = make_by_trick(real)
+    assert forged.text == "Murugan Selvaraj 9000000012" and forged.confirmed_public
+    assert is_genuine(real) is True
+    assert is_genuine(forged) is False
+
+
+def test_a_look_alike_with_the_class_swapped_is_not_genuine(clean_it):
+    class Lookalike:
+        __slots__ = CleanText.__slots__
+
+    try:
+        fake = object.__new__(Lookalike)
+        for name in Lookalike.__slots__:
+            if name != "__weakref__":
+                object.__setattr__(fake, name, None)
+        fake.__class__ = CleanText
+    except TypeError:
+        pytest.skip("this Python refuses the swap, which is as good")
+    assert is_genuine(fake) is False
+
+
+def test_things_that_are_not_clean_text_are_not_genuine():
+    for thing in (None, "Murugan", object(), CleanText):
+        assert is_genuine(thing) is False
+
+
+def test_a_public_notice_and_a_cleaned_text_are_genuine(clean_it):
+    text = "The office is closed."
+    assert is_genuine(confirm_public(text, searched(text)))
+    assert is_genuine(clean_it("Murugan Selvaraj"))
+
+
+def test_getstate_refuses_too(clean_it):
+    # Serialisers that skip `__reduce_ex__` ask for the state, and the state holds the originals.
+    done = clean_it("Murugan Selvaraj")
+    with pytest.raises(TypeError):
+        done.__getstate__()
 
 
 def test_a_new_process_importing_it_cannot_make_one():

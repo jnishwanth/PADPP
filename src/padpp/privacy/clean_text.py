@@ -1,21 +1,32 @@
 """The only kind of text the gateway accepts: text in which every personal value is hidden.
 
 Only code in `privacy/` may make one. The key to its constructor is `_MINT`, which no other
-file imports (a test reads every file to be sure). The object is read-only. Its `originals`
+file imports (a test reads every file to be sure, and for the tricks that skip a constructor:
+`object.__new__`, `__class__` and `object.__setattr__`). The object is read-only. Its `originals`
 (what was hidden, for the gateway's last scan of a prompt) never show in `repr`, `str`, JSON,
 a pickle or a copy: whatever prints or saves a CleanText by mistake gets no personal value.
 """
 
+import weakref
 from collections.abc import Mapping
 from types import MappingProxyType
 
 from padpp.models import Kind
 
 _MINT = object()
+# Every CleanText the constructor has made. Python cannot stop code that goes out of its way
+# (`object.__new__` and the slots give a working look-alike), so the gateway calls `is_genuine`
+# and refuses anything that is not in here.
+_MADE: "weakref.WeakSet[CleanText]" = weakref.WeakSet()
+
+
+def is_genuine(thing: object) -> bool:
+    """True only for a CleanText that this module's constructor made."""
+    return type(thing) is CleanText and thing in _MADE
 
 
 class CleanText:
-    __slots__ = ("_allowed", "_confirmed", "_originals", "_text", "_tokens")
+    __slots__ = ("__weakref__", "_allowed", "_confirmed", "_originals", "_text", "_tokens")
 
     def __init__(
         self,
@@ -35,6 +46,7 @@ class CleanText:
         put(self, "_allowed", frozenset(allowed_numbers))
         put(self, "_confirmed", confirmed_public)
         put(self, "_originals", MappingProxyType(dict(originals)))
+        _MADE.add(self)
 
     def __init_subclass__(cls, **kwargs):
         # A subclass could write its own constructor, which would need no key.
@@ -74,4 +86,8 @@ class CleanText:
 
     def __reduce_ex__(self, protocol):
         # Pickle and copy both come here. A copy of the originals in a file or a message is a leak.
+        raise TypeError("a CleanText cannot be saved or copied")
+
+    def __getstate__(self):
+        # A serialiser that skips `__reduce_ex__` would ask for this, and the state holds the originals.
         raise TypeError("a CleanText cannot be saved or copied")
