@@ -56,9 +56,10 @@ def clean(
         shown = {"token": token, "mask": rules.mask(kind, value), "remove": ""}[how]
         hidden.append((finding, shown, token if how == "token" else None))
 
+    # Every value the book holds, not only those found in this text: a value the rules read
+    # that no detector found here is still one the gateway's last scan must look for.
     # Asked once: the book makes a new table each time.
-    first = book.originals()
-    originals = {token: first[token] for token in spellings}
+    originals = book.originals()
     tokens: set[str] = set()
     parts = []
     for start, end in _windows(len(text), found, spans):
