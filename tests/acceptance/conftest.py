@@ -12,6 +12,8 @@ also rely on the following, which the plan doesn't spell out:
   provider that can't be reached raises `ConnectionError` or `TimeoutError`.
 - `config/redaction.yaml` is laid out as `<KIND>: <LEVEL>: {llm: ..., output: ...}`, each
   one `token`, `mask` or `remove`. A board file is as in the plan's Task 8 test.
+- A spreadsheet's result has the fields `row_count`, `columns` and `rows`. Each column is
+  `{name, value_type, kind}`, and each row is a list of cells in the order of the columns.
 - `Services.tools.ocr_engine` is the OCR engine in use.
 - `padpp.privacy.finder.PiiFinder.find` is where every detector's findings come together.
 - The trace has the steps `read`, `classify`, `rules`, `check`, `clean` and `llm`. The `llm`
@@ -52,7 +54,8 @@ FINISHED = ("completed", "failed")
 class LlmSpy:
     """A stand-in LLM that writes down everything it is sent.
 
-    `replies` is a queue of answers: text, a dict sent as JSON, or a function of the prompt.
+    `replies` is a queue of answers: text, a dict sent as JSON, or a function of the prompt
+    and the schema that returns one of those.
     When it is empty the spy answers null for every field it was asked for, as the mock does.
     Set `status` to "down" or "slow" to make it fail.
     """
@@ -62,7 +65,7 @@ class LlmSpy:
         self.zone = zone
         self.prompts: list[str] = []
         self.schemas: list[dict] = []
-        self.replies: list[str | dict | Callable[[str], str | dict]] = []
+        self.replies: list[str | dict | Callable[[str, dict], str | dict]] = []
         self.status = "ok"
 
     def complete(self, prompt: str, schema: dict, timeout: float):
@@ -76,7 +79,7 @@ class LlmSpy:
             raise TimeoutError("spy is slow")
         reply = self.replies.pop(0) if self.replies else dict.fromkeys(schema["properties"])
         if callable(reply):
-            reply = reply(prompt)
+            reply = reply(prompt, schema)
         words = reply if isinstance(reply, str) else json.dumps(reply)
         return Reply(words, input_tokens=len(prompt.split()), output_tokens=len(words.split()))
 
