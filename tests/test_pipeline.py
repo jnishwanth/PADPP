@@ -341,3 +341,28 @@ def test_an_aadhaar_joined_to_another_id_is_not_in_the_vault_in_full(services, l
     kept = " ".join(services.vault.load(document_id).values())
     squashed = "".join(c for c in kept if c.isdigit())
     assert "384127535946" not in squashed
+
+
+# ---- A detector that fails ----
+
+
+def test_a_detector_failing_fails_the_whole_document_and_keeps_nothing(services):
+    """Safe, and what we want: a text only partly searched is not clean. The rules' output is
+    lost with it, and the user is told the step and the error's type, never what it quoted."""
+    from padpp.privacy.detectors.base import Rank
+    from padpp.privacy.detectors.id_shapes import IdShapes
+    from padpp.privacy.finder import PiiFinder
+
+    class Boom:
+        name, rank = "boom", Rank.NAME
+
+        def find(self, text, language):
+            raise ValueError("the text was Murugan Selvaraj 9000000012")
+
+    services.get_finder = lambda: PiiFinder([IdShapes(), Boom()], required=["id_shapes", "boom"])
+    document_id = submit(services, make("bill_bescom", 1))
+    with pytest.raises(StepFailed) as failed:
+        Pipeline(services).process(document_id)
+    assert (failed.value.step, failed.value.error) == ("clean", "DetectorFailed")
+    assert "Murugan" not in str(failed.value) and failed.value.__cause__ is None
+    assert services.vault.load(document_id) == {}
