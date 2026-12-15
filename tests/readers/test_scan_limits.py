@@ -139,3 +139,22 @@ def test_a_file_that_is_not_a_picture_is_a_damaged_file_and_says_no_more(tools):
     assert refused(broken, tools) == "damaged_file"
     cut = b"\xff\xd8\xff\xe0" + b"Murugan Selvaraj" * 20
     assert refused(cut, tools) == "damaged_file"
+
+
+def test_the_parent_checks_the_size_a_child_says_a_page_is():
+    """The child checks first. The parent does not trust it, so that one that has been taken over
+    by a hostile file cannot make the service build an array of any size."""
+    from padpp.readers.page_images import _SIZE, _page
+
+    liar = _SIZE.pack(60_000, 60_000) + zlib.compress(b"\x00")
+    with pytest.raises(ReadError) as error:
+        _page(liar, Limits())
+    assert error.value.code == "too_large"
+
+
+def test_a_pdf_page_over_the_pixel_limit_is_refused_by_its_size_before_it_is_drawn():
+    """An ordinary page, and a limit that it breaks. Memory is nowhere near its ceiling, so only
+    the size check can be what refuses it."""
+    with pytest.raises(ReadError) as error:
+        render_pages(make("bill_tangedco_scan", 1).data, "pdf", Limits(max_page_pixels=1_000_000))
+    assert error.value.code == "too_large"

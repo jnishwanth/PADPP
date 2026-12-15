@@ -196,3 +196,14 @@ def test_ocr_makes_no_network_connection(tools, monkeypatch):
 def test_a_read_page_is_a_page(tools):
     page = read_document(make("bill_tangedco_scan", 1).data, tools).pages[0]
     assert isinstance(page, Page) and page.language == "en" and page.number == 1
+
+
+@pytest.mark.parametrize("library", ["RapidOCR", "rapidocr", "onnxruntime"])
+def test_what_an_ocr_library_logs_is_never_shown(library, tools, capfd, caplog):
+    """Whatever the OCR libraries say about what they read or where their files are, it goes
+    nowhere. This holds even if the engine's own log setting is ignored."""
+    caplog.set_level(logging.DEBUG)
+    logging.getLogger(library).warning("read Murugan Selvaraj from /home/murugan/bill.png")
+    logging.getLogger(library).error("read Murugan Selvaraj")
+    assert capfd.readouterr() == ("", "")
+    assert caplog.records == []

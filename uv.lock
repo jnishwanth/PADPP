@@ -861,22 +861,24 @@ default-groups = ["dev", "synthetic"]
 dependencies = [
     { name = "cryptography" },
     { name = "fastapi" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
     { name = "pdfplumber" },
+    { name = "pillow" },
     { name = "psutil" },
     { name = "pypdfium2" },
     { name = "python-docx" },
     { name = "python-multipart" },
     { name = "pyyaml" },
+    { name = "rapidocr" },
     { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
 benchmarks = [
-    { name = "onnxruntime" },
     { name = "pymupdf" },
     { name = "pytesseract" },
     { name = "python-doctr" },
-    { name = "rapidocr" },
 ]
 dev = [
     { name = "httpx2" },
@@ -897,22 +899,24 @@ synthetic = [
 requires-dist = [
     { name = "cryptography", specifier = ">=51.0.1" },
     { name = "fastapi", specifier = ">=0.168.1" },
+    { name = "numpy", specifier = ">=2.0" },
+    { name = "onnxruntime", specifier = ">=1.32.0" },
     { name = "pdfplumber", specifier = ">=0.11.11" },
+    { name = "pillow", specifier = ">=11.0" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "pypdfium2", specifier = ">=5.15.2" },
     { name = "python-docx", specifier = ">=1.2.0" },
     { name = "python-multipart", specifier = ">=0.0.34" },
     { name = "pyyaml", specifier = ">=6.0.4" },
+    { name = "rapidocr", specifier = ">=3.10.1" },
     { name = "uvicorn", specifier = ">=0.57.0" },
 ]
 
 [package.metadata.requires-dev]
 benchmarks = [
-    { name = "onnxruntime", specifier = ">=1.32.0" },
     { name = "pymupdf", specifier = ">=2.2" },
     { name = "pytesseract", specifier = ">=0.3.13" },
-    { name = "python-doctr", extras = ["torch"], specifier = ">=1.2.0" },
-    { name = "rapidocr", specifier = ">=3.10.1" },
+    { name = "python-doctr", specifier = ">=1.2.0" },
 ]
 dev = [
     { name = "httpx2" },
