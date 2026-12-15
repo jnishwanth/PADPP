@@ -534,3 +534,151 @@ A review of Task 6 found one critical problem, three important ones and some sma
 **Known limit**: "Murugan Selvaraj" and "Selvaraj Murugan" share a token, as the briefed rule says (same parts, any order). In Tamil naming they could be a father and a son. Nothing in the text can tell them apart. The cost of the wrong choice is a wrong merge, so a later task may want to treat a reordering as a new token when both orders appear in one document.
 
 **Fixes proved**: the four above. No test was deleted or loosened.
+
+## Task 7: Read digital PDFs and DOCX, after a benchmark
+
+**Added**
+- `models.py`: `Word`, `Page`, `Table`, `RawDocument` (with `.text`). Existing types unchanged.
+- `src/padpp/readers/`: `base.py` (`RawWord`, `PageWords`, `PdfReader`, `OcrEngine`, `ReadError`), `layout.py` (`build_page`), `sniff.py`, `docx.py`, `document.py` (`Limits`, `Tools`, `load_tools`, `read_document`), `pdf_pdfplumber.py`.
+- `benchmarks/common.py` (`save_table`), `benchmarks/pdf_readers.py`, `benchmarks/candidates/pdf_{pdfplumber,pypdfium2,pymupdf}.py`, results in `benchmarks/results/pdf_readers.{md,json}`.
+- `config/tools.yaml`: `pdf_reader: pdfplumber`, `ocr_engine: null`.
+- Guide: `docs/guide/03-one-bill-end-to-end.md`, a section on reading documents.
+
+**Benchmark** (rule written and committed before the run, in `fe4700c`; 30 documents, 50 pages)
+
+| Reader | Licence | Values found | Label and value on same line | ms per page |
+|---|---|---|---|---|
+| pdfplumber | MIT | 97.4% | 98.9% | 13.0 |
+| pypdfium2 | Apache-2.0 or BSD-3-Clause | 96.1% | 98.9% | 3.0 |
+| PyMuPDF | AGPL-3.0 or paid | 96.1% | 98.9% | 2.3 |
+
+Winner by rule 1: pdfplumber. PyMuPDF was not better, so its licence did not need weighing. Weak numbers, as they are: every value missed (26 for pdfplumber, 40 for the other two) is a service address, which wraps inside a box with another column beside it, so words of that column fall between its lines. Pairs: 267 of 270 for all three; the 3 failures are the deed's PAN wrapping to the next line in running text. `other_charges` is left out of the measure, because the BESCOM bill prints it only as two lines that add up, and so is the price in words (both stated in the rule).
+
+**Tests added**: `tests/readers/test_layout.py` (13), `tests/readers/test_document.py` (33). Seen to fail first with `NotImplementedError` from stubs (layout: 13 of 13; document: 6 failures and 26 errors), then pass. The two page-limit checks (in the pdfplumber reader and in `read_document`) overlap on purpose, so each has its own test. I checked each by turning only that check off: only its own test failed.
+
+**Decisions**
+- Gap rule: a gap under 3 character widths becomes `round(gap)` spaces (at least one). A wider gap is padded to where the word sat on the page, counted from the start of the line, at least three spaces.
+- The pypdfium2 candidate gives characters, not words, so it cuts words itself, using pdfium's "loose" boxes. With tight boxes a "1" looked like a gap.
+- `too_large` is an extra code (for over 20 MB) beside the five in the brief.
+- `sniff` returns `"zip"` for a file that begins `PK\x03\x04` but is not a valid zip, so `read_document` can say `damaged_file`. Any other zip is not a type we know.
+- Word files: one line per paragraph, one line per table row with cells separated by three spaces, merged cells once. Headers and footers included. Words get an empty box `(0,0,0,0)`.
+- python-docx moved from the dev group to the main dependencies; pdfplumber added there. pypdfium2 and PyMuPDF are in the `benchmarks` group only (pypdfium2 is also in `synthetic`).
+- Limits sit in one `Limits` dataclass; `load_tools` takes optional limits so settings can override.
+- A scan page (under 20 letters and digits) is `is_scan=True`, empty text, no words. Task 15 fills it.
+
+**Fixes proved**: none this task.
+
+**No test was deleted or loosened.**
+
+**Open**
+- Wrapped addresses: the bill and deed rules (Tasks 8 and 16) must join an address across lines. A line of the next column can fall between two lines of an address. Task 10 (the detectors) must allow for this too: the leak risk is there, because an address cut in two by another column's words may not be found whole, and part of a person's address could reach the LLM.
+- DOCX text boxes, footnotes and content controls are not read yet.
+- `uv run ruff check` still reports the import-order error in `tests/acceptance/conftest.py` (not ours).
+- Task 15 must remove the `ocr_engine is not available` check in `load_tools`.
+
+## Task 7, fix round 1
+
+One fix per commit, each with its test written first (seen failing for the expected reason).
+
+| Fix | Commit | Tests | Proof |
+|---|---|---|---|
+| A line keeps its indent: the first word of a line is padded by its distance from the page's left edge, and later words are placed from that edge too. Before, "Reading Date Status" on the Tamil Nadu bill sat at column 0 and no longer over its values, and a right-hand address line looked like part of the left box. | 2eac34f | `test_layout.py::test_a_heading_with_no_word_at_the_left_stays_above_its_values`, `::test_a_line_in_the_right_hand_box_keeps_its_indent` | proved |
+| A PDF page over 20,000 characters is refused with `too_large` before the full reader runs. pypdfium2 counts characters cheaply (`pdf_guard.py`), also checks the page count first, and is now a main dependency. The reviewer's crafted page (4 KB, 20,000 lines) took 12 s and 2.4 GB. My test page is 32 KB with 5,000 lines (about 94,000 characters): read in full it took 0.7 s and peaked at 263 MB; refused by the guard it takes 0.02 s and peaks at 90 MB, which includes the imports (about 58 MB). Both are measured in a separate process. I first used 20,000 lines, whose guarded peak was 191 MB because pdfium builds the text page before counting, too close to the 200 MB bar, so I made the page smaller. | b4b2e19 | `test_document.py::test_a_small_pdf_with_far_too_much_text_is_refused_quickly_and_cheaply`, `::test_the_text_limit_is_counted_by_the_guard_not_only_by_the_reader` | proved with `prove_fix.py` on the first version of the test. After the test was made smaller (982941b), `prove_fix.py` could not undo b4b2e19 because the later commit f816434 edits the next lines in `document.py`, so I did it by hand in a scratch copy: `document.py` put back as before b4b2e19 and `pdf_guard.py` removed. Both tests fail again (`'read' == 'too_large'`, and no `max_page_chars` limit) |
+| A page is a scan when it has fewer than 20 letters and digits, as the guide says. It counted any non-space character, so a scan with a digital footer would never reach OCR. | f816434 | `test_document.py::test_a_footer_of_punctuation_does_not_stop_a_scan_being_a_scan` | proved |
+
+Changes to existing tests: `test_read_document_counts_pages_even_if_the_reader_does_not` passed the bytes `%PDF-1.7 anything` to a careless reader. The new guard rightly calls those bytes damaged, so it now passes a real one-page PDF. Its assertion is unchanged. The guard's own checks got their own file, `tests/readers/test_pdf_guard.py`, so that each overlapping check (the guard, `read_document` and the pdfplumber reader) has a test that fails when only that check is removed.
+
+**Benchmark re-run (item 3)**, commit c8f0b70, same rule (the rule text is unchanged), after the indent fix: the numbers did not change (pdfplumber 97.4%, the others 96.1%, pairs 267 of 270 for all). pdfplumber still wins under the frozen rule, so it stays the default.
+
+The reviewer's point was that the lead is an artefact. I checked it, and it is. All three readers have every word of every value (1013 of 1013). Median word box height is 9.0 pt for pdfplumber and 12.2 to 12.3 for pypdfium2 and PyMuPDF. `build_page` groups words into a line when their middles are within half a line height, so the box height changes the grouping, and pdfplumber's shorter boxes happen to keep more addresses in one run. The measure is of the pair (reader, `build_page`). I added two columns marked "not in the rule" to the benchmark output to show this. They take no part in the choice. If a measure only asked whether the words are there, the three would tie, and the rule's second step (permissive licence) would leave pdfplumber and pypdfium2, with speed then favouring pypdfium2 (about 4 times faster). I kept pdfplumber because the rule says so and the ruling was to follow the frozen rule; swapping is one file and one line of config.
+
+**Fixes proved**: the three above.
+
+## Task 7, fix round 2
+
+The memory guard from round 1 was not enough. pdfium's `count_chars` drops text drawn on top of other text and text off the page, but pdfminer keeps it, so 200,000 lines of `(a b) Tj` drawn on one spot (66 KB) read as 9 characters to the guard and then took 9.3 s and 1.5 GB to read (1,000,000 lines: 44 s and 7 GB). And `get_textpage()` builds the whole text page before it counts, so one string of 400 million characters in a 389 KB file cost about 2 GB even though it was refused.
+
+**Fix, commit 0023243**: three cheap checks in `pdf_guard.py`, any of which gives `too_large`, run in this order, none of them building a text page or running pdfminer's layout:
+1. Decompressed content per page, at most 2 MB. Content streams and the forms the page draws (and the forms inside them, to 8 levels deep) are measured with pdfminer's parser, a chunk at a time with `zlib.decompressobj().decompress(chunk, max_length)`, stopping when the limit is passed, so memory stays near the limit. ASCII85 and hex are decoded first (they never grow the data, and reportlab writes ASCII85 over Flate, so every one of our own samples has it). Any other filter, or a chain it does not know, counts as too large. An encrypted file is decrypted before it is measured. A damaged deflate stream counts what could be read, as pdfminer does.
+2. Objects per page, at most 5,000 (`FPDFPage_CountObjects`): each overlapping text object and each drawn form counts.
+3. Characters per page, at most 20,000, which now costs little because it runs last.
+The limits are in `readers/limits.py` (moved out of `document.py`, which still exports `Limits`). The samples have at most 143 objects and 10 KB of content per page.
+
+**Tests (written first)**: `tests/readers/test_pdf_bombs.py` runs each of the reviewer's kinds of file in a process of its own (200,000 and 1,000,000 overlapping lines, 200,000 lines each a little lower, one string of 400 million characters, a form holding 400 million characters) and asks for `too_large`, in under 2 s and under 300 MB. `tests/readers/test_pdf_checks.py` tests each check with the other two set out of the way, and each was seen to fail when only its own check (or decryption, or the ASCII filters) was taken out. `tests/readers/crafted.py` writes the files by hand. The digital samples all pass.
+RED, before the fix, measured with `/usr/bin/time -l`: the overlapping 200,000 file was read in full, 8.5 s and 1.48 GB; the 400 million string was refused but after 1.55 s and 2.1 GB.
+GREEN, after: every crafted file, mine and the reviewer's, is refused in at most 0.04 s with at most 120 MB peak (about 60 MB is the imports). Most are refused by the first check in about 0 s and 60 MB.
+
+**Proof**: `scripts/prove_fix.py --change 0023243 --tests tests/readers/test_pdf_bombs.py tests/readers/test_pdf_checks.py`: proved.
+
+**Changes to existing tests**: `check_pdf` now takes a `Limits` instead of two numbers, so `test_pdf_guard.py` calls it as `check_pdf(data, Limits(max_pages=2))` and `check_pdf(data, Limits())`. The assertions are unchanged. One bug of mine, found by the new tests: my builder first wrote the wrong filter name, so every crafted page looked unmeasurable and the end-to-end tests passed for the wrong reason; fixed before the commit.
+
+**Known risk**: a page can still be expensive in ways these checks miss. For example a small form drawn up to 5,000 times, each time reading as up to 2 MB of content, or very many small objects at the cap, or heavy vector graphics. Task 9's worker should put a time limit on each job, and kill the job if it runs over.
+
+## Task 8: Bill rules
+
+**Added**
+- `models.py`: `Field(value, confidence, source, kind=None, needs_review=False)` and `Issue(code, fields)`.
+- `src/padpp/doctypes/base.py`: `FieldSpec` (with an optional `shape`, and `read`), `parse_value`, the `DocTypeHandler` protocol.
+- `src/padpp/doctypes/labels.py`: `find_labelled`, `label_spans`, `span_confidence`. `src/padpp/doctypes/blocks.py`: `lines_below`, `span_box` (joins wrapped lines by word boxes).
+- `src/padpp/doctypes/eb_bill/`: `handler.py` (`EbBill`), `boards.py` (reads `config/boards/*.yaml`), `checks.py`. `HANDLERS` in `doctypes/__init__.py`.
+- `src/padpp/confidence.py`: `base_confidence`, `after_checks`, `gaps`, `ASK_LLM`, `REVIEW`, `LLM_CAP`.
+- `config/boards/bescom.yaml`, `config/boards/tangedco.yaml`. Bill labels, keywords and the "less" and period words in `config/languages/en.yaml`; `languages.py` reads three new keys (`deduction_words`, `range_words`, `keywords`).
+- Guide: a section on bills in `docs/guide/03-one-bill-end-to-end.md`.
+
+**Accuracy** (own fake bills): seeds 1 to 10, every field: BESCOM 200/200, Tamil Nadu 200/200. Seeds 11 to 100: 1,800/1,800 each. Every ADDRESS in `truth.pii` comes out as one value with single spaces. No check raised an issue on any of these 200 bills. This is the generator's layout, which I read while writing the rules, so it is a weak measure; see "Open".
+
+**Tests added**: `tests/doctypes/` (`test_eb_bill.py`, `test_labels.py`, `test_blocks.py`, `test_base.py`) and `tests/test_confidence.py`: the brief's nine tests, plus the field-by-field truth test for seeds 1 to 10 on both boards, the joined address test, label edge cases (case, missing spaces, cell start, longer words, below a heading, "Less"), board file errors that must not quote the file, sums, `not_charged`, rounding limits, the date checks, the made-up board of BILL-2 read by its one file, no board name or label in the code, and no forbidden imports in `doctypes/`. Seen failing first: 169 failed and 13 passed against stubs that raise `NotImplementedError` (commit `613be9d`), then green.
+
+**Decisions**
+- A label counts only at the start of a cell (line start, or after two or more spaces). The brief says labels allow missing spaces and ignore case; it did not say this, but without it "Tax" matched "Interest on Tax" and a sentence.
+- Wrapped addresses are joined by box position, with two rules: same left edge, or same right edge (the Tamil Nadu address is set against the right). The brief and the lead said "the same left edge". The Tamil Nadu box is right-aligned, so the left edge alone joins nothing. The right-edge rule needed a second guard, because the next row's value ("Invoice No") has the same right edge: a line is not joined if another cell starts between the label's left edge and the line's own.
+- `parse_value` takes a `FieldSpec.shape` for text so that a neighbouring label is not read as a value.
+- `board_name` and `state` are optional (not "required"), so an unknown board is not a gap an LLM is asked about. `other_charges`, `subsidy` and `arrears` are optional, as the brief says.
+- `gaps()` leaves out fields that `handler.not_charged(fields)` lists. `EbBill.not_charged` reads the board from the `board_name` field.
+- Warnings (`meter_went_backwards`) flag `needs_review` but do not lower confidence. Failed checks multiply by 0.55 once per field, however many checks name it.
+- `base_confidence` for an LLM source is the word figure capped at 0.7.
+- The meter multiplying factor (MF) is ignored: the bills here have 1.
+
+**Changed existing test**: `tests/test_languages.py::test_english_has_the_words_later_tasks_rely_on` asserted `en.labels == {}` (written for the time before bills). It now asserts the labels are for `eb_bill` only. Not loosened: the file now holds labels, as the test's own comment in `en.yaml` said it would. Nothing else was changed or deleted.
+
+**Checks that each have their own test** (turned off one at a time by hand, 14 changes, each caught by a test written for that check): the vertical gap and the column guard, the right-edge rule and the left-edge rule in `blocks.py`; the cell-start rule, the longer-word rule and the column overlap below a heading in `labels.py`; the `not_charged` skip (separately from the dash not being a number), the "less" sign, the all-or-nothing sum; the 1.00 limit in both directions; the 0.55; the backwards meter.
+
+**Fixes proved**: none this task (new code, not a fix).
+
+**Merged Task 7's branch twice** (the second time for its PDF guard fix, `ceeb13d`). The first merge needed the conflict in `uv.lock`, `pyproject.toml`, `docs/build-log.md` and the guide settled by hand (both sides kept).
+
+**Open**
+- The acceptance tests BILL-1 and BILL-2 stay `@pending("Task 9")`. I could not run them (no service yet); the made-up Demo Vidyut board is read correctly by the rules alone (`test_the_made_up_board_of_the_acceptance_test_is_read_from_its_one_file`), and BILL-1's comparison (restored values equal truth) holds field by field in `test_reads_every_field`.
+- Only two layouts were seen, both made by our generator. A real bill will differ. The held-out board of the design is the real test.
+- English labels only. Another language is another file under `config/languages/` (and board files that may need labels per language).
+- Scans (Task 15): the rules read scan text with `Source.ocr_rule` and 0.9 times word confidence, tested with a made-up scan page, but not on real OCR output.
+- A sum of lines is all or nothing: if one of BESCOM's two "other charges" lines is lost, the field is `None`, not a partial figure.
+
+## Task 8, fix round 1
+
+A review found that the rules were perfect on our two generated layouts but gave wrong values, at 0.95, on layouts the generator never makes. The check on the totals could agree with a wrong value (when every charge flips sign together, the sum still matches). Each fix has its test written first (seen failing) and its own commit. New file: `tests/doctypes/test_bill_layouts.py`, with pages built from words by `build_page`.
+
+| Commit | What was wrong | Tests (failing before) | Proved with `scripts/prove_fix.py` |
+|---|---|---|---|
+| `89360d4` | `Consumer No - 6049318275` gave `- 6049318275`, and `Fixed Charges - 300.00` gave -300.00 (every charge flipped, and the total still passed). Now a stand-alone `-`, `–`, `—`, `=` or `:` before a value is a separator; a dash glued to digits (`-1,020.89`) is a minus. | 6 failed | Proved |
+| `a656e84` | A text field took a neighbouring heading as its value (`consumer_name` = "Bill Date"). A cell that is a label of any field, common or any board's, is never a value; the finder then looks below. | 3 failed | Proved |
+| `84da914` | `Fixed Charges 2 150 300.00` gave 2. For an amount, the value is the last cell of the first run of accepted cells. A cell that is not accepted ends the run, so a box beside the row (`Balance as of ... 3,200.00`) is not reached. | 2 failed (a third test, the box beside the row, passed before and guards the run rule) | Proved |
+| `40104e8` | A stacked block ran into the rows below (`... 560001 Tariff Due Date 03-07-2026`). A line that begins with a label ends the block; a label in the middle of a cell cuts it there. A first line with a digit or a comma is not a name, so a missing name line no longer makes the first address line the name. | 5 failed | Proved |
+| `63ef136` | With a 14-point line pitch and a 9-point box the address stopped after line one at 0.95. The allowed gap is now the larger of half a line height and 0.6 of the page's usual line pitch. A wrapped address read from a page with no word boxes (a Word file) is flagged: confidence 0.7, `needs_review`. | 8 failed | Proved |
+| `7941188` | A missing boards folder gave zero boards silently. Now `ValueError("the boards folder is missing")`, with no path in it. `EbBill(boards, languages)` and `EbBill.from_config(folder)` read both folders from the one config folder; a missing language folder or a language file without bill labels is also an error. | 1 failed, and the changed test below | Proved |
+| `6a41e5f` | Minors: `104 kWh` in a units cell (a new `unit_words` list in the language file), `300.00 Rs`, and the bare `Total Amount` label matching `Total Amount Before Tax` (the bare label was removed from `en.yaml`; `Total Amount Payable` and `Total Amount Due` stay). | 4 failed | Proved |
+| `65fe94c` | Not a fix: 40 more crafted cases that were already safe (case, dots, spaces and colons in labels, glued labels, five date styles, seven amount styles, one-, two- and four-line addresses, value below the label, a value under another column, `Cr`/`Dr`, nonsense values). They pass, and guard against going wrong later. | | n/a |
+
+**Existing test changed**: `test_a_missing_board_folder_means_no_boards` asserted the old behaviour (a missing folder gives no boards). The review asked for an error, so it is now `test_a_missing_board_folder_is_an_error_not_an_empty_list`, and a new test says an existing but empty folder is allowed. Nothing else was deleted or loosened.
+
+**Checked after the round**: full suite 1,616 passed, 224 xfailed; ruff clean; seeds 1 to 100 of both bills still 4,000 of 4,000 fields.
+
+**Decisions**
+- I did not adopt "stop at a line with a value cell further right on the same row". BESCOM's own address line 2 has `Sanctioned Load (kW) 2.00` to its right, and a label with a value can sit on an address row too. Stopping there would cut real addresses. The known-label rule and the label-column guard cover the review's cases.
+- The label-at-start rule can cut an address whose line really starts with a label word (a street called "Tax Office Road"). The result is a short address, not a wrong value, and a rare one. Open: a way to flag it.
+- Dates and numbers are still read with the packaged `config/languages` (`values/`); only the labels, the "less" word, the unit words and the keywords follow the config folder given to `EbBill`.
+
+**Open**
+- The meter factor (MF) is not applied: units = current - previous, as the bill's own check does. A bill with MF above 1 would raise `units_mismatch`, which is a safe failure (it asks the LLM).
+- Two board files with the same `board_name` are not refused; the later one wins in `not_charged`. Should be an error.
+- `HANDLERS` builds the handler from the packaged config at import. Task 9 should use `EbBill.from_config(settings.config_folder)`.

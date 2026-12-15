@@ -68,3 +68,180 @@ Other kinds are compared by what they mean, and when unsure they differ:
 - **Is a deleted original really gone?** The file is removed, and without the key its bytes are noise. Deleting a file does not overwrite its disk blocks, which is why it is sealed in the first place.
 - **Why not a library for names?** The rules are short and we must explain each line. The matcher is about 80 lines.
 - **Can two different people get one token?** Only if their names have the same parts, or initials that fit. Two people with identical names in one document cannot be told apart by anything in the text.
+
+This page grows as the milestone's tasks land. So far it has the reading of documents (Task 7) and the rules for electricity bills (Task 8).
+
+## Reading documents (Task 7)
+
+### What it does
+
+A person uploads a file. The service has to turn it into text before any rule can look at it. This step handles PDFs that were made on a computer ("digital" PDFs) and Word files. It gives back pages of text, and for every word, where it sat on the page.
+
+If the file cannot be read, the service says why with a short code and nothing else: `unsupported_type`, `damaged_file`, `password_protected`, `too_many_pages`, `too_large` or `empty_document`. The code never holds a file name, a value or a library's own message, because any of those could contain a person's details.
+
+### What a text layer is, and why a scan has none
+
+A digital PDF stores its words as text, each with a position. That stored text is the **text layer**. Reading it is quick and exact: no guessing.
+
+A scan is a photograph of paper, kept inside a PDF. It holds pixels, not letters, so there is no text layer. Reading it needs **OCR** (optical character recognition: software that reads letters out of a picture). That arrives in Task 15. Until then, a PDF page with fewer than 20 letters and digits (punctuation does not count, so a page of a rule line and a page number is still a scan) is marked `is_scan=True` with empty text, which means "still to be read by OCR".
+
+A Word file has a text layer too, but no pages and no positions. Its words get an empty box. Text in DOCX text boxes, footnotes and content controls is not read yet.
+
+### How words become lines
+
+Every reader returns only words with a box each. One function, `build_page` in `src/padpp/readers/layout.py`, turns them into text. It is the same function for PDFs now and for OCR later, so the rules for bills and deeds behave the same either way.
+
+1. Words whose middles are within half a line height share a line. Lines go top to bottom.
+2. Within a line, words go left to right.
+3. A normal gap becomes one space. A gap of three characters or more is a gap between columns, so it becomes at least three spaces, in proportion to its width. That keeps a value in the column of its heading.
+4. A line that starts away from the left edge of the page starts with spaces, in proportion to the distance. So a heading over the right-hand column ("Reading Date Status") stays above its values, and the last line of an address in the right-hand box does not look as if it were in the left one.
+
+Most of the Tamil Nadu bill's two boxes, the wide header row of the BESCOM bill and the meter table come out as lines with the label first and its value after it. The address is the exception: it wraps over several lines in a box with another column beside it, so a line of the other column can sit between two lines of the address (see below).
+
+Each word keeps `start` and `end`, its place in the page text, so `page.text[word.start:word.end]` is that word. Later steps use this to hide a value and to black it out in a picture.
+
+### Which PDF reader, and how it was chosen
+
+Three libraries can read a PDF's words: pdfplumber, pypdfium2 and PyMuPDF. The rule for choosing was written into `benchmarks/pdf_readers.py` before it ran:
+
+1. The highest share of values found wins.
+2. Within 1 point, the more permissive licence wins.
+3. Then the faster one.
+
+PyMuPDF's licence is AGPL (or paid). That means a service built on it may have to publish its own source, so it would win only if clearly better.
+
+Ten seeds of each of the two bills and the sale deed, 50 pages. Run on 15 Dec 2026, and run again after the indent fix with the same rule and the same numbers.
+
+| Reader | Licence | Values found | Label and value on the same line | ms per page | All words of the value present (not in the rule) | Median word box height (not in the rule) |
+|---|---|---|---|---|---|---|
+| **pdfplumber** | MIT | **97.4%** | 98.9% | 13.1 | 100.0% | 9.0 pt |
+| pypdfium2 | Apache-2.0 or BSD-3-Clause | 96.1% | 98.9% | 2.9 | 100.0% | 12.2 pt |
+| PyMuPDF | AGPL-3.0 or paid | 96.1% | 98.9% | 2.5 | 100.0% | 12.3 pt |
+
+pdfplumber wins on rule 1, by 1.3 points. But read the last two columns: that lead is not because pdfplumber reads more text. All three readers have every word of every value. pdfplumber draws each word's box about 9 points tall, the others about 12. `build_page` puts words on one line when their middles are within half a line height, so shorter boxes group the rows a little differently, and on the bills that happens to keep the lines of an address together more often. The rule was fixed before the run, so pdfplumber is still the default. It is a measure of the pair (reader, `build_page`), not of the reader alone, and under a measure that only asked whether the words are there, the three would tie. It is also the slowest, at 13 ms a page, which does not matter under a 30-page limit. Weak spots, as they are: every value missed (26 for pdfplumber, 40 for the other two) is a service address. An address on a bill wraps onto two or three lines inside a box that has another column beside it, so a line of that other column comes between the address's lines, and the address is not found as one run of text. The bill rules (Tasks 8 and 16) must join an address across lines. Three of the 270 label and value pairs fail for every reader: in the deed, a PAN printed at the end of a line of running text wraps, so its value is on the next line but not under its label.
+
+The full table and rule are in `benchmarks/results/pdf_readers.md`.
+
+The reader is named in `config/tools.yaml`. Changing it is one line plus a file in `src/padpp/readers/`.
+
+### Limits
+
+20 MB, 30 pages per file and 20,000 characters on any one PDF page, set in one place (`Limits` in `src/padpp/readers/document.py`) so settings can override them. The page limits are there because a PDF a few kilobytes long can hold a page that costs gigabytes to read: its text is compressed, and the same words can be drawn a million times on one spot. Before the full reader runs, `pdf_guard.py` makes three cheap checks, and a page that fails any of them is refused with `too_large`. They are: how much content the page has once decompressed (2 MB, measured a piece at a time, so a 400 MB string is never held in memory); how many objects it draws (5,000); and how many characters pdfium finds (20,000). The first two are needed because pdfium's character count ignores text drawn on top of other text and builds the whole text page before counting, while the reader we use (pdfminer) keeps every piece. A page with a filter the guard cannot measure cheaply counts as too large. A Word file is also refused if it unpacks to more than 100 MB, since a small zip can hide a huge file.
+
+### The type comes from the content
+
+Uploads have no trustworthy file name. `sniff` in `src/padpp/readers/sniff.py` looks at the first bytes: `%PDF-` for a PDF, a zip holding `word/document.xml` for Word, and so on. Spreadsheets (Task 17) and pictures (Task 15) are recognised but not yet read, so they give `unsupported_type`.
+
+### Files to open first
+
+1. `src/padpp/readers/layout.py`: words into lines.
+2. `src/padpp/readers/document.py`: `read_document`, the limits and the error codes.
+3. `benchmarks/pdf_readers.py`: the rule, then the measuring.
+4. `tests/readers/`: the examples.
+
+### How to try it
+
+```
+uv run pytest tests/readers -v
+uv run --group benchmarks python -m benchmarks.pdf_readers
+```
+
+### What the panel might ask
+
+- **Why not just take the text the PDF library gives?** Libraries order text differently, and some put a label and its value on different lines. We take words and positions and build the text ourselves, so every reader, and later OCR, gives the same layout.
+- **Why pdfplumber and not the faster ones?** The rule said to maximise the values found. It found more. Speed would only matter at a much larger scale.
+- **Is pdfplumber really better at reading?** No. All three find every word. The 1.3-point lead comes from how word boxes of different heights group into lines in `build_page`, so I report it as an artefact of that pair, and I kept the winner the frozen rule gave.
+- **Why not PyMuPDF?** It was not better, and its licence is AGPL.
+- **What stops an error from leaking a name?** Every library error is replaced by a code, with `from None` so the original is not chained, and tests check this.
+- **What about a scanned PDF?** It is marked as a scan with empty text. OCR reads it in Task 15.
+
+## Reading an electricity bill (Task 8)
+
+### What it does
+
+Given the text and word boxes of a bill, the rules fill in twenty fields: board name, state, consumer number, name, address, the two dates of the billing period, bill date, due date, units, the two meter readings, tariff, the six money lines (fixed, energy, tax, other charges, subsidy, arrears) and the total. A field the bill does not print is `None`. No LLM is involved at this step. The rules say how sure they are of each value, and which ones failed a check. Later tasks use that to decide what to ask an LLM.
+
+### How a label finds its value
+
+A bill is a set of labels with values next to them: "Due Date 15-11-2026". `find_labelled` in `src/padpp/doctypes/labels.py` does the finding.
+
+1. **Where a label counts.** A label is real only at the start of a *cell*: the start of a line, or after a gap of two spaces or more (the layout step of Task 7 leaves such a gap between columns). So `Tax` is found on the line "Tax 81.29" but not inside "Interest on Tax 0.00", and not in a sentence such as "pay by the due date". A label also must not run on into a longer word: `Tax` is not the start of `Taxes`.
+2. **Case and spaces do not matter.** "ConsumerNo.6049318275" still matches "Consumer No", because a PDF reader sometimes drops spaces.
+3. **The value is to the right, or below.** First the cells to the right on the same line are tried, in order. The first one the field accepts is the value. A cell is accepted by the field's own reader: an amount field takes only something that parses as an amount, so the description "104 kWh at Rs 5.80" between the label and the figure is skipped. If nothing on the line fits, the cell on the next line that stands under the label is used. That is how BESCOM prints its first row: the labels in one line and the values in the line below.
+4. **"Less".** A line that starts with the word *Less* (the word is in `config/languages/en.yaml`, key `deduction_words`) is taken off. "Less: Govt subsidy 1,040.00" is stored as -1040.00, so that the sum of the lines works.
+
+### Why board files exist
+
+Most labels are common ("Due Date", "Net Payable Amount"). They sit in `config/languages/en.yaml`, under `labels: eb_bill:`. Each board also has things that are its own, and those sit in one file per board in `config/boards/`: `bescom.yaml` and `tangedco.yaml`. A file says:
+
+- `board_name`, `state`, and `recognise`: phrases printed on the bill. The board with the most of its phrases found is the one.
+- `labels`: extra labels for fields. A board's labels are tried before the common ones, and a longer label before a shorter one.
+- `not_charged`: charges the board never prints (Tamil Nadu prints a dash for tax and has no arrears line). These stay empty, and they are not counted as missing, so no LLM is asked to invent them.
+- `sums`: a field that is several lines added up. BESCOM has no "other charges" line, only a surcharge and a fuel adjustment.
+- `name_and_address`: BESCOM prints "Name & Address:" and then the name and the address on the lines below, with no labels of their own.
+
+A new board is one new file. There is no board name and no label in the Python. A test searches the code to make sure of that (`test_no_board_name_or_label_is_written_in_the_code`), and a second test adds a made-up board, "Demo Vidyut", with only a YAML file. A wrong file stops the load with a message that names only the file, never its content.
+
+### Addresses that wrap
+
+An address wraps over two or three lines, and in a box with another column beside it, words of that column can sit between its lines. Reading line by line would cut the address, or glue a stranger's words into it. So `src/padpp/doctypes/blocks.py` joins lines by where their words *stand*, not by their order:
+
+- A line continues the address if its first word starts at the same left edge as the first line (or, for the Tamil Nadu box, whose text is set against the right edge, if it ends at the same right edge), and it sits directly below the last line joined. Words of other columns are stepped over.
+- It stops at a gap bigger than half a line, and at the label of the next row ("Invoice No" in the Tamil Nadu box has a value on the same right edge, which looks like part of the address, so a line is refused when another cell starts between the label's column and its own).
+
+The result is one value with single spaces, which must equal the truth exactly. This also matters for privacy: an address cut in two by another column may not be found whole by the detectors of Task 10.
+
+### Layouts the generator never makes
+
+Reading our two fake bills perfectly proves little, because we made them. A review tried other layouts and found wrong values, so `tests/doctypes/test_bill_layouts.py` now holds pages built from words in other shapes. The rules that came out of it:
+
+- A dash on its own between a label and a value is a separator ("Fixed Charges - 300.00" is 300.00). A dash glued to the digits is a minus ("-1,020.89"). Reading "- 300.00" as -300.00 flipped every charge at once, and the sum still agreed, which is why this one mattered most.
+- A cell that is a label of any field is never a value. Under a row of headings, "Bill Date" is not a name.
+- A charge row can have a quantity and a rate before the amount ("2  150  300.00"). The amount is the last number of the run, and a box on the same row ("Balance as of ... 3,200.00") is not reached.
+- A stacked address ends at the next label, and a line that begins with a digit or a comma is not a name.
+- The gap allowed between two lines of an address follows the page's own line spacing. A Word file has no word boxes, so a wrapped address there cannot be joined: it is read as its first line, at confidence 0.7 and flagged for review.
+- A missing folder of boards or languages is an error. `EbBill.from_config(folder)` reads both from the config folder the service is given.
+
+The rule for all of it: a wrong value at high confidence is the worst result, and nothing is checked after it. A missing value is safe, because it is asked of the LLM.
+
+### Checks: do the numbers agree?
+
+`src/padpp/doctypes/eb_bill/checks.py`:
+
+- units = current reading - previous reading (`units_mismatch`);
+- total = fixed + energy + tax + other charges + subsidy (a negative number) + arrears, within 1.00, because both boards round the total to a whole rupee (`total_mismatch`);
+- the due date is not before the bill date; the billing period does not run backwards.
+
+A meter that goes backwards (it was replaced) is a warning, `meter_went_backwards`, not an error. A credit bill with a negative total gives a mismatch, not a crash.
+
+### What confidence means
+
+`src/padpp/confidence.py`. A value read from a PDF's own text starts at 0.95. From OCR it starts at 0.90 times the OCR engine's confidence for the words. An LLM's answer can never be above 0.7. When a check fails, the fields it names are multiplied by 0.55, so 0.95 becomes about 0.52. That is below 0.6 (`ASK_LLM`), which is the line below which a required field counts as a gap and an LLM is asked. Below 0.75 (`REVIEW`) a field is flagged for a person to look at. These are my numbers, not measured ones. They are chosen so that one failed check is enough to send a value for a second reading.
+
+### Accuracy
+
+Seeds 1 to 10, every field: BESCOM 200 of 200, Tamil Nadu 200 of 200. Seeds 11 to 100: 1,800 of 1,800 each. No check raises an issue on any of them. Caution: these are our own fake bills. The rules were written while looking at the same generator, so this shows they read the layout we know, not that they read any real bill. The held-out third board (see the design, section 12) is the honest test.
+
+### Files to open first
+
+1. `src/padpp/doctypes/eb_bill/handler.py`: `extract`, and how a field is read.
+2. `src/padpp/doctypes/labels.py`: `find_labelled`.
+3. `config/boards/` and the `labels:` part of `config/languages/en.yaml`.
+4. `src/padpp/doctypes/blocks.py`: joining lines.
+5. `src/padpp/doctypes/eb_bill/checks.py` and `src/padpp/confidence.py`.
+
+### How to try it
+
+```
+uv run pytest tests/doctypes tests/test_confidence.py -v
+```
+
+### What the panel might ask
+
+- **Why labels in YAML and not in code?** A new board must not need a programmer. The test with the made-up board shows it.
+- **What if a bill has a label you have never seen?** The field is `None`, and it counts as a gap, so the LLM is asked, with only cleaned text.
+- **Why can the total be 1.00 out?** Both boards pay in whole rupees and print a rounding line. Anything bigger is a real mismatch.
+- **Why 0.55?** It is chosen so that one failed check always takes a value below the line at which the LLM is asked, whatever its starting confidence. It is not learned from data.
+- **Why not take the address as the text under the label?** Because another column's words can fall in between. A rule that reads in order would put them in the address, or cut the address short.
+- **Why is the board name a field?** It is useful in the result, and it is how `not_charged` is chosen.
+- **Does a passing check prove a value is right?** No. It shows that numbers agree. Two wrong numbers can agree by chance.

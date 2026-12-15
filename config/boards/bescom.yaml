@@ -1,0 +1,20 @@
+# Bangalore Electricity Supply Company (Karnataka). Only what differs from the common labels in
+# config/languages/en.yaml. The layout follows docs/test-data.md.
+board_name: BESCOM
+state: Karnataka
+
+# Phrases printed on the bill. The board with the most of them found is the one.
+recognise:
+  - Bangalore Electricity Supply Company
+  - BESCOM
+
+labels:
+  consumer_number: [Account ID]
+  subsidy: [GoK subsidy]
+
+# The name stands alone on the line under this label, and the address wraps on the lines after it.
+name_and_address: [Name & Address]
+
+# BESCOM prints no single "other charges" line: it is these two added together.
+sums:
+  other_charges: [P&G Surcharge, Fuel Cost Adjustment]

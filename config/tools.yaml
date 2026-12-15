@@ -1,0 +1,5 @@
+# Which tool does each job. Each name is a file in src/padpp/readers/.
+# The PDF reader was chosen by benchmarks/pdf_readers.py: see benchmarks/results/pdf_readers.md.
+pdf_reader: pdfplumber
+# Task 15 sets the engine for scans. Until then a page with no text layer stays unread.
+ocr_engine: null
