@@ -30,7 +30,7 @@ def find_leftovers(text: str, covered: bytearray, allowed: frozenset[str]) -> li
     found = []
     for match in _NUMBER.finditer(text):
         digits = re.sub(r"\D", "", match.group())
-        if len(digits) >= MIN_DIGITS and digits not in allowed:
+        if len(digits) >= MIN_DIGITS and digits not in allowed and match.group() not in allowed:
             found.append((Kind.NUMBER, match))
     for match in _CODE.finditer(text):
         word = match.group()

@@ -19,3 +19,9 @@ def test_a_code_the_caller_allowed_is_left_alone():
     assert [f.kind for f in leftovers("No: RD/83/NJFJ/2027 end", {"RD/83/NJFJ/2026"})] == [
         Kind.CODE
     ]
+
+
+def test_a_number_with_separators_is_hidden_unless_its_exact_text_is_allowed():
+    assert [f.kind for f in leftovers("G.O. No. 123/2026 end")] == [Kind.NUMBER]
+    assert leftovers("G.O. No. 123/2026 end", {"123/2026"}) == []
+    assert [f.kind for f in leftovers("G.O. No. 123/2027 end", {"123/2026"})] == [Kind.NUMBER]
