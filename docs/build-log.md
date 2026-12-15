@@ -1304,3 +1304,11 @@ Three Important findings from the review, one commit and one test each, each see
 Not done (Minor in the review): wrapping each document in `sweep` so one failure does not stop the rest until the next run; the sweep still tries an unlink for every keyed document older than 24 hours.
 
 Suite after fix round 1 (no models): 2407 passed, 5 failed, 50 skipped, 158 xfailed. The same 5 no-model failures in `tests/acceptance/test_results.py` as before (`pii_detection_unavailable` warning); nothing new.
+
+## Task 17, fix round 1
+
+From the review (1 Critical, 3 Important, 1 Minor). One commit and test each, seen failing first.
+- **C1 (bounds)**: `read_table` now refuses more than 200 columns or a cell over 10,000 characters with `too_large`, keeps at most 5,000,000 characters of cells (more rows are dropped with `rows_limited`), names duplicate headings with a set (20,000 duplicates were quadratic), reads an Excel sheet only to column 201 (a cell at XFD1 was padded over every row), and writes a number with an exponent over 30 as it was written (`1E+999990`) instead of spelling out a megabyte of digits. Covers I3.
+- **I1 (fail closed)**: when the search was not complete (`searched.ready` False), cells of text columns are blank. Number, amount and date columns still show. The test `test_a_spreadsheet_that_the_finder_cannot_search_still_hides_personal_columns` did not itself assert the unsafe output, so it is unchanged; a new test asserts no free text is shown.
+- **I2 (Unicode headings)**: headings and config phrases are NFKC and case folded, and split only at spaces and punctuation, so Devanagari and Tamil words stay whole. Test with a Hindi and a Tamil heading in a test config. Added heading words dob, date of birth, passport, voter, licence, customer, surname, pincode. Passport, voter, licence and DOB use kind NUMBER (no better kind exists), so they hide the column but do not raise the level (NUMBER is not counted as personal): left open.
+- **M1**: `test_no_personal_value_reaches_any_llm[table_customers]` is pending "Task 14" again, with no hack. It would XPASS (nothing is sent), so `NEVER_SENT` templates must now also show an `llm` step with `used` False, which only Task 14 makes. That is stricter, not looser.

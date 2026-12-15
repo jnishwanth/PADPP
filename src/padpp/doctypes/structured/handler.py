@@ -6,6 +6,7 @@ of it is hidden. Nothing here asks an LLM, and nothing needs to.
 """
 
 import re
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +22,6 @@ from padpp.values.ids import find_ids
 _ID_KINDS = {Kind.AADHAAR, Kind.PAN, Kind.GSTIN, Kind.IFSC, Kind.PHONE, Kind.EMAIL}
 # No ID is longer than this, so a longer cell is not looked at (and the scan stays quick).
 _LONGEST_ID = 50
-_WORDS = re.compile(r"[^\W_]+")
 # A whole number a JSON reader keeps exactly (below 2**53). "007" and a 17-digit ID stay text.
 _PLAIN_INT = re.compile(r"0|[1-9]\d{0,14}")
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config"
@@ -32,6 +32,22 @@ class Column:
     name: str
     value_type: str  # int, amount, date or text
     kind: Kind | None  # set when the column holds personal data
+
+
+def _words(text: str) -> tuple[str, ...]:
+    """The words of a heading or a config phrase: NFKC and case folded, split at spaces and
+    punctuation only. Vowel signs and other marks stay in their word (Devanagari and Tamil
+    letters carry them), which `\\w` would not do."""
+    words, current = [], []
+    for char in unicodedata.normalize("NFKC", text).casefold():
+        if unicodedata.category(char)[0] in "LMN":
+            current.append(char)
+        elif current:
+            words.append("".join(current))
+            current = []
+    if current:
+        words.append("".join(current))
+    return tuple(words)
 
 
 def describe_columns(table: Table, languages: Path | None = None) -> list[Column]:
@@ -63,12 +79,12 @@ def _heading_words(languages: Path | None) -> dict[Kind, list[tuple[str, ...]]]:
     found: dict[Kind, list[tuple[str, ...]]] = {}
     for code in available_languages(languages):
         for kind, phrases in get_language(code, languages).column_headings.items():
-            found.setdefault(Kind(kind), []).extend(tuple(_WORDS.findall(p)) for p in phrases)
+            found.setdefault(Kind(kind), []).extend(_words(p) for p in phrases)
     return found
 
 
 def _kind_by_heading(name: str, headings: dict[Kind, list[tuple[str, ...]]]) -> Kind | None:
-    words = _WORDS.findall(name.casefold())
+    words = _words(name)
     for kind, phrases in headings.items():
         for phrase in phrases:
             # The phrase's words, whole and side by side, somewhere in the heading.

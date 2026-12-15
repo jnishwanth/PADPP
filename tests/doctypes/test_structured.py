@@ -239,3 +239,41 @@ def test_without_a_full_search_no_free_text_is_shown(services, fake_finder):
     rows = seen(result)["rows"]["value"]
     assert rows == [[1, None, "10.50"], [2, None, "0"]]
     assert "Zed" not in json.dumps(result.to_json())
+
+
+# ---- headings in other scripts and forms ----
+
+
+def test_indic_and_full_width_headings_match_whole_words(tmp_path):
+    (tmp_path / "xx.yaml").write_text(
+        'column_headings:\n  AADHAAR: ["आधार संख्या", "Aadhaar"]\n  PERSON: ["பெயர்"]\n  PHONE: [Mobile]\n',
+        encoding="utf-8",
+    )
+    sheet = table(
+        {
+            "आधार संख्या": ["1", "2"],
+            "நோயாளி பெயர் (Name)": ["a", "b"],
+            "ＡＡＤＨＡＡＲ": ["c", "d"],
+            "MOBILE No": ["e", "f"],
+            "आधारित": ["g", "h"],
+        }
+    )
+    found = {c.name: c.kind for c in describe_columns(sheet, tmp_path)}
+    assert found["आधार संख्या"] == Kind.AADHAAR
+    assert found["நோயாளி பெயர் (Name)"] == Kind.PERSON
+    assert found["ＡＡＤＨＡＡＲ"] == Kind.AADHAAR
+    assert found["MOBILE No"] == Kind.PHONE
+    assert found["आधारित"] is None  # a longer word is not the word
+
+
+def test_the_added_heading_words_are_found():
+    for heading in [
+        "DOB",
+        "Passport No",
+        "Voter ID",
+        "Driving Licence",
+        "Customer",
+        "Surname",
+        "Pincode",
+    ]:
+        assert kinds_of(table({heading: ["1", "2"]}))[heading] is not None, heading

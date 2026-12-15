@@ -361,5 +361,6 @@ column_headings:
   CONSUMER_NO: [consumer no, consumer number, consumer id, service no, service number]
   METER_NO: [meter no, meter number, meter id]
   ADDRESS: [address, residence]
-  NUMBER: [account no, account number, bank account]
-  PERSON: [name, owner, holder, applicant, father, husband, spouse, guardian, nominee]
+  PINCODE: [pincode, pin code, postal code]
+  NUMBER: [account no, account number, bank account, dob, date of birth, passport, voter, licence, license]
+  PERSON: [name, owner, holder, applicant, customer, surname, father, husband, spouse, guardian, nominee]
