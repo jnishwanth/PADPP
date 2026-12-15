@@ -83,14 +83,19 @@ def _name_parts(name: str) -> set[str]:
 
 
 def _streets(address: str) -> set[str]:
-    """The parts of a whole address before its town and district, which may be shown elsewhere
-    in a document. Only an address of four parts or more: a shorter one may be a piece of an
-    address that the finder gave on its own, such as "PERUNDURAI, ERODE - 638052", whose first
-    part is a town that a bill prints again as its section office."""
+    """The parts of an address before its town and district, which may be shown elsewhere in a
+    document. With three parts or more, those are the last two. A piece of two parts may be a
+    town and a district that the finder gave on its own ("PERUNDURAI, ERODE - 638052", and a
+    bill prints the town again as its section office), so its first part counts only if it holds
+    a digit, as a door number does."""
     parts = address.split(",")
-    if len(parts) < 4:
-        return set()
-    return {part for part in map(_squash, parts[:-2]) if len(part) >= LONG}
+    if len(parts) >= 3:
+        kept = parts[:-2]
+    elif len(parts) == 2 and any(c.isdigit() for c in parts[0]):
+        kept = parts[:1]
+    else:
+        kept = []
+    return {part for part in map(_squash, kept) if len(part) >= LONG}
 
 
 def _alone(value: str, plain: str) -> bool:

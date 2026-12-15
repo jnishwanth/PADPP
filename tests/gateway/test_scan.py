@@ -178,3 +178,15 @@ def test_a_town_in_a_short_piece_of_address_is_not_a_street():
 @pytest.mark.parametrize("number", ["3120 - 4550", "3120 – 4550", "3120-4550", "3120_4550"])
 def test_a_long_number_in_groups_joined_by_a_dash_is_one_number(number):
     assert reasons(f"Pay {number} here", clean_text(originals={})) == {"long_number"}
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "NO 5 GANDHI ROAD, PERUNDURAI, ERODE - 638052",  # three parts: the last two are places
+        "NO 5 GANDHI ROAD, PERUNDURAI",  # two parts, the first with a door number
+    ],
+)
+def test_the_street_of_a_short_address_is_still_found(address):
+    text = clean_text(originals={"<ADDRESS_1>": (Kind.ADDRESS, address)})
+    assert reasons("Delivered at No 5 Gandhi Road today", text) == {"address_part"}
