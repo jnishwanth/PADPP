@@ -341,3 +341,33 @@ These fixes change tests, not service code, so `scripts/prove_fix.py` doesn't ap
 - The one-layer-off test of PII-1 has not been seen to fail by itself. The fault we tried was caught by the each-layer-alone test, which is stricter.
 - The full requirement suite will be slow once the real models are in: the no-leak test alone processes 24 documents with every rule result forgotten.
 - `validation_errors` is in every reply's shape, but no requirement says what goes in it. Today the tests only check that it is a list of codes and field names.
+
+## Task 4: Numbers, amounts in words, dates and language files
+
+**Added**
+- `src/padpp/languages.py`: `get_language(code, folder=None)` reads `config/languages/<code>.yaml` and caches it. Unknown or unsafe codes (such as `../en`) raise `KeyError` holding only the code. A broken file raises `ValueError` naming only the language.
+- `config/languages/en.yaml`: number words (with lakh, lakhs, lac, crore, crores), filler words, date words, ordinal suffixes, months, and an empty `labels`.
+- `src/padpp/values/numbers.py`: `to_ascii_digits` (uses `unicodedata`, no table) and `parse_amount`.
+- `src/padpp/values/words.py`: `words_to_number`. Splits joined words ("FortyFive") using the file's words.
+- `src/padpp/values/dates.py`: `parse_date`, day first.
+- `pyyaml` moved from the dev group to the main dependencies, since the service reads YAML at run time.
+- Guide page `docs/guide/02-rules-that-rarely-change.md`, added to the guide's list. Task 5 adds ID numbers to it.
+
+**Tests added**: 114 in `tests/values/` and `tests/test_languages.py`. They cover the brief's cases, every format in `samples/`, malformed amounts, impossible dates, nonsense word orders, joined words, other scripts' digits, unsafe language codes, and a test that a different language file changes the answers (so nothing is hard-coded). Plus a check of the same-amount requirement (EDGE-4) at function level.
+
+**Decisions**
+- "and" is in `filler_words`, not `number_words`. The brief listed it with the number words, but it has no value, and a zero-valued entry would let "and" alone read as a number. Filler words (and, rupees, rupee, rs, only) are skipped. The text must still hold at least one number word.
+- The word "zero" is accepted only on its own.
+- Scale words must go down (crore, then lakh, then thousand). "Two Lakh Three Lakh" and "One Thousand Two Lakh" give `None`.
+- `parse_amount` accepts whole text only: one amount with optional sign, `₹`/`Rs.`/`INR` and a closing `/-`. "Rs. 100 to 200" and a decimal comma such as "1,5" give `None`. Currency marks are in code because they are not words of a language.
+- Ordinal suffixes and "day of the" are in the language file, so they are not English-only code.
+- Two-digit years: 00-68 are 2000s, 69-99 are 1900s.
+- `parse_date` reads one date only. A range such as "17-05-2026 - 17-06-2026" gives `None`; the bill rule in a later task must split it first.
+- `get_language` without a folder reads `config/` beside the source tree. Later tasks pass the service's config folder.
+
+**Fixes proved**: none. This task adds new code, not a fix.
+
+**Open**
+- Only English words exist. Tamil, Hindi and Kannada number words and months are a language file each, not yet written.
+- A date with a time ("15-11-2026 10:30") gives `None`.
+- `get_language` with no folder only works from a source checkout, not an installed wheel, which has no `config/` folder. The task that builds the service should always pass the folder.

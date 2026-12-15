@@ -215,6 +215,9 @@ name = "padpp"
 version = "0.1.0"
 source = { editable = "." }
 default-groups = ["dev", "synthetic"]
+dependencies = [
+    { name = "pyyaml" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -222,7 +225,6 @@ dev = [
     { name = "openpyxl" },
     { name = "pytest" },
     { name = "python-docx" },
-    { name = "pyyaml" },
     { name = "ruff" },
 ]
 synthetic = [
@@ -235,6 +237,7 @@ synthetic = [
 ]
 
 [package.metadata]
+requires-dist = [{ name = "pyyaml", specifier = ">=6.0.4" }]
 
 [package.metadata.requires-dev]
 benchmarks = []
@@ -243,7 +246,6 @@ dev = [
     { name = "openpyxl" },
     { name = "pytest" },
     { name = "python-docx" },
-    { name = "pyyaml" },
     { name = "ruff" },
 ]
 synthetic = [

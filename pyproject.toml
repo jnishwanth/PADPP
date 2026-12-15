@@ -3,14 +3,14 @@ name = "padpp"
 version = "0.1.0"
 description = "A privacy-aware parser for Indian bills, deeds, spreadsheets and notices."
 requires-python = ">=3.13,<3.14"
-dependencies = []
+dependencies = ["pyyaml>=6.0.4"]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["httpx2", "openpyxl", "pytest", "python-docx", "pyyaml", "ruff"]
+dev = ["httpx2", "openpyxl", "pytest", "python-docx", "ruff"]
 # For the fake document generator and its tests. The service must not rely on this group.
 synthetic = ["numpy", "pillow", "pypdfium2", "python-stdnum", "reportlab", "xlsxwriter"]
 benchmarks = []

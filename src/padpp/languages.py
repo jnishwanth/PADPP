@@ -1,0 +1,71 @@
+"""Reads one language file from config/languages/. All words that depend on a language live there."""
+
+import re
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+
+import yaml
+
+DEFAULT_FOLDER = Path(__file__).resolve().parents[2] / "config" / "languages"
+
+# A language code such as en, ta or hi, and nothing that could point outside the folder.
+_CODE = re.compile(r"[a-z]{2,3}(?:-[a-z]{2,4})?")
+
+
+@dataclass(frozen=True)
+class Language:
+    number_words: dict[str, int]
+    months: dict[str, int]
+    labels: dict[str, dict[str, list[str]]]
+    filler_words: frozenset[str] = frozenset()
+    date_words: frozenset[str] = frozenset()
+    ordinal_suffixes: frozenset[str] = frozenset()
+
+
+def get_language(code: str, folder: Path | None = None) -> Language:
+    """The words of one language. An unknown code raises KeyError holding only the code."""
+    if not isinstance(code, str) or not _CODE.fullmatch(code):
+        raise KeyError(code)
+    return _load(code, (folder or DEFAULT_FOLDER).resolve())
+
+
+@cache
+def _load(code: str, folder: Path) -> Language:
+    path = folder / f"{code}.yaml"
+    try:
+        with path.open(encoding="utf-8") as file:
+            data = yaml.safe_load(file) or {}
+    except FileNotFoundError:
+        raise KeyError(code) from None
+    except (yaml.YAMLError, UnicodeDecodeError):
+        # The reader's own message can quote the text of the file. Say only which language.
+        raise ValueError(f"language file {code} is not valid") from None
+    try:
+        return _build(data)
+    except (TypeError, ValueError, AttributeError):
+        raise ValueError(f"language file {code} is not valid") from None
+
+
+def _build(data: dict) -> Language:
+    return Language(
+        number_words=_numbers(data.get("number_words")),
+        months=_numbers(data.get("months")),
+        labels=data.get("labels") or {},
+        filler_words=_words(data.get("filler_words")),
+        date_words=_words(data.get("date_words")),
+        ordinal_suffixes=_words(data.get("ordinal_suffixes")),
+    )
+
+
+def _numbers(table: dict | None) -> dict[str, int]:
+    result = {}
+    for word, number in (table or {}).items():
+        if not isinstance(number, int) or isinstance(number, bool):
+            raise TypeError
+        result[str(word).casefold()] = number
+    return result
+
+
+def _words(items: list | None) -> frozenset[str]:
+    return frozenset(str(item).casefold() for item in items or [])

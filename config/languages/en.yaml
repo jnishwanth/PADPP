@@ -1,0 +1,94 @@
+# English. One file per language; the code never contains these words.
+# Keys are compared without regard to case, so write them in lower case.
+
+# Words that make up an amount written out, with the number each stands for.
+# 100 is "hundred". Anything of 1000 or more is a scale word: a group of digits is
+# multiplied by it. The Indian scales (lakh, crore) sit beside thousand.
+number_words:
+  zero: 0
+  one: 1
+  two: 2
+  three: 3
+  four: 4
+  five: 5
+  six: 6
+  seven: 7
+  eight: 8
+  nine: 9
+  ten: 10
+  eleven: 11
+  twelve: 12
+  thirteen: 13
+  fourteen: 14
+  fifteen: 15
+  sixteen: 16
+  seventeen: 17
+  eighteen: 18
+  nineteen: 19
+  twenty: 20
+  thirty: 30
+  forty: 40
+  fourty: 40  # a common misspelling
+  fifty: 50
+  sixty: 60
+  seventy: 70
+  eighty: 80
+  ninety: 90
+  hundred: 100
+  thousand: 1000
+  lakh: 100000
+  lakhs: 100000
+  lac: 100000
+  lacs: 100000
+  crore: 10000000
+  crores: 10000000
+
+# Words that may sit in an amount written out but add nothing to it.
+# "and" is here, not in number_words, because it joins parts and has no value.
+filler_words:
+  - and
+  - rupee
+  - rupees
+  - rs
+  - only
+
+# Words around a date written out, such as "14th day of October 2026".
+date_words:
+  - day
+  - of
+  - the
+ordinal_suffixes:
+  - st
+  - nd
+  - rd
+  - th
+
+months:
+  january: 1
+  jan: 1
+  february: 2
+  feb: 2
+  march: 3
+  mar: 3
+  april: 4
+  apr: 4
+  may: 5
+  june: 6
+  jun: 6
+  july: 7
+  jul: 7
+  august: 8
+  aug: 8
+  september: 9
+  sep: 9
+  sept: 9
+  october: 10
+  oct: 10
+  november: 11
+  nov: 11
+  december: 12
+  dec: 12
+
+# Words that label a field on a document, by document type and then field.
+# Bills and deeds add theirs in later tasks.
+labels: {}
