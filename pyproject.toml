@@ -27,7 +27,13 @@ dev = ["httpx2", "openpyxl", "pytest", "ruff"]
 # For the fake document generator and its tests. The service must not rely on this group.
 synthetic = ["numpy", "pillow", "pypdfium2", "python-stdnum", "reportlab", "xlsxwriter"]
 # The PDF reader candidates that lost, so the service needs neither.
-benchmarks = ["pymupdf>=2.2"]
+benchmarks = [
+    "onnxruntime>=1.32.0",
+    "pymupdf>=2.2",
+    "pytesseract>=0.3.13",
+    "python-doctr[torch]>=1.2.0",
+    "rapidocr>=3.10.1",
+]
 
 [tool.uv]
 # Installed by a plain `uv run`, so tests and the generator need no extra flags.
