@@ -43,8 +43,8 @@ def hide_found_columns(
     fields: dict[str, Field], table: Table, offset: int, findings: Sequence[Finding]
 ) -> dict[str, Field]:
     """`fields` with each further personal column marked and emptied. A column is personal when,
-    in at least half of its filled cells, the finder found personal data in nearly every letter
-    and digit. Part of a cell is not enough: a note that mentions a person is still a note."""
+    in at least half of its filled cells, the finder found personal data in every letter and
+    digit but at most one. Part of a cell is not enough: a note that mentions a person is still a note."""
     columns, rows = fields.get("columns"), fields.get("rows")
     if columns is None or rows is None or columns.value is None or rows.value is None:
         return fields
@@ -69,12 +69,13 @@ def hide_found_columns(
     return fields | {"columns": replace(columns, value=listed), "rows": replace(rows, value=grid)}
 
 
-# A name found without its initial ("S. Manimaran" found as "Manimaran") still makes a cell a name.
-MOSTLY = 0.8
+# A name found without its initial ("S. Manimaran" found as "Manimaran") still makes a cell a name,
+# so one letter or digit may be left out.
+MAY_BE_LEFT = 1
 
 
 def _whole_kind(cell: str, start: int, end: int, found: _Found):
-    """The kind of personal data that covers nearly every letter and digit of the cell, or None."""
+    """The kind of personal data that covers every letter and digit of the cell but at most one, or None."""
     covered = [False] * len(cell)
     kinds: Counter = Counter()
     for finding in found.touching(start, end):
@@ -84,7 +85,7 @@ def _whole_kind(cell: str, start: int, end: int, found: _Found):
         for place in range(max(finding.start, start) - start, min(finding.end, end) - start):
             covered[place] = True
     letters = [place for place, char in enumerate(cell) if char.isalnum()]
-    if not kinds or not letters or sum(covered[p] for p in letters) < MOSTLY * len(letters):
+    if not kinds or sum(not covered[place] for place in letters) > MAY_BE_LEFT:
         return None
     return kinds.most_common(1)[0][0]
 
