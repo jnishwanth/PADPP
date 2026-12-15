@@ -204,6 +204,10 @@ The requirement tests rely on these names too (the same list is in the docstring
 - `DocType` lives in `padpp/models.py`, and the EXT-1 test inserts its new line after the first
   indented `UNKNOWN` there. Its second line is an import at the end of `doctypes/__init__.py`.
 - `GET /metrics` needs no key.
+- An error reply is `{"error": "<code>"}`, the code being lower-case words joined by `_`, with
+  the status 404 for an unknown document, 403 for a role that may not, and 401 or 403 for no key
+  or a wrong one. A vault entry that its document's key cannot open gives an error reply too
+  (status 400 or above), never the value and never a 200.
 - Standard output is empty or JSON, as standard error is. Nothing is printed while starting up
   either, apart from what `uv` itself says.
 - Tables that keep an erased document's ID are only the audit tables `access_log` and
