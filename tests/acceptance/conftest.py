@@ -399,6 +399,19 @@ def assert_not_on_disk(folder: Path, truth, *also: str) -> None:
                     assert stored not in data, f"the {kind} {value!r} can be read in {path.name}"
 
 
+def stored_originals(folder: Path, sample) -> list[Path]:
+    """The files that could hold this upload, sealed: every file at least as big, except the
+    database and its journals."""
+    return [
+        path
+        for path in folder.rglob("*")
+        if path.is_file()
+        and path.stat().st_size >= len(sample.data)
+        and not _is_sqlite(path)
+        and not path.name.endswith(("-wal", "-shm", "-journal"))
+    ]
+
+
 def prompt_hash(prompt: str) -> str:
     return hashlib.sha256(prompt.encode()).hexdigest()
 

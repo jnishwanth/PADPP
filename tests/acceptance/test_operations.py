@@ -25,6 +25,7 @@ from tests.acceptance.conftest import (
     MODELS,
     Service,
     assert_not_on_disk,
+    stored_originals,
     visible,
     without_timings,
 )
@@ -313,9 +314,8 @@ def test_the_stored_file_holds_none_of_the_original(service):
     name = f"{bill.truth.fields['consumer_name']} bill.pdf"
     document_id = service.send(bill, name)
     for _ in ("queued", "done"):
-        files = stored_files(service.data)
-        assert any(path.stat().st_size >= len(bill.data) for path in files)
-        for path in files:
+        assert stored_originals(service.data, bill), "the original was not kept"
+        for path in stored_files(service.data):
             data = path.read_bytes()
             assert not any(piece in data for piece in pieces(bill.data)), path.name
         assert_not_on_disk(service.data, bill.truth, name)
@@ -378,7 +378,7 @@ def test_originals_are_deleted_once_their_time_is_up(service, hours):
     keep = hours or 24
     bill = make("bill_bescom", 1)
     document_id = service.upload(bill)["document_id"]
-    originals = [p for p in stored_files(service.data) if p.stat().st_size >= len(bill.data)]
+    originals = stored_originals(service.data, bill)
     sealed = [p.read_bytes() for p in originals]
     assert originals
 
@@ -419,14 +419,12 @@ def test_one_request_by_pan_erases_every_linked_document(service):
     # The same person buys land in the second deed.
     second = redraw("deed_simple", 2, {digital("deed_simple", 2).truth.fields["buyers.0.pan"]: pan})
     other = make("deed_simple", 3)
-    first_id, second_id, other_id = (
-        service.upload(d)["document_id"] for d in (first, second, other)
-    )
+    first_id, second_id = (service.upload(d)["document_id"] for d in (first, second))
+    # What could bring them back: their sealed originals, keys and vault entries.
     traces = blobs_of(service, first_id, second_id)
-    traces += [
-        p.read_bytes() for p in stored_files(service.data) if p.stat().st_size >= len(first.data)
-    ]
+    traces += [p.read_bytes() for d in (first, second) for p in stored_originals(service.data, d)]
     assert traces
+    other_id = service.upload(other)["document_id"]
 
     request = {"kind": "PAN", "value": f"{pan[:5].lower()} {pan[5:]}"}  # written another way
     refused = service.http.post(
