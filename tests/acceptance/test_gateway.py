@@ -49,14 +49,7 @@ NEVER_SENT = {"table_customers", "deed_injection"}
 
 
 @req("LEAK-1")
-@pytest.mark.parametrize(
-    "template",
-    [
-        # A spreadsheet is never sent, which is already so, so it needs nothing from Task 14.
-        pytest.param("table_customers") if mark.values[0] == "table_customers" else mark
-        for mark in each_sample(built_in=14)
-    ],
-)
+@pytest.mark.parametrize("template", each_sample(built_in=14))
 def test_no_personal_value_reaches_any_llm(service, template):
     """Three versions of each sample. The rules find nothing, so the LLM is asked for every field."""
     service.forget_rule_results()
@@ -78,6 +71,9 @@ def test_no_personal_value_reaches_any_llm(service, template):
                 sent_any = True
     if template in NEVER_SENT:
         assert not sent_any
+        # Silence means something only if the LLM step ran and chose not to ask.
+        [step] = [step for step in body["processing_trace"] if step["step"] == "llm"]
+        assert step["used"] is False
     else:
         assert sent_any, "the LLM was never asked, so this proves nothing"
 
