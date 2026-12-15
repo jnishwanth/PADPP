@@ -223,9 +223,59 @@ def test_a_wrong_board_file_is_refused_without_quoting_it(contents, copy_boards,
     assert "bad" in str(error.value)
 
 
-def test_a_missing_board_folder_means_no_boards(tmp_path, read_text):
-    f = EbBill(tmp_path / "nothing").extract(read_text("BESCOM\nConsumer No  6049318275"))
+def test_a_missing_board_folder_is_an_error_not_an_empty_list(tmp_path):
+    # Zero boards would read every bill with the common labels only, and say nothing.
+    secret = tmp_path / "Asha_Rao_0000200432" / "boards"
+    with pytest.raises(ValueError) as error:
+        EbBill(secret)
+    assert "Asha" not in str(error.value) and "0000200432" not in str(error.value)
+
+
+def test_an_empty_board_folder_is_allowed(tmp_path, read_text):
+    (tmp_path / "boards").mkdir()
+    f = EbBill(tmp_path / "boards").extract(read_text("Consumer No  6049318275"))
     assert f["board_name"].value is None and f["consumer_number"].value == "6049318275"
+
+
+def _config_copy(tmp_path):
+    import shutil
+
+    shutil.copytree(CONFIG, tmp_path / "config")
+    return tmp_path / "config"
+
+
+def test_the_handler_reads_the_boards_and_the_language_from_the_folder_it_is_given(
+    tmp_path, read_text
+):
+    config = _config_copy(tmp_path)
+    language = config / "languages" / "en.yaml"
+    language.write_text(
+        language.read_text(encoding="utf-8").replace(
+            "Due Date, Last Date", "Zahlungsfrist, Last Date"
+        ),
+        encoding="utf-8",
+    )
+    text = "Zahlungsfrist   15-11-2026"
+    assert EbBill.from_config(config).extract(read_text(text))["due_date"].value == date(
+        2026, 11, 15
+    )
+    assert EB.extract(read_text(text))["due_date"].value is None, "the packaged file is not changed"
+
+
+def test_boards_come_from_the_config_folder_not_the_packaged_one(tmp_path, read_text):
+    config = _config_copy(tmp_path)
+    (config / "boards" / "tangedco.yaml").unlink()
+    got = EbBill.from_config(config).extract(read_text("TNPDCL\nConsumer No  6049318275"))
+    assert got["board_name"].value is None
+
+
+def test_a_missing_language_folder_or_a_file_without_bill_labels_is_an_error(tmp_path):
+    config = _config_copy(tmp_path)
+    with pytest.raises(ValueError):
+        EbBill(config / "boards", tmp_path / "nowhere")
+    (config / "languages" / "en.yaml").write_text("number_words: {}\nmonths: {}\nlabels: {}\n")
+    with pytest.raises(ValueError):
+        EbBill.from_config(config)
 
 
 def test_no_board_name_or_label_is_written_in_the_code():

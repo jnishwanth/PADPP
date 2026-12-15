@@ -20,7 +20,7 @@ from padpp.languages import Language, get_language
 from padpp.models import DocType, Field, Issue, Kind, Page, RawDocument, Sensitivity, Source
 from padpp.values.dates import parse_date
 
-DEFAULT_BOARDS = Path(__file__).resolve().parents[4] / "config" / "boards"
+DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config"
 _PERIOD = "billing_period"
 _ANY_LETTER = r".*[^\W\d_].*"
 # What a name line looks like when the name stands alone under a label: no digit, no comma.
@@ -70,10 +70,24 @@ class EbBill:
     fields = FIELDS
     uses_llm = True
 
-    def __init__(self, boards: Path | None = DEFAULT_BOARDS):
+    def __init__(self, boards: Path | None = None, languages: Path | None = None):
+        """`boards` and `languages` are the folders config/boards and config/languages. A folder
+        that is not there raises ValueError: a service with no boards or no labels would read
+        every bill as empty and say nothing."""
+        if boards is None:
+            boards = DEFAULT_CONFIG / "boards"
+        if not boards.is_dir():
+            raise ValueError("the boards folder is missing")
         self.boards = load_boards(boards, set(_SPECS))
+        self._languages = languages
+        try:
+            english = self._language("en")
+        except KeyError:
+            raise ValueError("the language file is missing") from None
+        if not english.labels.get("eb_bill"):
+            raise ValueError("the language file has no bill labels")
         self._by_name = {board.board_name: board for board in self.boards}
-        self.keywords = dict(get_language("en").keywords.get("eb_bill", {}))
+        self.keywords = dict(english.keywords.get("eb_bill", {}))
         self._board_labels = tuple(
             _words_of(label)
             for board in self.boards
@@ -86,6 +100,18 @@ class EbBill:
             for labels in (*board.labels.values(), *board.sums.values(), board.name_and_address)
             for label in labels
         )
+
+    @classmethod
+    def from_config(cls, config: Path) -> "EbBill":
+        """The handler for a config folder, with boards/ and languages/ inside it."""
+        return cls(config / "boards", config / "languages")
+
+    def _language(self, code: str) -> Language:
+        """The words of a language, from this handler's folder. An unknown code gives English."""
+        try:
+            return get_language(code, self._languages)
+        except KeyError:
+            return get_language("en", self._languages)
 
     # ---- extract ----
 
@@ -163,7 +189,7 @@ class EbBill:
 
     def _starts_label(self, page: Page):
         """A test of whether some text begins with a label, word for word."""
-        common = _language(page).labels.get("eb_bill", {}).values()
+        common = self._language(page.language).labels.get("eb_bill", {}).values()
         known = {*self._board_labels, *(_words_of(l) for ls in common for l in ls)}
         known.discard(())
 
@@ -175,14 +201,15 @@ class EbBill:
 
     def _accepts(self, read, page: Page):
         """The test find_labelled uses to decide whether a cell can be the value."""
-        code, headings = _code(page.language), self._headings(_language(page))
+        code = _code(page.language)
+        headings = self._headings(self._language(page.language))
         return lambda raw: _plain_text(raw) not in headings and read(raw, code) is not None
 
     def _plain(self, pages: list[Page], spec: FieldSpec, board: Board | None) -> _Found | None:
         if board and spec.name in board.sums:
             return self._sum(pages, spec, board)
         for page in pages:
-            language = _language(page)
+            language = self._language(page.language)
             hit = self._hit(page, spec, self._labels(spec.name, board, language))
             if hit:
                 return _Found(*hit[:2], page.is_scan)
@@ -191,7 +218,11 @@ class EbBill:
     def _hit(self, page: Page, spec: FieldSpec, labels: list[str]):
         lang = _code(page.language)
         hit = find_labelled(
-            page, labels, self._accepts(spec.read, page), last_in_run=spec.value_type == "amount"
+            page,
+            labels,
+            self._accepts(spec.read, page),
+            last_in_run=spec.value_type == "amount",
+            language=self._language(page.language),
         )
         if hit is None:
             return None
@@ -223,12 +254,13 @@ class EbBill:
             return own
         wanted = 0 if spec.name.endswith("start") else 1
         for page in pages:
-            language = _language(page)
+            language = self._language(page.language)
             dates = _DateRange(language, _code(page.language))
             hit = find_labelled(
                 page,
                 self._labels(_PERIOD, board, language),
                 self._accepts(dates.read, page),
+                language=language,
             )
             if hit:
                 return _Found(dates.read(hit.raw)[wanted], hit.confidence, page.is_scan)
@@ -246,11 +278,12 @@ class EbBill:
         if board and (stacked := self._stacked(pages, board)) and stacked[1]:
             return stacked[1]
         for page in pages:
-            language = _language(page)
+            language = self._language(page.language)
             hit = find_labelled(
                 page,
                 self._labels(spec.name, board, language),
                 self._accepts(spec.read, page),
+                language=language,
             )
             if hit is None:
                 continue
@@ -283,7 +316,7 @@ class EbBill:
         for page in pages:
             starts = self._starts_label(page)
             for label in board.name_and_address:
-                for start, end, _ in label_spans(page, label):
+                for start, end, _ in label_spans(page, label, self._language(page.language)):
                     lines = lines_below(page, start, end, left_only=True, stop=starts)
                     if not lines:
                         continue
@@ -348,13 +381,6 @@ def _field(spec: FieldSpec, found: _Found | None) -> Field:
     if found.unverified:
         return Field(found.value, min(confidence, UNVERIFIED), source, spec.kind, needs_review=True)
     return Field(found.value, confidence, source, spec.kind)
-
-
-def _language(page: Page) -> Language:
-    try:
-        return get_language(page.language)
-    except KeyError:
-        return get_language("en")
 
 
 def _code(code: str) -> str:

@@ -37,14 +37,16 @@ def span_confidence(page: Page, start: int, end: int) -> float:
     return min(seen, default=1.0)
 
 
-def label_spans(page: Page, label: str) -> Iterator[tuple[int, int, bool]]:
+def label_spans(
+    page: Page, label: str, language: Language | None = None
+) -> Iterator[tuple[int, int, bool]]:
     """Where the label stands in a cell, as (start, end, taken_off). Case is ignored and so
     are the spaces inside it, because a reader may drop them."""
     pieces = [re.escape(c) for c in label if not c.isspace()]
     if not pieces:
         return
     pattern = re.compile(r"[ \t]*".join(pieces), re.IGNORECASE)
-    language = _language(page)
+    language = language or _language(page)
     text = page.text
     for found in pattern.finditer(text):
         before = text[text.rfind("\n", 0, found.start()) + 1 : found.start()]
@@ -65,6 +67,7 @@ def find_labelled(
     labels: list[str],
     accept: Callable[[str], bool] | None = None,
     last_in_run: bool = False,
+    language: Language | None = None,
 ) -> LabelHit | None:
     """The value of the first label in the list that has one. `accept` says whether a cell can
     be the value; without it a value must hold a digit.
@@ -73,10 +76,13 @@ def find_labelled(
     several acceptable cells. With `last_in_run` the value is the last of the first run of
     accepted cells, which is the amount. A cell that is not accepted ends the run, so a box
     beside the row ("Balance as of ...  3,200.00") is not reached.
+
+    `language` holds the word for "Less". Without it the page's own language is looked up in
+    the packaged config/languages/.
     """
     accept = accept or (lambda raw: bool(_HAS_DIGIT.search(raw)))
     for label in labels:
-        for start, end, taken_off in label_spans(page, label):
+        for start, end, taken_off in label_spans(page, label, language):
             hit = _value_right(page, start, end, label, accept, last_in_run) or _value_below(
                 page, start, end, accept
             )
