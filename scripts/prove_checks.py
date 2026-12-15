@@ -112,7 +112,7 @@ CHECKS = [
     Check(
         "safety net: numbers in groups",
         L,
-        "\\d{3,5}(?: \\d{3,5})+|",
+        "\\d{3,5}(?:(?: ?[\\-_] ?| )\\d{3,5})+|",
         "",
         (f"{TF}::test_a_number_printed_in_groups_is_hidden_as_one_number",),
     ),

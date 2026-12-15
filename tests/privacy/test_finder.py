@@ -900,3 +900,21 @@ def test_a_citation_found_by_another_layer_is_still_hidden():
     at = text.index("16")
     context = Fixed("c", Rank.CONTEXT, (Kind.NUMBER, at, len(text), 0.9))
     assert hidden(text, PiiFinder([context])) == ["16 of 1908"]
+
+
+# ---- The safety net reads any dash or an invisible break between groups ----
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        "3120 – 4550 – 1299",  # en dashes with spaces
+        "3120 - 4550 - 1299",
+        "8812–3456",
+        "8812­3456",  # soft hyphen
+        "8812\u200b3456",  # zero-width space
+        "8812_3456",
+    ],
+)
+def test_the_safety_net_reads_a_number_with_any_dash_or_an_invisible_break_as_one(number):
+    assert hidden(f"A/c {number} paid", PiiFinder([])) == [number]

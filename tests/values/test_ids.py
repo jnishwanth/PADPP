@@ -426,3 +426,13 @@ def test_only_the_boards_own_ids_are_flagged_among_the_lookalikes(stem, text, tr
         if text[f.start : f.end] == lookalike
     ]
     assert set(flagged) <= {Kind.GSTIN, Kind.IFSC}
+
+
+@pytest.mark.parametrize("sep", ["–", "‐", "­", "\u200b", "−"])
+def test_an_aadhaar_with_a_unicode_or_invisible_separator_is_found_whole(sep):
+    number = f"4821{sep}7736{sep}1094"
+    assert kinds(f"Aadhaar {number} issued") == [(Kind.AADHAAR, number)]
+
+
+def test_a_phone_with_an_en_dash_is_found():
+    assert kinds("Mobile 98450–12345.") == [(Kind.PHONE, "98450–12345")]

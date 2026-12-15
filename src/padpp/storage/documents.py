@@ -244,8 +244,10 @@ class Documents:
             return dict(conn.execute("SELECT name, value FROM counters").fetchall())
 
     def llm_calls(self) -> int:
+        """Calls that reached an LLM. A blocked call is audited too, with no prompt hash."""
         with closing(self._db.connect()) as conn:
-            return conn.execute("SELECT count(*) FROM llm_calls").fetchone()[0]
+            query = "SELECT count(*) FROM llm_calls WHERE prompt_hash IS NOT NULL"
+            return conn.execute(query).fetchone()[0]
 
     # ---- Who saw real values ----
 

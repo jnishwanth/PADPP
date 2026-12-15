@@ -133,6 +133,41 @@ CHECKS = [
         "",
         (f"{TV}::test_the_injection_phrases_come_from_the_service_config_folder",),
     ),
+    Check(
+        "injection: look-alike letters",
+        f"{G}/injection.py",
+        "    if _mixes_scripts(text):\n        return True\n",
+        "",
+        (f"{TI}::test_look_alike_letters_invisible_joins_and_other_wordings_are_seen",),
+    ),
+    Check(
+        "injection: an invisible join read as a space",
+        f"{G}/injection.py",
+        '    for invisible in ("", " "):\n',
+        '    for invisible in ("",):\n',
+        (f"{TI}::test_look_alike_letters_invisible_joins_and_other_wordings_are_seen",),
+    ),
+    Check(
+        "injection: any, all or the before previous instructions",
+        "config/languages/en.yaml",
+        "  - ignore any previous instructions\n",
+        "",
+        (f"{TI}::test_look_alike_letters_invisible_joins_and_other_wordings_are_seen",),
+    ),
+    Check(
+        "scan: the street of a three-part address",
+        SC,
+        "    if len(parts) >= 3:\n",
+        "    if len(parts) >= 4:\n",
+        (f"{TS}::test_the_street_of_a_short_address_is_still_found",),
+    ),
+    Check(
+        "scan: a two-part piece has a street only with a door number",
+        SC,
+        "    elif len(parts) == 2 and any(c.isdigit() for c in parts[0]):\n",
+        "    elif len(parts) == 2:\n",
+        (f"{TS}::test_a_town_in_a_short_piece_of_address_is_not_a_street",),
+    ),
     # ---- The scan ----
     Check(
         "scan in the gateway",
@@ -202,12 +237,69 @@ CHECKS = [
     Check(
         "scan: spaces and dashes inside an ID",
         SC,
-        '_ID_SEP = r"[ \\-./]"',
+        '_ID_SEP = r"[ \\-./_\\n\\r]"',
         '_ID_SEP = r"[/]"',
         (
             f"{TS}::test_id_shapes_are_found_loosely",
             f"{TG}::test_scan_blocks_anything_the_detectors_missed",
         ),
+    ),
+    Check(
+        "separators: the ID detector reads every dash and invisible break",
+        "src/padpp/values/ids.py",
+        "plain = plain_separators(to_ascii_digits(text), keep_length=True)",
+        "plain = to_ascii_digits(text)",
+        (
+            "tests/values/test_ids.py::test_an_aadhaar_with_a_unicode_or_invisible_separator_is_found_whole",
+        ),
+    ),
+    Check(
+        "separators: the safety net reads every dash and invisible break",
+        "src/padpp/privacy/leftovers.py",
+        "printed, text = text, plain_separators(text, keep_length=True)",
+        "printed, text = text, text",
+        (
+            "tests/privacy/test_finder.py::test_the_safety_net_reads_a_number_with_any_dash_or_an_invisible_break_as_one",
+        ),
+    ),
+    Check(
+        "separators: the safety net allows a value as printed",
+        "src/padpp/privacy/leftovers.py",
+        " or printed[match.start() : match.end()] in allowed",
+        "",
+        (
+            "tests/privacy/test_leftovers.py::test_a_value_allowed_as_printed_with_an_en_dash_is_still_left_alone",
+        ),
+    ),
+    Check(
+        "separators: the safety net joins groups by a dash",
+        "src/padpp/privacy/leftovers.py",
+        "(?:(?: ?[\\-_] ?| )\\d{3,5})+",
+        "(?: \\d{3,5})+",
+        (
+            "tests/privacy/test_finder.py::test_the_safety_net_reads_a_number_with_any_dash_or_an_invisible_break_as_one",
+        ),
+    ),
+    Check(
+        "separators: the scan reads every dash and invisible break",
+        SC,
+        'plain_separators(unicodedata.normalize("NFKC", words))',
+        'unicodedata.normalize("NFKC", words)',
+        (f"{TG}::test_an_id_with_any_separator_is_never_sent",),
+    ),
+    Check(
+        "separators: an Aadhaar in pairs or one digit to a box",
+        SC,
+        "|{_D}{{2}}(?:{_1_TO_3}{_D}{{2}}){{5}}|{_D}(?:{_1_TO_3}{_D}){{11}}",
+        "",
+        (f"{TG}::test_an_id_with_any_separator_is_never_sent",),
+    ),
+    Check(
+        "separators: the scan joins number groups by a dash",
+        SC,
+        r'_NUMBER = re.compile(r"\d{3,5}(?:(?: ?[\-_] ?| )\d{3,5})+',
+        r'_NUMBER = re.compile(r"\d{3,5}(?:(?: )\d{3,5})+',
+        (f"{TS}::test_a_long_number_in_groups_joined_by_a_dash_is_one_number",),
     ),
     Check(
         "scan: an ID shape needs real digits",
@@ -246,8 +338,8 @@ CHECKS = [
     Check(
         "scan: digits of any script",
         SC,
-        'return to_ascii_digits(unicodedata.normalize("NFKC", words).casefold())',
-        'return unicodedata.normalize("NFKC", words).casefold()',
+        'return to_ascii_digits(plain_separators(unicodedata.normalize("NFKC", words)).casefold())',
+        'return plain_separators(unicodedata.normalize("NFKC", words)).casefold()',
         (f"{TS}::test_digits_of_any_script_are_read_as_digits",),
     ),
     # ---- Replies ----

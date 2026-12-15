@@ -78,10 +78,16 @@ def test_a_crash_that_gives_up_is_counted_once(client, env, services, clock):
 
 
 def test_llm_calls_are_counted_from_the_call_log(client, services):
+    """Only calls that reached an LLM count. A blocked call is in the log too, with no prompt
+    hash, because nothing was sent."""
     from padpp.gateway.audit import Audit, Call
 
-    call = Call("d", "m", "external", "internal_cleaned_text", "h", 1, 1, 1, "answered")
-    Audit(services.db, services.clock).record(call)
+    audit = Audit(services.db, services.clock)
+    sent = Call("d", "m", "external", "confidential_cleaned_text", "ab" * 32, 1, 1, 0, "ok")
+    audit.record(sent)
+    audit.record(
+        Call("d", "m", "external", "confidential_cleaned_text", None, 0, 0, 0, "blocked_scan")
+    )
     assert numbers(client.get("/metrics").text)["padpp_llm_calls_total"] == 1
 
 

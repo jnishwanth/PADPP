@@ -311,3 +311,24 @@ def test_the_mock_answers_null_for_every_field():
 def test_with_the_mock_nothing_is_ever_found(make_gateway):
     answer = make_gateway(MockProvider("external"), MockProvider("local")).ask(request())
     assert (answer.outcome, answer.provider, answer.values) == ("not_found", "mock", {})
+
+
+@pytest.mark.parametrize(
+    "leak",
+    [
+        "4821–7736–1094",  # en dash
+        "4821‐7736‐1094",  # Unicode hyphen
+        "4821­7736­1094",  # soft hyphen, common in PDF text
+        "4821\u200b7736\u200b1094",  # zero-width space
+        "4821 - 7736 - 1094",
+        "4821\n7736\n1094",
+        "4821_7736_1094",
+        "48 21 77 36 10 94",
+        "2 3 4 1 2 3 4 1 2 3 4 1",  # one digit to a box, as on a form
+        "98450–12345",
+        "A/c 3120 – 4550 – 1299",
+    ],
+)
+def test_an_id_with_any_separator_is_never_sent(gateway, spy, leak):
+    text = clean_text(f"Owner <PERSON_1> {leak} paid")
+    assert gateway.ask(request(text=text)).outcome == "blocked_scan" and spy.prompts == []
