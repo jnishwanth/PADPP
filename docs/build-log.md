@@ -683,3 +683,25 @@ One principle replaces more layout rules: **when a rule is unsure, it says so.**
 - Two-column layouts with a label we do not know (`Consumer Name | ASHA RAO` over `Phone No | 9000000001`) are flagged. They look the same as headings over values.
 
 **Open** (from round 1, unchanged): meter factor not applied; two board files with the same `board_name` are not refused; dates and numbers use the packaged language file.
+
+## Task 8, fix round 3
+
+Same bar: right value, `None`, or flagged below 0.6, never wrong at 0.6 or above. Seeds 1 to 100 of both bills: 4,000 of 4,000 right, none flagged. Tests are in `tests/doctypes/test_bill_layouts.py`, section "Round 3".
+
+| Commit | Problem | Fix | Tests (failing before) | prove_fix |
+|---|---|---|---|---|
+| `5d5a2bb` | `Consumer Name | Category` with `RAVI KUMAR` under the label and nothing under `Category` returned `Category` at 0.95. | If the cell under the label is not a heading and the field accepts it, it is preferred and the hit is flagged, whether or not anything stands under the cell beside the label. A heading under the label still means two columns of labels and values (clean). | 2 failed | Proved |
+| `30ccb72` | A colon list (`Consumer Name: RAVI KUMAR` over `Service Address: 12 MG ROAD,`) was flagged at 0.5. | A cell that starts with a known label and a colon counts as a heading. | 3 failed | Proved |
+| `ea2e08e` | `Phase | Single`, `Billing Cycle | Monthly`, `Supply Voltage 230V Single Phase` and `Meter Readings for Meter ID ZZ2243598` were joined into a stacked or labelled address. | `block_below(foreign=...)`: a line with no comma and no 6-digit PIN code ends the block (flagged) if it has 3 words or fewer with another cell beside it, or holds a word from the new `block_words` list (`meter`, `voltage`, `phase`, ...). The name line under a name label is not asked. | 9 failed | Proved |
+| `9fda1fe` | `Net Payable Amount - 250.00` alone gave +250.00 at 0.95. | Any amount field whose value follows a dash with a space after it (or a dash cell of its own) is flagged. A colon, `=`, a glued minus and a text label with a dash (`Consumer No - 6049318275`) are not. | 5 failed | Proved |
+| `39dd2e3` | `104  5.80  603.20` was always flagged. | If the two numbers before the amount multiply to it within 0.01, the row is not flagged. | 4 failed | Proved |
+
+**Decisions**
+- I did not add "a line much shorter than the line above is another kind". It conflicts with round 2, which requires `Tariff Road` and `Units Layout` to stay in an address as a last line. `tariff` is not in `block_words` for the same reason.
+- The rule for item 3 asks every line after the first of a stacked block, and every continuation of a labelled address.
+
+**Known limits (left on purpose)**
+- A spaced dash before an amount flags every bill whose board prints `Label - value`. Cost: those bills go to the LLM. A board that does this should be given a `labels` entry that includes the dash, once the flag proves too noisy.
+- A line of an address with no comma and no PIN code, 3 words or fewer, with a cell beside it (`PHASE 2   Supply ...`) is cut and flagged.
+- A two-column list with a label we do not know is still flagged, since it looks the same as headings over values.
+- Items from earlier rounds that remain open: meter factor not applied; two board files with the same `board_name` not refused; dates and numbers use the packaged language file.
