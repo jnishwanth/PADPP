@@ -170,4 +170,27 @@ def _picture(data: bytes, limits: Limits) -> np.ndarray:
         picture = picture.convert("RGBA")
         white = Image.new("RGBA", picture.size, "white")
         picture = Image.alpha_composite(white, picture)
-    return np.asarray(picture.convert("L"))
+    return np.asarray(_grey(picture))
+
+
+def _grey(picture):
+    """The picture as 8-bit grey, 0 black to 255 white.
+
+    `convert("L")` clips a dot to 255 when it is larger, so a 16-bit grey picture (dots to 65,535)
+    came out white wherever it was not nearly black: a blank page. So a picture of more than 8
+    bits is scaled down first.
+    """
+    from PIL import Image
+
+    if picture.mode.startswith("I;16"):
+        return Image.fromarray(
+            (np.asarray(picture, dtype=np.float32) / 257).round().astype(np.uint8)
+        )
+    if picture.mode in ("I", "F"):
+        # No fixed top to measure against, so the darkest dot is black and the lightest white.
+        dots = np.asarray(picture, dtype=np.float64)
+        low, high = dots.min(), dots.max()
+        if high <= low:
+            return Image.new("L", picture.size, 255)  # nothing to tell apart: a blank page
+        return Image.fromarray(((dots - low) * 255 / (high - low)).round().astype(np.uint8))
+    return picture.convert("L")

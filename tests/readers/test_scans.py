@@ -16,6 +16,7 @@ from PIL import Image
 from padpp.models import Page
 from padpp.readers.base import PageWords, RawWord, ReadError
 from padpp.readers.document import Tools, read_document
+from padpp.readers.limits import Limits
 from synthetic.generate import make
 from tests.helpers import as_image, joined
 
@@ -207,3 +208,55 @@ def test_what_an_ocr_library_logs_is_never_shown(library, tools, capfd, caplog):
     logging.getLogger(library).error("read Murugan Selvaraj")
     assert capfd.readouterr() == ("", "")
     assert caplog.records == []
+
+
+# ---- Pictures that are not 8-bit grey ----
+
+
+def sixteen_bit_png(sample) -> bytes:
+    """The scanned bill as a PNG with 16 bits for each dot, as a scanner or a camera saves it.
+    Pillow opens such a picture as I;16, whose dots run to 65,535."""
+    import pypdfium2
+
+    shot = pypdfium2.PdfDocument(sample.data)[0].render(scale=200 / 72, grayscale=True)
+    grey = shot.to_numpy()
+    deep = grey.reshape(grey.shape[:2]).astype(np.uint32) * 257  # 255 * 257 = 65,535
+    file = io.BytesIO()
+    Image.fromarray(deep.astype(np.uint16)).save(file, "PNG")
+    return file.getvalue()
+
+
+def test_a_16_bit_grey_picture_is_read_not_taken_for_a_blank_page(tools):
+    s = make("bill_tangedco_scan", 1)
+    picture = sixteen_bit_png(s)
+    assert Image.open(io.BytesIO(picture)).mode == "I;16"  # it really is opened as this
+    assert s.truth.fields["consumer_number"] in read_document(picture, tools).text
+
+
+def test_a_16_bit_picture_reaches_the_reader_with_its_dark_and_light_kept():
+    from padpp.readers.page_images import _picture
+
+    arr = np.zeros((20, 30), np.uint16)
+    arr[:, 10:20] = 20000  # a mid grey, out of 65,535
+    arr[:, 20:] = 65535  # white
+    file = io.BytesIO()
+    Image.fromarray(arr).save(file, "PNG")
+    grey = _picture(file.getvalue(), Limits())
+    assert grey.dtype == np.uint8
+    assert (grey[0, 0], grey[0, 29]) == (0, 255) and abs(int(grey[0, 15]) - 78) <= 1
+
+
+@pytest.mark.parametrize("mode", ["I", "F"])
+def test_deeper_and_floating_point_pictures_are_stretched_to_8_bits(mode):
+    from padpp.readers.page_images import _grey
+
+    values = np.array([[0, 500, 1000]], np.int32 if mode == "I" else np.float32)
+    grey = np.asarray(_grey(Image.fromarray(values, mode)))
+    assert grey.tolist() == [[0, 127, 255]] or grey.tolist() == [[0, 128, 255]]
+
+
+def test_a_flat_deep_picture_does_not_divide_by_zero():
+    from padpp.readers.page_images import _grey
+
+    flat = Image.fromarray(np.full((3, 3), 700, np.int32), "I")
+    assert set(np.asarray(_grey(flat)).ravel()) == {255}
