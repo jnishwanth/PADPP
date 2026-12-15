@@ -881,6 +881,128 @@ A review found two Important problems and some smaller ones. One fix per commit,
 
 **Not in scope, recorded:** `accept()` blocks the event loop (and the duplicate check depends on that: add a unique index on `(kind, fingerprint)` if it moves to a thread); a dead worker is not restarted and `/health` does not report it; `time_limit` does nothing off the main thread; the review's nits; and the PII-2 test stays as it is, under Task 14.
 
+## Task 15: Read scans, after a benchmark
+
+**Added**
+- `benchmarks/ocr_engines.py` with its rule written first (commit `d02eeab`, before any run), the three candidates in `benchmarks/candidates/ocr_{rapidocr,tesseract,doctr}.py`, and `benchmarks/results/ocr_engines.{md,json}`.
+- `src/padpp/readers/image_prep.py` (`straighten`, `upright`, `read_upright`), `ocr.py` (three tries with waits of 1 s and 2 s, one page read), `ocr_rapidocr.py` (the winner, English model, loaded from the models folder only), `page_images.py` (draws PDF pages at 300 dpi and opens pictures in a limited child process).
+- `src/padpp/setup_models.py`: new here, with only the OCR fetch (`fetch_ocr_models`, `ensure_models`). The two model files are pinned by release address and SHA-256. **Task 10 also creates this file, so the merge must combine the two `ensure_models` functions.**
+- `config/tools.yaml`: `ocr_engine: rapidocr`, `ocr_clean_up: true`. `load_tools` takes `models_folder`, `read_document` takes `sleep`, `build_services` passes `settings.models_folder` and `services.sleep`.
+- `Limits.max_page_pixels` (40 million dots). `sandbox.py` now has a reusable `Watch` (the time and memory watch) that the picture child shares with the PDF reader.
+- Pictures (PNG, JPEG) are read, and scan pages of a PDF are OCR'd page by page, so a mixed PDF is read in full.
+- Dependencies: RapidOCR, onnxruntime, numpy and Pillow are now service dependencies (numpy and Pillow were only in the `synthetic` group). docTR, pytesseract and PyMuPDF are in the `benchmarks` group.
+- Guide page `docs/guide/06-reading-scans.md`.
+
+**Benchmark result** (superseded: it was re-run with the shipped settings in "Task 15, fix round 1" below, 98.4% and 0.66 s) (60 documents, 2,558 values, `scan` and `bad` levels): RapidOCR 98.1% with straightening (90.6% without); docTR 96.8% (90.4%); Tesseract **not run** (needs a system install, not installed without the owner's OK). The rule: within 2 points counts as tied, then no system install, then Indian languages, then speed. RapidOCR and docTR were tied on values and on installs, and RapidOCR supports Tamil and Telugu where docTR supports none, so **RapidOCR wins with straightening on**. A rerun with Tesseract is a single command once it is installed. The `bad` level exists in `synthetic/scans.py` already, so no change to the maker.
+
+**Weak numbers.** 48 of 2,558 values (1.9%) were still not read. Hindi and Marathi read 52% and 78% of the letters in the language test, Kannada 57% (first run: 52%): not supported. Only English is switched on in the service. Seconds per page 1.24 (RapidOCR) and 2.21 (docTR) with straightening, against 0.5 to 0.7 s in the design document's earlier trial without it. A five-page scan end to end took 7.8 s, one scanned bill 2.1 s. The benchmark's own table-writing step crashed on the Tesseract row (different columns) after the numbers were saved. The `.md` was written from the saved `.json`, and `table_rows` now fixes it for the next run. The saved results state this.
+
+**Decisions**
+- Recognition runs in the worker, not in a child process. The picture is drawn and opened in a child (30 s, 1 GiB, JSON-and-bytes answers, no pickle), with a pixel cap and the 30-page cap checked before drawing. The job's 300 s limit covers recognition. A child per page would add about a second of model loading each time. Open: this is weaker than the PDF reader's isolation.
+- Straightening tries -5 to 5 degrees in 0.25 steps on an 800-dot copy, and leaves a page alone unless the best lean swings 15% more than none.
+- Turning: the other three turns are tried when the average confidence is under 0.8, **and also when most long words have tall boxes**. The brief had only the first rule. A page on its side read with confidence 0.99 (RapidOCR turns each line itself), so it was not turned, and the rules saw columns in the wrong order (the 270 degree EDGE-1 case failed). Recorded in the guide.
+- A scanned page that gives fewer than 20 letters and digits is empty (`is_scan`, no text), the same rule as for a PDF page.
+- Word positions from OCR are in dots of the page as it was read (after straightening and turning). Mapping them back to the original page for blacking-out is not built. Open.
+- Retry: three tries, waits 1 s and 2 s, inside the reading step. `ocr_failed` is a known code, so a failed job is not re-queued.
+- The angle classifier model is switched off (`use_cls: false`): our own turn step does the job, and it is one file less to pin.
+
+**Tests added**: `tests/readers/test_scans.py` (turned, tilted, JPEG, mixed PDF, five pages, positions, blank page, retries, unsupported language, no engine, only text-less pages OCR'd, nothing printed or logged, no network, library loggers silent), `test_upright.py`, `test_straighten.py`, `test_scan_limits.py` (a header claiming 60,000 by 60,000, a real 56-million-dot picture, the limit as given, a 194-inch page, 31 pages refused and 30 allowed, time and memory of the drawing child, the child is gone afterwards, the parent re-checks the child's sizes, a broken picture says only `damaged_file`), `test_ocr_models.py` (missing, changed and re-downloaded files), `test_tools.py` additions, one date-range test in `tests/doctypes/test_eb_bill.py`.
+
+**Tests changed (said here, as the rules ask)**
+- `tests/readers/test_document.py::test_pictures_are_not_read_yet` became `..._unsupported_when_no_ocr_engine_is_set`, and four tests about an unread scan page (`almost_no_text`, `picture_only_page`, `footer_of_punctuation`, `twenty_letters`) now use `replace(tools, ocr_engine=None)`. They described Task 9's behaviour "until Task 15". With an engine, those pages are read, which the new tests cover. The assertions are unchanged.
+- `@pending("Task 15")` removed from BILL-3, EDGE-1 (all five cases), EDGE-2 (three), REL-2 (two), and from the ING-1 PNG, JPG and scanned PDF cases (their task number 15 became 9) and the scanned bill in `NOT_READ_YET`. They pass with no assertion changed.
+- `test_a_turned_or_tilted_scan_is_still_read[270-0]` first failed: see the turn rule above.
+
+**TDD honesty.** The straighten tests were seen failing on the missing module before `image_prep.py` existed. I wrote `page_images.py` before running `test_scan_limits.py`; its first run then failed for a missing `max_page_pixels` and a malformed error message, which I fixed. The date-range and sideways fixes were test-first and failed for the stated reasons. The two proof gaps this leaves are covered by hand-made removals, below.
+
+**Fixes proved** (`scripts/prove_fix.py`, `PADPP_MODELS_FOLDER` set):
+| Change | Tests | Result |
+|---|---|---|
+| `466de4d` a billing period when OCR drops the spaces around the dash | `test_eb_bill.py::test_a_billing_period_is_read_whether_or_not_there_are_spaces_around_the_dash` | proved |
+| `34c8a85` turn a page read down the page | `test_upright.py::test_a_sideways_page_is_turned_even_when_ocr_is_sure_of_what_it_read`, `test_scans.py::test_turned_pages_are_read` | proved |
+| `fda84f0` limited child for pictures, `f5ec261` OCR and retries, `2a210ae` straightening | | **can't tell**: later commits changed the same lines, so they cannot be undone alone |
+
+For the three the script cannot undo, I removed each check by hand and saw its own test fail (then restored it): the picture pixel check, the parent's re-check of sizes, the PDF page-size check (needed a new test: the first one was also caught by the memory ceiling), the 30-page check, `TRIES = 3`, the wait between tries, the unchained error, the language check, the model fingerprint check (in the engine and in setup), the missing-file check, the logger silencing (needed its own test: the engine's log setting also hid the output), the straightening call, and the turn rule.
+
+**Left open**
+- Tesseract has not been measured. Re-run `benchmarks.ocr_engines` after `brew install tesseract tesseract-lang`.
+- Recognition is not in a child process (see above). Word positions are not mapped back to the original page.
+- The Indian-language models are not shipped. Page language is always `en`.
+- The OCR models must be in `PADPP_MODELS_FOLDER` before documents are read (`ensure_models`). `uv run padpp` does not call it yet (Task 10's startup step should). Until then a scan fails with `ocr_unavailable`.
+- Merge: `setup_models.py` (with Task 10), `docs/guide/README.md`, `pyproject.toml`/`uv.lock` (with Task 10's dependencies).
+
+## Task 15, fix round 1
+
+A review found four Important problems and some smaller ones. One fix per commit, test first, proved with `scripts/prove_fix.py` where it can be (`PADPP_MODELS_FOLDER` set). Part 3(b) (one `ensure_models` for the detector and OCR models, called at startup) waits for Task 10 to be on main.
+
+| Finding | Commit | Test (failing before) | Proof |
+|---|---|---|---|
+| M2 the reader imported the downloader | `c20e3fb` | `test_ocr_models.py::test_the_reader_does_not_load_the_downloader` | `prove_fix` could not undo it (a later commit touched the lines); by hand: put the old import back, the test fails. Also in the removal script |
+| I3(a) tests failed without the models | `1363caf` | `tests/test_skips_without_ocr_models.py` (real pytest, empty models folder, five cases) | `prove_fix` says "not proved" by design: it keeps `tests/` at HEAD, and the fix lives in `tests/`. Proved by hand instead, in the removal script (three entries) |
+| I4 (part) a scanned page that gave no text was silently empty | `dc75198` | `test_pipeline.py::test_a_page_that_gave_no_text_is_flagged_not_silently_empty` | proved |
+| I4 a 16-bit grey PNG read as blank | `f9c7858` | `test_scans.py::test_a_16_bit_grey_picture_is_read_not_taken_for_a_blank_page` and `..._reaches_the_reader_with_its_dark_and_light_kept` | proved |
+| I2 total bytes of drawn pages | `952e194` | `test_scan_limits.py::test_the_pages_held_at_once_have_a_total_budget` | proved |
+| M5 fewer pages than asked for | `6c512f6` | `test_scan_limits.py::test_a_child_that_sends_fewer_pages...`, `::test_a_picture_must_give_one_page` | proved |
+| M3 and M10 each check has its own test; a re-runnable removal script | `a61a43e`, later additions | `scripts/check_removed_checks.py` (below) | the script is the proof |
+| I1 memory of recognition | `b4ca41e` | `tests/readers/test_ocr_memory.py`, `test_straighten.py::test_a_page_larger_than_a4...` | proved at the time of the commit (a later edit of the test's ceilings stops `prove_fix` from undoing it now) |
+| a hidden dependency: `opencv-python-headless` | `c279446` | `test_ocr_models.py::test_the_service_declares_every_package_the_ocr_engine_needs_to_start` | proved |
+
+**I1. Memory of recognition (Important).** The review measured 2.4 GB for one ordinary page. Measured here (macOS, Apple silicon, peak of the whole process, plain `uv sync` environment): ordinary bill page 1,050 MB after the fix (before: 2,455 MB, the reviewer's number); the same page on its side (four reading passes) 1,465 MB; three dense deed pages in a row about 1,520 MB (before about 2,200 MB); a five-page deed in one document 1,580 MB; the largest page the caps allow (40 million dots of dense text, made by enlarging a deed page) 1,175 MB (before about 3,500 MB, once 3,880). A crafted page of pure noise found no words and peaked about the same as an A4 page. Three changes did this: `image_prep.shrink` (a page over 8.7 million dots, A4 at 300 dpi, is shrunk to that size first), `MAX_SIDE = 2000` (the detector is shown at most 2,000 dots on its longer side), and `REC_BATCH = 1` (one line read at a time; at the default of six, dense pages peaked at about 2,200 MB, measured three times each with and without, and the 5-page deed was read in 4.2 s instead of 5.7 s). `tests/readers/test_ocr_memory.py` runs each case in a fresh process and fails above 1,800 MB (three dense pages) and 1,500 MB (the largest page). Each of the three settings is removed in turn by the removal script and a test fails.
+- **Measurement warning.** I first got numbers about 40% lower (for example 845 MB for the five-page deed) and almost no effect from `REC_BATCH`. They were taken while the venv still had the benchmark packages installed. After a plain `uv sync` the numbers were back to the earlier ones and the effect was clear. Only plain-environment numbers are reported here and in the guide.
+- Recognition is **still in the worker, not a child with a ceiling**, as ruled. The peak is still above the child's 1 GiB. The guide says so, as a known trade-off.
+- BILL-3, EDGE-1 and the benchmark were re-checked on these settings (below). The full suite passes.
+
+**I2.** `Limits.max_drawn_bytes` = 320 MB, added up in `_collect`. Thirty ordinary scanned pages pack to about 130 MB and thirty pure-noise A4 pages to about 260 MB, so real documents fit. A page of noise is the worst case for packing; a crafted PDF cannot hold more than the budget.
+
+**I3(a).** `tests/ocr_models.py` has `MODELS`, `skip_without_ocr_models` and `needs_ocr(data)`. The acceptance service skips on an upload that needs OCR when the models are missing; the readers' `tools` fixture skips on `ocr_unavailable`; the model-copying tests skip. With an empty models folder the suite gives `2081 passed, 54 skipped, 136 xfailed`, and the requirement report shows these as not checked. **3(b) is waiting for the go-ahead.**
+
+**I4.** `_grey` scales `I;16*` by 1/257 and `I`/`F` by their own range; a flat picture is white. And a scanned page that gives no text now adds a `page_not_read` warning (new code, no field names) and `unread_pages` in the trace's `read` step, instead of a quiet empty result.
+
+**M1. The benchmark was re-run with the shipped settings** (no line classifier, `MAX_SIDE`, `REC_BATCH`, imported by the candidate from the service). The rule text is byte-for-byte the one committed first (checked). The raw output is `benchmarks/results/ocr_engines.raw.txt`. The program writes the `.md` and `.json` and its note, including the Tesseract line; **nothing was edited by hand this time**. (The earlier files had been rewritten by hand after a crash; this run replaced them.) Result: RapidOCR 98.4% (2,518 of 2,558 values; `scan` 98.5%, `bad` 98.4%; 90.5% without clean-up), 0.66 s per page; docTR 96.8%, 2.27 s; Tesseract not run. With the classifier off, Hindi and Marathi now pass the language test (Tamil, Telugu, Hindi, Marathi yes; Kannada 57%, no), so RapidOCR still wins on languages (4 against 0). Seconds per page went from 1.24 to 0.66. The benchmark pages are exactly A4 at 300 dpi, so `shrink` does nothing to them. BILL-3 (three seeds) and EDGE-1 (five cases) pass on these settings.
+
+**M9.** Kannada now reads "57% of the letters, not supported" everywhere. ING-1's table keeps 15 for scans and the pending threshold is `task > 15`.
+
+**A hidden dependency, found while measuring.** After a plain `uv sync`, `import rapidocr` failed with `No module named 'cv2'`: RapidOCR imports OpenCV but does not list it, and it had been in the venv only through docTR (the benchmarks group). So the service on a clean install could not read a scan, and all my earlier test runs had passed on a venv with extras. `opencv-python-headless` is now a service dependency (the headless build, with no GUI libraries). Left as it is: the lock now holds OpenCV 5.1.
+
+**M3/M10. The removal script** (`scripts/check_removed_checks.py`, run with `PADPP_MODELS_FOLDER` set) replaces one check at a time in a copy of the repo and runs the tests named for it. Output of the last run (28 of 28 covered, exit 0). Each row is: what was removed, and the first test that then failed.
+
+| Check removed | First test that fails |
+|---|---|
+| picture: size from the header against the pixel limit | `readers/test_scan_limits.py::test_a_picture_that_claims_a_huge_size_is_refused_before_it_is_opened` |
+| parent: re-check of the size a child says a page is | `readers/test_scan_limits.py::test_the_parent_checks_the_size_a_child_says_a_page_is` |
+| pdf page: size checked before it is drawn | `readers/test_scan_limits.py::test_a_page_over_the_pixel_limit_is_refused_before_it_is_drawn` |
+| pdf: page count checked before any page is drawn | `readers/test_scan_limits.py::test_a_pdf_of_too_many_pages_is_refused_before_any_is_drawn` |
+| parent: byte budget for the pages held at once | `readers/test_scan_limits.py::test_the_pages_held_at_once_have_a_total_budget` |
+| parent: a child that sent fewer pages than asked for | `readers/test_scan_limits.py::test_a_child_that_sends_fewer_pages_than_were_asked_for_is_a_damaged_file` |
+| child: time limit on drawing | `readers/test_scan_limits.py::test_drawing_pages_stops_at_the_time_limit` |
+| child: memory ceiling on drawing | `readers/test_scan_limits.py::test_drawing_pages_stops_at_the_memory_ceiling` |
+| picture: 16-bit grey scaled to 8 bits | `readers/test_scans.py::test_a_16_bit_picture_reaches_the_reader_with_its_dark_and_light_kept` |
+| ocr: three tries | `readers/test_scans.py::test_ocr_failure_is_retried` |
+| ocr: a wait between tries | `readers/test_scans.py::test_ocr_failure_is_retried` |
+| ocr: the error is not chained to the library's | `readers/test_scans.py::test_ocr_that_keeps_failing_is_given_up_with_a_code_and_nothing_else` |
+| ocr: a coded refusal is not retried | `readers/test_scans.py::test_a_language_the_engine_lacks_is_refused_and_not_retried` |
+| engine: language check | `readers/test_scans.py::test_unsupported_language_is_refused` |
+| engine: model fingerprint | `readers/test_ocr_models.py::test_a_model_file_that_is_not_the_pinned_one_is_refused` |
+| engine: model file must exist | `readers/test_ocr_models.py::test_without_the_model_files_the_engine_says_so_and_fetches_nothing` |
+| engine: library loggers silenced | `readers/test_scans.py::test_what_an_ocr_library_logs_is_never_shown[RapidOCR]` |
+| setup: fingerprint of a download | `readers/test_ocr_models.py::test_setup_refuses_a_download_that_is_not_the_pinned_file` |
+| straighten: the scan is straightened before it is read | `acceptance/test_edge_cases.py::test_a_turned_or_tilted_scan_is_still_read[0-4]` |
+| straighten: the best lean is used | `readers/test_straighten.py::test_the_lean_of_a_page_is_found_to_a_quarter_degree[-4.5]` |
+| turn: other turns tried when unsure or sideways | `readers/test_upright.py::test_a_page_ocr_is_unsure_of_is_turned_until_it_reads[1]` |
+| memory: a page larger than A4 at 300 dpi is shrunk before it is read | `readers/test_scans.py::test_a_page_is_shrunk_to_at_most_a4_at_300_dpi_before_the_engine_sees_it` |
+| memory: the detector is shown at most 2,000 dots | `readers/test_ocr_memory.py::test_recognition_stays_under_a_memory_ceiling[ordinary]` |
+| memory: one line is recognised at a time | `readers/test_ocr_memory.py::test_recognition_stays_under_a_memory_ceiling[ordinary]` |
+| tests: an upload that needs OCR skips when the models are missing | `test_skips_without_ocr_models.py::test_a_test_that_needs_the_ocr_models_is_skipped_when_they_are_missing[tests/acceptance/test_reading.py::test_scanned_bills_get_at_least_nine_fields_in_ten_right]` |
+| tests: reading a scan in the reader tests skips when the models are missing | `test_skips_without_ocr_models.py::test_a_test_that_needs_the_ocr_models_is_skipped_when_they_are_missing[tests/readers/test_scans.py::test_turned_pages_are_read]` |
+| tests: copying models skips when the folder lacks them | `test_skips_without_ocr_models.py::test_a_test_that_needs_the_ocr_models_is_skipped_when_they_are_missing[tests/readers/test_ocr_models.py::test_a_model_file_that_is_not_the_pinned_one_is_refused]` |
+| pipeline: an unread scanned page is flagged | `test_pipeline.py::test_a_page_that_gave_no_text_is_flagged_not_silently_empty` |
+
+The script found one gap: the memory settings' `REC_BATCH` was not covered until the ordinary case read three dense pages. The page-size check test was rewritten because the old one was also caught by the memory ceiling (M3): `_pdf_pages` is now tested in the process with `render` made to fail if called.
+
+**Left for later (not in this round)**: M4 (zlib worst case per message), M6, M7, M8 (EXIF orientation), M11, M12.
+
+**Open**: 3(b). Recognition is not in a child. Word boxes are in dots of the straightened page.
+
 ## Task 10: Detectors, after a benchmark
 
 **Added**
@@ -980,7 +1102,6 @@ Fewest missed is "All three" (14.4%). Within 1 point of it are GLiNER + Chitragu
 - `PiiFinder([])` (no detector at all) lets Presidio load its own recognisers, which fail on a ten-digit number (`UK_NHS`). It cannot happen in the service, which always has `IdShapes`. Tests use `Blind` instead.
 - Loading the models takes seconds and several GB, on the first document, in the worker only.
 - The `CleanText` guard is a convention enforced by a test that reads the source, plus a key. Code in `privacy/` can make one; nothing stops a person who imports `_MINT` on purpose.
-||||||| e392afd
 
 ## Task 10, fix round 1
 
@@ -1112,7 +1233,6 @@ PROVED      the vault masks an Aadhaar inside a value of another kind
 PROVED      the vault gives a twelve-digit consumer number back whole
 PROVED      the worker loads the models before its first job
 ```
-||||||| 03ebb79
 
 ## Task 10, fix round 2
 
@@ -1139,3 +1259,48 @@ Not in this round: two-character known values with a digit, digit groups over-hi
 - Excel is read in the service process, not in a sandbox like the PDF reader. The unpacked size is checked first and the rows are limited.
 
 **Left open.** `sniff` does not recognise a one-column CSV (the brief's Notes example), so it is refused with `unsupported_type`. A 10,000 by 15 table takes about 15 seconds with the light finder. Only the first Excel sheet is read. `docs/build-log.md` holds two stray `|||||||` lines from the Task 11 branch's merge (lines near 983 and 1115): not touched here.
+
+## Memory fix: the models load once per process
+
+The full suite with the real models grew to 46 GB and crashed the Mac twice. Cause: `services._LOADED` kept whole finders by (models folder, config folder). Many tests give their service a config folder of its own, so each one loaded another 6 to 7 GB of GLiNER and Chitragupta.
+
+- **Fix** (`00c1c9f`): `finder._model_detector` keeps each loaded model detector by (resolved models folder, name) in `_MODELS`. `build_finder` builds only the cheap, config-dependent layers (ID shapes, context words, `id_kind_order`) each time and reuses the cached models. `services._LOADED` is gone; the service still builds its finder when first asked, and the worker still asks at start. A model that fails to load or whose folder is missing is not cached, so a finder that is not ready holds nothing and a later one tries again. `ready` is unchanged: every model named in `tools.yaml` must be present.
+- **Tests** (all fake models, a counting loader; no real model was loaded): two config folders with one models folder load each model once and share the detector object; two services do the same; a context label only in the second folder's `en.yaml` is found by the second finder and not the first; a model that failed is tried again by the next finder. `prove_fix`: PROVED for the first three.
+- **Decision:** the cache key is per model name rather than the tuple of names, so two configs that name different subsets still share what they have in common.
+- **Open:** the log has two stray `|||||||` lines (near Task 10 fix round 1 and 2) left by an earlier merge.
+## Task 19: Erasure, expiry and metrics
+
+**Added.** `privacy/fingerprints.py`: `fingerprint(secret, kind, value)` (HMAC-SHA256 of `id:KIND:VALUE`, value reduced to capitals, letters and digits), `LINKABLE` (PAN, AADHAAR, PHONE, CONSUMER_NO) and `id_fingerprints`. The pipeline stores them after the vault is saved (`Documents.set_id_fingerprints`, which replaces an earlier run's and keeps the file fingerprint). `storage/retention.py`: `erase_document`, `erase_by_id`, `sweep` and `SweepReport`. The worker sweeps at start and every 10 minutes (`SWEEP_MINUTES`); a crashing sweep logs the error type and waits 10 minutes. API: `DELETE /documents/{id}` and `POST /erasure-requests` (admin), `GET /metrics` (no key). New table `counters`; the worker counts completed and failed documents and hidden values (from the trace's `hidden`), and `llm_calls` is counted from its own table.
+
+**Tests added.** `tests/privacy/test_fingerprints.py`, `tests/test_erasure.py`, `tests/test_retention.py`, `tests/api/test_metrics.py`. Each was seen failing first (missing module, then 405 for the missing routes, then 404 and 500 for the missing metrics route and the expired vault).
+
+**Decisions.**
+- Erase order: file, vault rows, document rows, then the key last, because `KeyRing.destroy` scrubs the database file and so also scrubs the rows deleted just before it.
+- Expiry: originals first (24 h). At 30 days the vault, any leftover file, the file fingerprint and the key go. The ID fingerprints stay, so an erasure by ID still reaches an expired document's result. The result stays.
+- Rehydrating a document whose key is gone is `410 {"error": "expired"}`, not 500. A vault entry that does not open (a changed row) is still 500 `vault_unreadable`.
+- A job whose key or file is gone when the worker reaches it fails with `original_gone` and is not retried (the pipeline now treats `KeyGone` like `OriginalGone`).
+- `EncryptedFiles.delete` now says whether there was a file.
+- Erasure by `FILE`, `PERSON` or any other kind that does not link documents is refused (422), and the error never repeats the value.
+- Counters live in the database, so they survive a restart, an erasure and an expiry.
+
+**Acceptance marks changed (said here as the rules require).** SEC-3 `test_originals_are_deleted_once_their_time_is_up` (both cases) and PII-4 `test_vault_entries_vanish_once_their_time_is_up` (both cases) lost `@pending("Task 19")` and pass. Two tests could not pass yet for reasons outside this task, so their marks moved to the task that finishes them, and no assertion was touched:
+- DPDP-1 `test_one_request_by_pan_erases_every_linked_document` is now `@pending("Task 16")`: it needs deeds to be read so a PAN is found (erased 0 without a deed handler). Whoever merges Task 16 must remove the mark. Erasure by ID itself is tested here with two bills that share a consumer number.
+- OBS-2 `test_documents_llm_calls_redactions_and_failures_are_counted` is now `@pending("Task 14")`: it needs the LLM to be asked (`padpp_llm_calls_total` equal to the number of prompts, above 0). The completed, failed and redaction counts in it are already right (checked by `tests/api/test_metrics.py`).
+Both new marks are earlier than the requirement's last task (19), so `test_no_test_is_left_pending_past_its_task` holds.
+
+**Left open.** Nothing writes the `llm_calls` rows yet (Task 12 and later); `/metrics` reads them. An erased document leaves no trace on disk apart from the audit tables; the unlinked sealed file is gone, but a file system may keep freed blocks (we do not overwrite them: without the key they are noise).
+
+**Proofs (Task 19).** `prove_fix` PROVED: `f69f8c9` (metrics and the expired reply; the metrics tests fail with it undone). "Can't tell": `e87f7e8` (the worker sweep: pytest exit code 4 once it was undone, as its test file arrives in the same commit) and `253bf62` (later commits touch the same lines). For those two, the tests were seen failing before the code existed (`ImportError` for `SWEEP_MINUTES`, then the missing routes), which shows the tests need the code. Tests run with `PADPP_MODELS_FOLDER=/Users/nish/ey/padpp-no-models`, so no detector model was loaded. The full suite there ends with 5 failures, all in `tests/acceptance/test_results.py` and all for one reason: the result carries the warning `pii_detection_unavailable` because no models are present. They are not caused by this task and should pass on main with the models.
+
+## Task 19, fix round 1
+
+Three Important findings from the review, one commit and one test each, each seen failing first.
+
+- **Erasure by phone missed spellings** (`70f1081`). A phone finding may include `+91`, `91` or `0`, so the four spellings hashed differently. `_plain` now keeps the last ten digits for PHONE, and turns digits of any script into 0-9 first (`values.numbers.to_ascii_digits`, which already existed). Tests: five phone spellings are one fingerprint, a different phone stays apart, a Devanagari PAN number and phone match their ASCII form. `prove_fix` PROVED.
+- **A crash between `forget` and `destroy` left a live key** (`c244768`). Chosen: destroy the key FIRST, and again at the end. Why not the other option (the sweep destroying keys with no document row): an upload makes the key a moment before it makes the document row, so a sweep running in the worker at that moment would destroy the key of a file just uploaded. Destroying first has no such race: from then on nothing sealed for the document can be opened, and the document row is still there, so a second erasure request finds it and finishes. The second `destroy` at the end is there only to scrub the database file again after the rows were deleted. Test: a simulated crash in `vault.delete` and in `documents.forget`; the key is gone each time, a retry returns True and leaves no row and no byte on disk. `prove_fix` PROVED.
+- **Erasure mid-processing left residue** (`bd7e719`). `Documents.finish` and `set_id_fingerprints` now insert only `WHERE EXISTS` a document row. Tests: the worker's pipeline has run, the document is erased, then `finish` and `set_id_fingerprints` are called; no table holds the ID. `prove_fix` PROVED (both checks undone together). Counters are still bumped after `finish` and so may count a document erased in between; that is a count, not a record of it.
+- Guide page 5 now says why `/metrics` needs no key, that erasure by consumer number may over-erase another board's document with the same number, that ID fingerprints stay after expiry, and how phones match.
+
+Not done (Minor in the review): wrapping each document in `sweep` so one failure does not stop the rest until the next run; the sweep still tries an unlink for every keyed document older than 24 hours.
+
+Suite after fix round 1 (no models): 2407 passed, 5 failed, 50 skipped, 158 xfailed. The same 5 no-model failures in `tests/acceptance/test_results.py` as before (`pii_detection_unavailable` warning); nothing new.

@@ -12,6 +12,8 @@ Read the pages in order. Later tasks add a line to the list below.
 2. [Rules that rarely change: amounts, words, dates](02-rules-that-rarely-change.md)
 3. [One bill, end to end](03-one-bill-end-to-end.md) (so far: storage, reading, bill rules, running the service)
 4. [Finding personal data](04-finding-personal-data.md)
+5. [Erasing, expiring and counting](05-erasure-expiry-and-metrics.md)
+6. [Reading scans and photos](06-reading-scans.md)
 7. [Spreadsheets](07-spreadsheets.md)
 
 ## Other places to look

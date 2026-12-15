@@ -11,11 +11,22 @@ import os
 import sys
 
 _LIBRARIES = ("pdfminer", "pdfplumber", "pypdfium2")
+# OCR libraries log what they read and where their files are.
+_OCR_LIBRARIES = ("RapidOCR", "rapidocr", "onnxruntime")
 
 
 def silence_pdf_loggers() -> None:
     """For any path that reads a PDF in this process."""
-    for name in _LIBRARIES:
+    _silence(_LIBRARIES)
+
+
+def silence_ocr_loggers() -> None:
+    """For any path that runs OCR in this process."""
+    _silence(_OCR_LIBRARIES)
+
+
+def _silence(names: tuple[str, ...]) -> None:
+    for name in names:
         logger = logging.getLogger(name)
         logger.setLevel(logging.CRITICAL + 1)
         logger.propagate = False

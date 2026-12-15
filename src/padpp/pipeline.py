@@ -17,7 +17,9 @@ from padpp.classify.classifier import classify
 from padpp.confidence import after_checks, gaps
 from padpp.models import DocType, Field, Issue, Sensitivity
 from padpp.privacy.cleaner import DetectionUnavailable, clean
+from padpp.privacy.crypto import KeyGone
 from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
+from padpp.privacy.fingerprints import id_fingerprints
 from padpp.privacy.searched import search
 from padpp.privacy.sensitivity import decide_sensitivity
 from padpp.privacy.tables import hide_found_columns, hide_in_table
@@ -48,10 +50,17 @@ class Pipeline:
         with self._step(trace, "read") as record:
             try:
                 data, _name = services.files.load(document_id)
-            except OriginalGone:
+            except (OriginalGone, KeyGone):
+                # Deleted on time, or erased, before the worker came to it.
                 raise ReadError("original_gone") from None
-            doc = read_document(data, services.tools)
+            doc = read_document(data, services.tools, services.sleep)
             record["pages"] = len(doc.pages)
+            # A scanned page that gave no text is an unread page. It must not look like a page
+            # that had nothing to say, so it is counted here and flagged in the result.
+            record["unread_pages"] = unread = sum(
+                p.is_scan and not p.text.strip() for p in doc.pages
+            )
+            not_read = [Issue("page_not_read", ())] if unread else []
 
         with self._step(trace, "classify") as record:
             classified = classify(doc, services.handlers)
@@ -60,7 +69,9 @@ class Pipeline:
         found_type = classified.doc_type
         if found_type == DocType.UNKNOWN:
             # No rules, no cleaning: nothing is read, and nothing will be sent to an LLM.
-            return Result(document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, trace=trace)
+            return Result(
+                document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, not_read, trace=trace
+            )
         handler = services.handlers[found_type]
 
         with self._step(trace, "rules") as record:
@@ -111,8 +122,12 @@ class Pipeline:
                 problems.append(Issue("rows_limited", ("rows",)))
             record["hidden"] = dict(Counter(str(f.kind) for f in found))
             services.vault.save(book, level)
+            services.documents.set_id_fingerprints(
+                document_id,
+                id_fingerprints(services.settings.fingerprint_key, book.originals()),
+            )
 
-        warnings = [*issues, *problems]
+        warnings = [*not_read, *issues, *problems]
         errors = [Issue("required_field_missing", tuple(missing))] if missing else []
         return Result(document_id, found_type, level, shown, warnings, errors, trace, clean_text)
 

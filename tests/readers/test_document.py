@@ -146,10 +146,11 @@ def test_sniff_does_not_guess(data):
     assert sniff(data) is None
 
 
-def test_pictures_are_not_read_yet(tools):
+def test_pictures_are_unsupported_when_no_ocr_engine_is_set(tools):
+    # Changed in Task 15: with an engine set, a picture is read (tests/readers/test_scans.py).
     for data in (b"\x89PNG\r\n\x1a\n" + b"0" * 20, b"\xff\xd8\xff\xe0" + b"0" * 20):
         with pytest.raises(ReadError) as e:
-            read_document(data, tools)
+            read_document(data, replace(tools, ocr_engine=None))
         assert str(e.value) == "unsupported_type"
 
 
@@ -202,11 +203,15 @@ def test_page_words_point_to_their_text(tools):
 
 
 def test_a_page_with_almost_no_text_is_marked_as_a_scan(tools):
+    # Without OCR, a page with no text layer stays unread. With it, tests/readers/test_scans.py.
+    tools = replace(tools, ocr_engine=None)
     short = read_document(pdf_of("Sheet 3"), tools)
     assert [(p.is_scan, p.text, p.words) for p in short.pages] == [(True, "", [])]
 
 
 def test_a_picture_only_page_is_a_scan(tools):
+    # Without OCR, a page with no text layer stays unread. With it, tests/readers/test_scans.py.
+    tools = replace(tools, ocr_engine=None)
     document = read_document(make("bill_tangedco_scan", 1).data, tools)
     assert all(p.is_scan and p.text == "" for p in document.pages)
 
@@ -308,11 +313,15 @@ def test_the_text_limit_is_counted_by_the_guard_not_only_by_the_reader():
 
 
 def test_a_footer_of_punctuation_does_not_stop_a_scan_being_a_scan(tools):
+    # Without OCR, a page with no text layer stays unread. With it, tests/readers/test_scans.py.
+    tools = replace(tools, ocr_engine=None)
     # Less than 20 letters and digits, though more than 20 characters: a rule line and a page number.
     page = read_document(pdf_of("Page 1 of 3 " + "- " * 20), tools).pages[0]
     assert (page.is_scan, page.text, page.words) == (True, "", [])
 
 
 def test_twenty_letters_and_digits_make_a_page_with_text(tools):
+    # Without OCR, a page with no text layer stays unread. With it, tests/readers/test_scans.py.
+    tools = replace(tools, ocr_engine=None)
     assert not read_document(pdf_of("a" * 19 + " 1"), tools).pages[0].is_scan
     assert read_document(pdf_of("a" * 19), tools).pages[0].is_scan
