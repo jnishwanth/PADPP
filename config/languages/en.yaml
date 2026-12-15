@@ -373,6 +373,23 @@ office_words:
   - commissionerate
   - ministry
 
+# How a law is cited by its number and year: "Central Act 16 of 1908", "Stamp Act No. 34 of 1957".
+# A name model tags "16 of 1908" as a number. A number of that shape right after a word in
+# `before` (with perhaps a word in `number` between) is a citation and is not hidden.
+citations:
+  before:
+    - act
+    - section
+    - rule
+    - rules
+    - order
+    - notification
+  number:
+    - "no"
+    - number
+  join:
+    - of
+
 # Units of an area of land. A figure before one is the land's extent, which a deed keeps private:
 # "2,400 sq. ft.", "6 acres 3 guntas". A dot in a unit may be left out and a space may be any run
 # of spaces or none, so "sq. ft." also matches "Sq.Ft" and "sq ft".

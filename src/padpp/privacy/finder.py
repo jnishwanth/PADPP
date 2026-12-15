@@ -16,6 +16,7 @@ import yaml
 from padpp.languages import available_languages
 from padpp.logs import log_event
 from padpp.models import Finding, Kind, Source
+from padpp.privacy.citations import Citations
 from padpp.privacy.detectors.base import Detector, DetectorFailed, Rank
 from padpp.privacy.detectors.chitragupta_names import ChitraguptaNames, load_chitragupta
 from padpp.privacy.detectors.context import ContextDetector
@@ -71,6 +72,7 @@ class PiiFinder:
         self._forced_off = False
         self._not_names = NotNames(languages, boards)
         self._offices = Offices(languages)
+        self._citations = Citations(languages)
         self._engine = build_engine(self.detectors, self.languages)
 
     @property
@@ -132,6 +134,13 @@ class PiiFinder:
                 and self._offices.named_in(text[start:end], language)
             ):
                 # The address of the office that issued a notice, which is public.
+                continue
+            elif (
+                kind is Kind.NUMBER
+                and ranks[name] is Rank.NAME
+                and self._citations.cited(text, start, end, language)
+            ):
+                # "16 of 1908" in "Central Act 16 of 1908": a law, not a person's number.
                 continue
             pieces.append(_Piece(kind, start, end, score, ranks[name]))
         covered = bytearray(len(text))

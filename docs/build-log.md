@@ -1467,3 +1467,13 @@ documents are untouched. Tests: four in tests/privacy/test_finder.py (one failed
 real reason after a no-op parameter was added; three guard the limits). **Test helper changed:**
 the stand-in finder `Spy` in tests/test_pipeline.py takes the new `offices_public` argument and
 passes it on; nothing it checks changed.
+Fix 3a proved: `--change 748eda9` with the office test and
+`test_every_sample_gets_its_level[notice_circular]`.
+
+**Fix 3b: a law cited by number and year is not hidden.** Chitragupta tagged "16 of 1908" in
+"Central Act 16 of 1908" as a NUMBER, so the circular was never confirmed public and was sent
+cleaned, not raw (PUB-2, GW-2's PUBLIC case), and its summary read "Central Act <NUMBER_1>".
+`privacy/citations.py`: a model's NUMBER of the shape "<n> of <year>" right after a citation
+word (`citations` in config/languages/en.yaml) is let go. Tests: five in
+tests/privacy/test_finder.py (three failed first; two guard the limits). After it, all group C
+tests and every leak test pass.

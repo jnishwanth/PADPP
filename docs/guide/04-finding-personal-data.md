@@ -242,3 +242,9 @@ Open first: `src/padpp/privacy/offices.py`, the check in `PiiFinder.find`, and t
 - **What if a notice names a person's home?** Such an address holds none of these words, so it is still hidden and the notice is INTERNAL. An auction notice with a defaulter's address stays protected.
 - **Why not "office" or "government"?** A home address can hold them: "12, Post Office Road", "Government Quarters". So they are left out on purpose.
 - **Why only for notices?** A deed or a bill has no reason to print an office's address where a person's could be. There, hiding too much is the safe side.
+
+## A law cited by its number
+
+The circular cites "the Registration Act, 1908 (Central Act 16 of 1908)". Chitragupta tagged "16 of 1908" as a number, so the summary showed "Central Act <NUMBER_1>", and the circular could not go out as written.
+
+`src/padpp/privacy/citations.py` lets go a model's number of the shape "16 of 1908" when a citation word comes right before it ("Act", "Act No.", "Section"). The words are under `citations` in `config/languages/en.yaml`. The same shape with no such word before it is still hidden, and so is anything the ID or context layers found.

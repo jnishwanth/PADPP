@@ -871,3 +871,32 @@ def test_in_a_notice_an_office_address_found_by_another_layer_is_still_hidden():
     at = NOTICE.index(OFFICE)
     context = Fixed("c", Rank.CONTEXT, (Kind.ADDRESS, at, at + len(OFFICE), 0.9))
     assert hidden(NOTICE, PiiFinder([context]), offices_public=True) == [OFFICE]
+
+
+# ---- An Act cited by its number and year is not a personal number ----
+# Chitragupta tagged "16 of 1908" in "Central Act 16 of 1908" as a number, so a circular's
+# summary showed "Central Act <NUMBER_1>" and the circular could not go out as written.
+
+
+@pytest.mark.parametrize(
+    "text,cited",
+    [
+        ("the Registration Act, 1908 (Central Act 16 of 1908), the Government", "16 of 1908"),
+        ("under the Karnataka Stamp Act No. 34 of 1957 as amended", "34 of 1957"),
+        ("as said in Section 3 of 2005 rules", "3 of 2005"),
+    ],
+)
+def test_an_act_cited_by_number_and_year_is_not_hidden(text, cited):
+    assert hidden(text, PiiFinder([Phrases(cited, kind=Kind.NUMBER)])) == []
+
+
+def test_the_same_shape_with_no_citation_word_before_it_is_hidden():
+    text = "Paid 16 of 1908 dues."
+    assert hidden(text, PiiFinder([Phrases("16 of 1908", kind=Kind.NUMBER)])) == ["16 of 1908"]
+
+
+def test_a_citation_found_by_another_layer_is_still_hidden():
+    text = "Central Act 16 of 1908"
+    at = text.index("16")
+    context = Fixed("c", Rank.CONTEXT, (Kind.NUMBER, at, len(text), 0.9))
+    assert hidden(text, PiiFinder([context])) == ["16 of 1908"]

@@ -64,6 +64,9 @@ class Language:
     # Words that name a government office ("secretariat"). In a notice, a model's address that
     # holds one is the issuing office's, which is public (privacy/offices.py).
     office_words: frozenset[str] = frozenset()
+    # How a law is cited by number and year: the word before it ("act"), the word for "number"
+    # ("no") and the word between number and year ("of"). privacy/citations.py.
+    citations: dict[str, frozenset[str]] = field(default_factory=dict)
     # Words before an address ("residing at"), and words that end one that has no PIN code.
     address_triggers: frozenset[str] = frozenset()
     address_stops: frozenset[str] = frozenset()
@@ -148,6 +151,7 @@ def _build(data: dict) -> Language:
         titles=_words(data.get("titles")),
         not_name_words=_words(data.get("not_name_words")),
         office_words=_words(data.get("office_words")),
+        citations={str(key): _words(words) for key, words in (data.get("citations") or {}).items()},
         address_triggers=_words(data.get("address_triggers")),
         address_stops=_words(data.get("address_stops")),
         address_starts=_words(data.get("address_starts")),
