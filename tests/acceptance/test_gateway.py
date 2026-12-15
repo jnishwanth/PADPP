@@ -222,7 +222,6 @@ def test_the_check_finds_a_module_named_at_run_time_and_a_started_program():
 
 
 @req("GW-1")
-@pending("Task 12")
 def test_only_the_gateway_can_import_a_network_library():
     import padpp.gateway  # noqa: F401  the gateway has to exist
 

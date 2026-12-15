@@ -774,6 +774,7 @@ dependencies = [
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "gliner" },
+    { name = "httpx2" },
     { name = "huggingface-hub" },
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -800,7 +801,6 @@ benchmarks = [
     { name = "python-doctr" },
 ]
 dev = [
-    { name = "httpx2" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -818,6 +818,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=51.0.1" },
     { name = "fastapi", specifier = ">=0.168.1" },
     { name = "gliner", specifier = "==0.2.30" },
+    { name = "httpx2", specifier = ">=2.18.1" },
     { name = "huggingface-hub" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "onnxruntime", specifier = ">=1.32.0" },
@@ -844,7 +845,6 @@ benchmarks = [
     { name = "python-doctr", specifier = ">=1.2.0" },
 ]
 dev = [
-    { name = "httpx2" },
     { name = "pytest" },
     { name = "ruff" },
 ]

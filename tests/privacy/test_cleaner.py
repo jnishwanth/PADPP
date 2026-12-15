@@ -76,6 +76,19 @@ def test_the_originals_are_kept_for_the_scan_but_hidden_from_the_view(clean_it):
     assert done.originals["<PAN_1>"] == (Kind.PAN, "ABCDE1234F")
 
 
+def test_a_value_the_rules_read_is_kept_for_the_scan_even_where_no_detector_found_it(rules):
+    # The rules read the name, so the book holds it, but in this text no detector found it (a
+    # detector can miss). The gateway's last scan must still look for it in the prompt.
+    book = TokenBook("d")
+    token = book.token_for(Kind.PERSON, "Murugan Selvaraj")
+    text = "Care of Murugan Selvaraj."
+    nothing = searched(text, detectors=[Blind()])
+    done = clean(text, nothing, book, rules, Sensitivity.CONFIDENTIAL, frozenset())
+    assert "Murugan" in done.text  # missed, so not hidden
+    assert done.originals[token] == (Kind.PERSON, "Murugan Selvaraj")
+    assert token not in done.tokens
+
+
 def test_the_same_book_gives_the_same_token_across_calls(clean_it):
     book = TokenBook("d")
     clean_it("Murugan Selvaraj", book=book)

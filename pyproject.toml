@@ -10,6 +10,7 @@ dependencies = [
     "opencv-python-headless>=4.10",
     "onnxruntime>=1.32.0",
     "gliner==0.2.30",
+    "httpx2>=2.18.1",
     "huggingface-hub",
     "openpyxl>=3.1.5",
     "pdfplumber>=0.11.11",
@@ -33,7 +34,7 @@ requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["httpx2", "pytest", "ruff"]
+dev = ["pytest", "ruff"]
 # For the fake document generator and its tests. The service must not rely on this group.
 synthetic = ["numpy", "pillow", "pypdfium2", "python-stdnum", "reportlab", "xlsxwriter"]
 # The PDF reader and OCR candidates that lost, so the service needs none of them. (RapidOCR won

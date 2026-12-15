@@ -72,6 +72,7 @@ class ContextDetector:
         found = [
             *_numbers(text, words),
             *_handles(text, words),
+            *_places(text, words),
             *_names(text, words),
             *_addresses(text, words),
             *_boxed_addresses(text, words),
@@ -113,6 +114,21 @@ def _handles(text: str, language: Language) -> list[Finding]:
             handle = _HANDLE.match(text, start)
             if handle:
                 found.append(_finding(Kind[kind_name], handle.start(), handle.end()))
+    return found
+
+
+def _places(text: str, language: Language) -> list[Finding]:
+    """The capitalised word after a place label: a TANGEDCO bill's "Section PERUNDURAI" is the
+    office that serves the customer's town. A number or a word in small letters is not one."""
+    found = []
+    for kind_name, labels in language.place_labels.items():
+        labelled = _phrases(labels)
+        for label in labelled.finditer(text) if labelled else ():
+            start = label.end() + len(re.match(_SEPARATOR, text[label.end() :]).group())
+            word = _WORD.match(text, start)
+            if word and _is_capital(word.group()):
+                place = word.group().rstrip(".")
+                found.append(_finding(Kind[kind_name], word.start(), word.start() + len(place)))
     return found
 
 

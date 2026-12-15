@@ -20,7 +20,7 @@ def submit(services, sample, name=NAME):
     return accept(services, sample.data, name).document_id
 
 
-def test_a_bill_goes_through_the_five_steps(services):
+def test_a_bill_goes_through_the_six_steps(services):
     sample = make("bill_bescom", 1)
     result = Pipeline(services).process(submit(services, sample))
     assert result.document_type == DocType.EB_BILL
@@ -31,6 +31,7 @@ def test_a_bill_goes_through_the_five_steps(services):
         "rules",
         "check",
         "clean",
+        "llm",
     ]
     assert all(isinstance(step["ms"], int) for step in result.trace)
     assert result.trace[0]["pages"] == 1
@@ -281,7 +282,7 @@ def test_a_number_nobody_explained_is_hidden_from_the_clean_text(services):
     sample = redraw("bill_bescom", 1, add="Internal ref 98765432109876")
     result = run(services, sample)
     assert "98765432109876" not in result.clean_text.text
-    assert result.trace[-1]["hidden"]["NUMBER"] >= 1
+    assert next(s for s in result.trace if s["step"] == "clean")["hidden"]["NUMBER"] >= 1
 
 
 def test_the_trace_counts_what_was_hidden_by_kind_and_never_shows_it(services):

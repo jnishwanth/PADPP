@@ -1260,6 +1260,46 @@ Not in this round: two-character known values with a digit, digit groups over-hi
 
 **After the merge with main.** `sniff` now reads a delimiter-free file of short lines as a one-column CSV (`21ffc19`, PROVED). A 10,000 by 15 table takes about 15 seconds with the light finder. Only the first Excel sheet is read. `docs/build-log.md` holds two stray `|||||||` lines from the Task 11 branch's merge (lines near 983 and 1115): not touched here.
 
+## Task 12: The LLM gateway, with policy, scan and mock
+
+**Added**
+- `src/padpp/gateway/`: `gateway.py` (`LlmGateway.ask`, `GapRequest`, `GapAnswer`, `Outcome`), `policy.py` and `config/policy.yaml`, `scan.py` (`scan_prompt`, `id_shape_hits`, `ScanHit`), `injection.py` (`looks_like_instructions`, phrases in `config/languages/en.yaml` under `injection_phrases`), `grounding.py` (`is_grounded`), `prompts.py`, `audit.py`, `providers/base.py` (`LlmProvider`, `Reply`) and `providers/mock.py`.
+- `ask` checks, in order: genuine `CleanText` (`isinstance` and `is_genuine`, else `TypeError`); the policy (`blocked_policy`); hidden instructions in the text (`blocked_injection`); the scan of the finished prompt and its schema (`blocked_scan`). Then up to three tries: a reply out of shape is asked for again at once, a `ConnectionError` or `TimeoutError` after a wait of 1 s, then 2 s (the service's injected `sleep`); then `invalid_reply` or `unavailable`. Never the other zone. Answers must be in the text sent (case and spacing ignored) and name only tokens the cleaning made; a summary skips that and is dropped if it holds an ID shape.
+- `storage/db.py`: `llm_calls` now has exactly the audit fields (document_id, model, zone, policy, prompt_hash, input_tokens, output_tokens, ms, outcome, at). Each try and each block is one row and one `llm_call` log line.
+- `services.py`: `Services.gateway`, built at start from the config folder's `policy.yaml` and `languages/`, with the service's clock and sleep. `providers` default to the mock in both zones.
+- Guide: `docs/guide/05-the-llm-gateway.md`, linked from the guide's index.
+
+**Decisions**
+- Policy, as the brief's table: PUBLIC external then local, raw text allowed (only when `confirmed_public`); INTERNAL and CONFIDENTIAL external then local, cleaned text; RESTRICTED local only. A local model may take whatever an external one may. The first allowed zone with a provider is asked; a zone the level does not list is never asked, so no allowed provider is `blocked_policy`. Raw text at any level but PUBLIC is `blocked_policy`. A wrong or incomplete policy file stops the start.
+- `GapAnswer` has one field more than the brief: `policy` (as in `confidential_cleaned_text`), because the trace's `llm` step needs it (acceptance conftest) and only the gateway knows it.
+- `LlmGateway(policy, providers, audit, *, sleep, languages)`: `sleep` for the waits, `languages` so the phrases come from the service's own config folder. `looks_like_instructions(text, languages=None)` reads every language file, since an English order can sit in a document of any language.
+- Order: policy, then injection, then scan. All three block before anything is sent; the order only decides which outcome is recorded.
+- A provider error other than `ConnectionError` or `TimeoutError` is not retried (a wrong key would only fail again; Task 13's test asks for that) and gives `unavailable`. Its message is never kept.
+- A blocked call gets no prompt hash and zero tokens: nothing was sent, and a hash of a prompt that holds a personal value could confirm a guess of it.
+- The scan also looks for the street part of a whole address (four comma parts or more; the parts before the town and district, eight letters and digits or more), close to what the LEAK-1 helper does. The helper also counts a short address's first part; the scan does not, see Measured. A name part needs four letters; a value under three letters and digits is not looked for.
+- Loose ID shapes need real digits for most of their digit places (Aadhaar 9 of 12, PAN 3 of 4, phone 8 of 10, IFSC 1), so a word of O, I and S letters is not an ID.
+- The prompt words are in `prompts.py`, not `config/languages/`: they are our message to the model, not words read in documents, and a change to them is reviewed with the gateway.
+- The `llm_calls` table changed its columns. A data folder made before this task must be deleted (nothing wrote to that table before).
+
+**Tests added** (each seen failing first: the gateway did not exist, then the service had no `gateway` attribute): `tests/gateway/test_policy.py`, `test_scan.py`, `test_gateway.py`, `test_injection.py`, `test_grounding.py`, `test_in_the_service.py`, and `tests/test_boundaries.py` (document types import none of privacy, gateway, storage, api; inside the gateway only a real connector in `providers/` may reach the network). "Only the gateway reaches the network" was already checked by `tests/test_no_hidden_imports.py` and GW-1, with the same helpers, so it is not written a third time. `tests/test_prove_checks.py` now also checks the Task 12 table.
+
+**Changes to existing tests (said plainly)**
+- `tests/acceptance/test_gateway.py::test_only_the_gateway_can_import_a_network_library` (GW-1): the `@pending("Task 12")` mark removed; the test is unchanged and passes. No other acceptance test names Task 12.
+- One of my own new tests was too weak: `test_digits_of_any_script_are_read_as_digits` passed without the conversion it tests (Python's `\d` reads Devanagari digits by itself). It now checks the two places the conversion matters, an Aadhaar shape and an allowed amount in Devanagari digits (`35e5447`).
+
+**Fixes proved**
+- `scripts/prove_checks_task12.py` (new) takes each of the gateway's 44 checks out alone, in a separate copy at HEAD, and expects its own test to fail. Result after merging Task 11's last round: all 44 PROVED (exit code 0). One row first read "not proved" (digits of any script), which is how the weak test above was found. The overlap that cannot be proved alone, said plainly: the gateway's `isinstance(text, CleanText)` is covered by `is_genuine`, which checks the exact type too. The row proves the whole check and `is_genuine` alone.
+- `08e4d36` (kinds compared by value): a hardening with no failing test of its own, since every kind the cleaning makes is a `Kind`.
+
+**Measured**
+How often the scan or the injection check would block a bill's prompt (all fields asked), on the fake bills, seeds 1 to 10, without the real models (new rule after the second crash: the finder is the ID shapes and context layers, with known values and the safety net, as the tests' `fake_finder`). First run: BESCOM 0 of 10, TANGEDCO **4 of 10 blocked**, all by the street rule: the context layer gave a piece of an address on its own ("PERUNDURAI, ERODE - 638052"), its first part is the town, and the bill prints the town again as its section office. Fix `6ed8ef7`: a street is looked for only in a whole address (four comma parts or more); test `test_a_town_in_a_short_piece_of_address_is_not_a_street`, seen failing first; `prove_fix`: PROVED. After it: 0 of 20 bills blocked, no injection hit. Deeds and notices have no rules yet (they come out UNKNOWN, with no clean text) and spreadsheets are not read yet, so they were not measured. With the real models the findings differ; the with-models suite on main will show it.
+
+**Full suite** (`PADPP_MODELS_FOLDER=/Users/nish/ey/padpp-no-models`, the empty folder), at the last commit: 2541 passed, 50 skipped, 161 xfailed, no XPASS, 5 failed. The 5 are `tests/acceptance/test_results.py` bill-warning tests that find an extra `pii_detection_unavailable` warning because no models are loaded; the same 5 fail the same way on Task 11's branch (`dbf7769`) without models, so they are not from this task. The with-models run is the controller's, on main.
+
+**Left open**
+- Task 13: real connectors, `require_local`. Task 14: the pipeline asks the gateway and puts `policy`, `model` and `outcome` in the trace. Task 16: the `possible_injection` warning on deeds.
+- Injection phrases are a list; a new wording gets past it. The other guards hold (no tools, data marks, grounding).
+
 ## Memory fix: the models load once per process
 
 The full suite with the real models grew to 46 GB and crashed the Mac twice. Cause: `services._LOADED` kept whole finders by (models folder, config folder). Many tests give their service a config folder of its own, so each one loaded another 6 to 7 GB of GLiNER and Chitragupta.

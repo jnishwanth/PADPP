@@ -78,10 +78,10 @@ def test_a_crash_that_gives_up_is_counted_once(client, env, services, clock):
 
 
 def test_llm_calls_are_counted_from_the_call_log(client, services):
-    from contextlib import closing
+    from padpp.gateway.audit import Audit, Call
 
-    with closing(services.db.connect()) as conn, conn:
-        conn.execute("INSERT INTO llm_calls (document_id, model) VALUES ('d', 'm')")
+    call = Call("d", "m", "external", "internal_cleaned_text", "h", 1, 1, 1, "answered")
+    Audit(services.db, services.clock).record(call)
     assert numbers(client.get("/metrics").text)["padpp_llm_calls_total"] == 1
 
 
