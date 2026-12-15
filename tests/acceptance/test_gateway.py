@@ -280,6 +280,7 @@ def test_a_good_reply_after_a_broken_one_is_used(service):
     field = service.upload(make("bill_bescom", 1))["extracted_fields"]["tariff_category"]
     assert len(service.external_llm.prompts) == 2
     assert field["value"] == "LT-1" and field["source"] == "llm" and field["confidence"] <= 0.7
+    assert field["needs_review"]  # an LLM's answer is never sure enough to skip a person's check
 
 
 @req("GW-4")
