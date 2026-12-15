@@ -12,7 +12,7 @@ import pytest
 
 from padpp.pipeline import Pipeline
 from padpp.results import Result
-from tests.privacy.conftest import finder, models  # noqa: F401  fixtures, loaded once a run
+from tests.privacy.conftest import models  # noqa: F401  a fixture: skips without the models
 
 
 class Spies:
@@ -146,7 +146,7 @@ class _Names:
         ]
 
 
-def _system(env, clock, finder, monkeypatch) -> System:
+def _system(env, clock, chosen, monkeypatch) -> System:
     from padpp.services import build_services
     from padpp.settings import Settings
 
@@ -156,7 +156,7 @@ def _system(env, clock, finder, monkeypatch) -> System:
         providers={zone: spies.provider(zone) for zone in ("local", "external")},
         clock=clock,
         sleep=lambda seconds: None,
-        finder=finder,
+        finder=chosen,
     )
     return System(services, spies, monkeypatch)
 
@@ -167,8 +167,17 @@ def system(env, clock, fake_finder, monkeypatch):
     return _system(env, clock, fake_finder, monkeypatch)
 
 
+@pytest.fixture(scope="session")
+def real_finder(models):  # noqa: F811  the fixture imported above
+    """The finder the service builds, with the detector models. Each model loads once a run."""
+    from padpp.privacy.finder import build_finder
+
+    built = build_finder(models)
+    assert built.ready
+    return built
+
+
 @pytest.fixture
-def system_with_models(env, clock, finder, monkeypatch):
-    """The finder the service builds, with the detector models. Skips when they are not in
-    PADPP_MODELS_FOLDER (see the `models` fixture)."""
-    return _system(env, clock, finder, monkeypatch)
+def system_with_models(env, clock, real_finder, monkeypatch):
+    """The service with the detector models. Skips when they are not in PADPP_MODELS_FOLDER."""
+    return _system(env, clock, real_finder, monkeypatch)
