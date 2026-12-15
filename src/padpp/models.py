@@ -75,3 +75,56 @@ class Finding:
     end: int
     layer: Source
     score: float
+
+
+# ---- What the readers produce ----
+
+
+@dataclass(frozen=True)
+class Word:
+    """One word of a page's text. `text[start:end]` of the page is exactly this word.
+
+    The box is (left, top, right, bottom) in points, measured from the top left of the page,
+    so that a later step can black out the word in a picture. A Word file has no page, so its
+    words get an empty box (0, 0, 0, 0). The confidence is 1.0 for a text layer and the
+    engine's own figure for OCR.
+    """
+
+    text: str
+    start: int
+    end: int
+    box: tuple[float, float, float, float]
+    confidence: float
+
+
+@dataclass
+class Page:
+    number: int  # from 1
+    text: str
+    words: list[Word]
+    is_scan: bool  # True when the page has no text layer and still needs OCR
+    language: str = "en"
+
+
+@dataclass
+class Table:
+    """A spreadsheet. Task 17 fills it."""
+
+    columns: list[str]
+    rows: list[list[str]]
+
+
+@dataclass
+class RawDocument:
+    pages: list[Page]
+    table: Table | None = None
+
+    @property
+    def text(self) -> str:
+        """All the text, pages and table in order, so the privacy steps never miss a part."""
+        parts = [page.text for page in self.pages if page.text]
+        if self.table:
+            parts.append(
+                "\n".join("\t".join(row) for row in [self.table.columns, *self.table.rows])
+            )
+        return "\n\n".join(parts)
