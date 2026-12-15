@@ -181,6 +181,10 @@ class Service:
     def services(self):
         return self.running[0]
 
+    @property
+    def http(self):
+        return self.running[1]
+
     def restart(self) -> None:
         """Start again on the same data, reading settings and config afresh."""
         if self._running is not None:
@@ -197,11 +201,11 @@ class Service:
         return {"X-API-Key": self.keys[role]} if role else {}
 
     def get(self, path: str, role: str | None = "viewer"):
-        return self.running[1].get(path, headers=self.headers(role))
+        return self.http.get(path, headers=self.headers(role))
 
     def post(self, data: bytes, name: str, role: str | None = "viewer"):
         files = {"file": (name, data)}
-        return self.running[1].post("/documents", files=files, headers=self.headers(role))
+        return self.http.post("/documents", files=files, headers=self.headers(role))
 
     def send(self, sample: Sample, name: str | None = None) -> str:
         reply = self.post(sample.data, name or sample.name)

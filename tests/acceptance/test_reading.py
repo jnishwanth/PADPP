@@ -295,7 +295,7 @@ def test_the_sale_price_matches_and_agrees_with_its_words(deed):
     assert_no_pii(visible(deed.seen), deed.truth)
 
 
-@req("DEED-5")
+@req("DEED-5", "OUT-3")
 @pending("Task 16")
 @pytest.mark.parametrize("template", ["deed_simple", "deed_multi_scan"])
 def test_a_price_whose_words_differ_gets_a_warning(service, template):
