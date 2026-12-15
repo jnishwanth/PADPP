@@ -40,7 +40,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 |---|---|---|---|
 | PII-1 | At least two detection methods | With any one layer switched off, the others still catch their own examples | 10 |
 | PII-2 | Masking, tokens and removal, set per field and level | One document shows all three. Editing `redaction.yaml` changes the result. | 14 |
-| PII-3 | Same person, same token | In a deed prompt, a name written two ways has one token, and two people have two | 14 |
+| PII-3 | Same person, same token | In a deed prompt, a name written two ways has one token, and two people have two | 16 |
 | PII-4 | Vault encrypted, per document, with expiry | No value is readable in the data folder. One document's key can't open another's. Entries vanish on time. | 19 |
 | PII-5 | Only the service can restore values | Prompts and stored results hold only tokens. A permitted user gets originals back. | 14 |
 | PII-6 | Black out scanned images (stretch) | Saved as a flat image with the regions covered | Bonus |
@@ -62,8 +62,8 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 
 | ID | Requirement | What the test checks | Task |
 |---|---|---|---|
-| OUT-1 | JSON with type, level and fields hidden by default | The reply fits the published shape and contains no personal value | 9 |
-| OUT-2 | Confidence and source on every field | Present on every field, with only allowed values | 9 |
+| OUT-1 | JSON with type, level and fields hidden by default | For every sample, the reply fits the published shape and contains no personal value | 18 |
+| OUT-2 | Confidence and source on every field | Present on every field of every sample, with only allowed values | 18 |
 | OUT-3 | Warnings for sums that don't add up | Wrong units, wrong total (a difference of up to 1.00 is allowed, as real bills round the total to a whole rupee) and mismatched deed amounts each get their own warning | 16 |
 | OUT-4 | Trace of steps and LLM use | Lists each step, whether an LLM was used, and under which policy | 14 |
 | OUT-5 | Restore originals for permitted users | Viewer gets 403. Privileged user gets real values. The access is logged. | 9 |
