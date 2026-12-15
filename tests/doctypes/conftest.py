@@ -1,0 +1,46 @@
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from padpp.models import Page, RawDocument, Word
+
+CONFIG = Path(__file__).parents[2] / "config"
+
+
+def text_page(text: str, confidence: float = 1.0, is_scan: bool = False) -> Page:
+    """A page made from plain text. Its words have no boxes, as in a Word file."""
+    words = [
+        Word(m[0], m.start(), m.end(), (0, 0, 0, 0), confidence) for m in re.finditer(r"\S+", text)
+    ]
+    return Page(1, text, words, is_scan)
+
+
+@pytest.fixture(scope="session")
+def read():
+    """Read a made-up sample the way the service will, with the reader chosen in config."""
+    from padpp.readers.document import load_tools, read_document
+
+    tools = load_tools(CONFIG / "tools.yaml")
+    return lambda sample: read_document(sample.data, tools)
+
+
+@pytest.fixture
+def read_text():
+    return lambda text: RawDocument([text_page(text)])
+
+
+@pytest.fixture
+def copy_boards(tmp_path):
+    """A copy of config/boards in a temp folder, with more boards added as `{name: contents}`."""
+
+    def copy(folder: Path | None = None, extra: dict[str, dict] | None = None) -> Path:
+        target = (folder or tmp_path) / "boards"
+        shutil.copytree(CONFIG / "boards", target)
+        for name, contents in (extra or {}).items():
+            (target / f"{name}.yaml").write_text(yaml.safe_dump(contents), encoding="utf-8")
+        return target
+
+    return copy
