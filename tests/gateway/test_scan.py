@@ -146,8 +146,16 @@ def test_an_allowed_number_is_found_when_joined_to_another():
 
 
 def test_digits_of_any_script_are_read_as_digits():
-    # Devanagari digits for 88123456.
-    assert reasons("Pay ८८१२३४५६", clean_text(originals={})) == {"long_number"}
+    # An Aadhaar in Devanagari digits is an ID shape, and an amount the rules read is allowed
+    # however its digits are written.
+    public = clean_text("x", {}, confirmed_public=True)
+    hits = scan_prompt(
+        "Aadhaar \u096a\u096e\u0968\u0967 \u096d\u096d\u0969\u096c \u0967\u0966\u096f\u096a", public
+    )
+    assert [(hit.reason, hit.kind) for hit in hits] == [("id_shape", Kind.AADHAAR)]
+    amount = "\u0967,\u096f\u0966\u096b.\u096c\u0966"  # 1,905.60
+    assert reasons(f"Pay {amount}", clean_text(originals={}, allowed={"190560"})) == set()
+    assert reasons(f"Pay {amount}", clean_text(originals={})) == {"long_number"}
 
 
 def test_a_hit_holds_no_value():
