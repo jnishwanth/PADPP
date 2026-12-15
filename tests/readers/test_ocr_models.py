@@ -80,8 +80,10 @@ def test_the_reader_does_not_load_the_downloader():
             sys.executable,
             "-I",
             "-c",
-            "import sys; sys.path[:0] = sys.argv[1:]; import padpp.readers.document; "
-            "print('padpp.setup_models' in sys.modules)",
+            (
+                "import sys; sys.path[:0] = sys.argv[1:]; import padpp.readers.document; "
+                "print('padpp.setup_models' in sys.modules)"
+            ),
             *sys.path,
         ],
         capture_output=True,
