@@ -1,14 +1,16 @@
-"""The tables of checks in scripts/prove_checks.py and scripts/prove_checks_task12.py must keep
-matching the code they change."""
+"""The tables of checks in scripts/prove_checks.py, prove_checks_task11.py and
+prove_checks_task12.py must keep matching the code they change. (The "task11" and "task12" in the
+file names are from the plan the service was built by: privacy cleaning, and the LLM gateway.)"""
 
 from pathlib import Path
 
 import pytest
 from prove_checks import CHECKS
+from prove_checks_task11 import CHECKS as PRIVACY_CHECKS
 from prove_checks_task12 import CHECKS as GATEWAY_CHECKS
 
 REPO = Path(__file__).resolve().parents[1]
-ALL = [*CHECKS, *GATEWAY_CHECKS]
+ALL = [*CHECKS, *PRIVACY_CHECKS, *GATEWAY_CHECKS]
 
 
 @pytest.mark.parametrize("check", ALL, ids=lambda c: c.name)

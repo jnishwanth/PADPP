@@ -144,8 +144,10 @@ from the tokens measured in a run.
 
 ## 7. Known limits
 
-Found in the run on the Mac with the models (16 Dec 2026). The first four are fail-safe: each one
-hides too much or blocks an LLM call, and none lets a personal value through.
+Found in the run on the Mac with the models (16 Dec 2026). The first three are fail-safe: each one
+hides too much or blocks an LLM call, and none lets a personal value through. A fourth, one person
+written two ways getting two tokens (PII-3), was a real fault and is fixed (a title such as "Thiru."
+no longer counts when names are compared).
 
 - **The tariff hidden inside an address (BESCOM bills).** Both name models tag a three-line
   "address" that crosses the bill's columns and takes in the tariff cell, so the LLM cannot see
@@ -156,18 +158,16 @@ hides too much or blocks an LLM call, and none lets a personal value through.
 - **A name that runs into the next label.** A name model's person can run over a line break into
   the next label ("<name> Ward"). If that label is also a field's name, the final scan matches it
   in the field list and blocks the call. "Ward" can be a surname, so it is not cut off.
-- **One person, two tokens (PII-3).** "S. Manimaran" and "MANIMARAN S" in the same deed get two
-  different tokens. The LLM sees two people where there is one. Nothing leaks, but the link
-  between them is lost.
 - **A flaky test.** `test_no_personal_value_in_logs_or_storage_without_the_models[deed_simple]`
   fails about one run in six. The leak check reads the SQLite file as bytes, and a hex prompt
   hash ending in "31" next to a random document id starting with "H" reads as the plot number
   "31-H". A chance match, not a leak.
-- **Test-side bugs, not service bugs.** The metrics test (OBS-2) crashes in its own helper,
-  which opens the deliberately damaged PDF before uploading it. Two scan cases of the no-model
-  sweep run without OCR instead of being skipped, because the skip checks the real models folder
-  and not the empty one the test gives the service. The integration tests set no models folder,
-  so they cannot be used by `scripts/prove_fix.py` in its separate copy of the repo.
+- **The integration tests and the proof script.** The integration tests set no models folder, so
+  they cannot be used by `scripts/prove_fix.py` in its separate copy of the repo.
+- **Requirement tests and these limits.** The GW-4, GW-7, OBS-2, COST-1 and EXT-1 tests ask the
+  LLM for a field that the final scan does not block (the BESCOM energy charge, the receipt's
+  tax paid), not for the tariff. The tariff has its own strict `xfail` test, which will fail
+  loudly when the limit is fixed.
 
 ## 8. Rules the code enforces
 

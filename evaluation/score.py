@@ -45,9 +45,15 @@ class PrecisionRecall:
         )
 
 
+# Fields the generator writes no truth for (a notice's summary is `null`): whatever the service
+# returns, there is nothing to compare it with, so it is not scored. PUB-1 checks it is there.
+_NO_TRUTH_NO_SCORE = {"summary"}
+
+
 def field_scores(body: dict, truth: Truth) -> dict[str, bool]:
     """Each field that is printed or returned, and whether it is right. `body` is the result as
-    a privileged user sees it (real values put back). A field rightly empty is not scored."""
+    a privileged user sees it (real values put back). A field rightly empty is not scored, and
+    nor is a summary the truth has none for."""
     got = {name: field["value"] for name, field in flat_fields(body).items()}
     want = {name: as_json(name, value) for name, value in truth.fields.items()}
     if isinstance(got.get("columns"), list) and isinstance(want.get("columns"), dict):
@@ -57,6 +63,7 @@ def field_scores(body: dict, truth: Truth) -> dict[str, bool]:
         got.pop("rows", None)
     names = {n for n, v in got.items() if v is not None}
     names |= {n for n, v in want.items() if v is not None}
+    names -= {n for n in _NO_TRUTH_NO_SCORE if want.get(n) is None}
     return {name: _same(got.get(name), want.get(name)) for name in sorted(names)}
 
 

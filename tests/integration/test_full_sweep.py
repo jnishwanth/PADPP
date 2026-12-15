@@ -10,12 +10,13 @@ it."""
 import pytest
 
 from padpp.api.uploads import accept
+from padpp.readers.ocr_models import OCR_MODELS
 from padpp.services import build_services
 from padpp.settings import Settings
 from padpp.worker import Worker
 from synthetic.generate import TEMPLATES, make
 from tests.helpers import assert_no_pii
-from tests.ocr_models import needs_ocr, skip_without_ocr_models
+from tests.ocr_models import MODELS, needs_ocr, skip_without_ocr_models
 
 
 def all_bytes(folder) -> str:
@@ -27,6 +28,8 @@ def all_bytes(folder) -> str:
 def sweep_one(services, template, capfd) -> None:
     sample = make(template, 1)
     if needs_ocr(sample.data):
+        # Skipped when the tests have no OCR models; otherwise the service has them too (the
+        # no-models test below links them into its folder).
         skip_without_ocr_models()
     document_id = accept(services, sample.data, sample.name).document_id
     assert Worker(services).run_once()
@@ -43,7 +46,12 @@ def test_no_personal_value_in_logs_or_storage(template, system_with_models, capf
 
 @pytest.mark.parametrize("template", TEMPLATES)
 def test_no_personal_value_in_logs_or_storage_without_the_models(template, env, tmp_path, capfd):
+    # No detector model, but the OCR files if the tests have them: a scan needs them to be read
+    # at all, and this test is about the detectors being missing, not the reader.
     empty = tmp_path / "no-models"
     empty.mkdir()
+    for name in OCR_MODELS:
+        if (MODELS / name).is_file():
+            (empty / name).symlink_to(MODELS / name)
     services = build_services(Settings.from_env(env | {"PADPP_MODELS_FOLDER": str(empty)}))
     sweep_one(services, template, capfd)

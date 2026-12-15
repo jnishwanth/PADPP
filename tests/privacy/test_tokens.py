@@ -99,6 +99,46 @@ def test_a_later_full_name_joins_an_earlier_initial_but_cannot_then_join_a_rival
     assert b.token_for(Kind.PERSON, "Kumar Murugan") != first
 
 
+TITLES = frozenset({"thiru", "tmt", "selvi", "dr", "mr"})
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        # A name model may take the title into its person and miss it in the next mention.
+        ("Thiru. S. Manimaran", "MANIMARAN S"),
+        ("S. Manimaran", "Thiru. S. Manimaran"),
+        ("Tmt. Swarnalatha Medikonda", "Swarnalatha Medikonda"),
+        ("Dr. K. Murugan", "Thiru. MURUGAN K"),
+        # A title that is also a name stays a name when only one word would be left.
+        ("Selvi Ammal", "AMMAL SELVI"),
+    ],
+)
+def test_a_title_is_not_part_of_the_name_when_comparing(first, second):
+    b = TokenBook("d1", titles=TITLES)
+    assert b.token_for(Kind.PERSON, first) == b.token_for(Kind.PERSON, second) == "<PERSON_1>"
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ("Thiru. K. Murugan", "Thiru. S. Murugan"),
+        ("Thiru. Murugan", "Murugan Selvaraj"),
+        ("Thiru. K. Murugan", "Tmt. K. Murugan Selvi"),
+    ],
+)
+def test_a_title_never_merges_two_people(first, second):
+    b = TokenBook("d1", titles=TITLES)
+    assert b.token_for(Kind.PERSON, first) != b.token_for(Kind.PERSON, second)
+
+
+def test_without_titles_the_words_all_count():
+    b = TokenBook("d1")
+    assert b.token_for(Kind.PERSON, "Thiru. S. Manimaran") != b.token_for(
+        Kind.PERSON, "MANIMARAN S"
+    )
+
+
 def test_a_name_with_no_letters_still_gets_a_token_and_the_same_again_matches():
     b = TokenBook("d1")
     assert b.token_for(Kind.PERSON, "...") == b.token_for(Kind.PERSON, " ... ")

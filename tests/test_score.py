@@ -42,6 +42,21 @@ def test_a_value_the_truth_does_not_have_is_wrong():
     assert field_scores(body(arrears="1.00"), truth({"arrears": None})) == {"arrears": False}
 
 
+def test_a_summary_is_not_scored_against_a_truth_that_has_none():
+    """A notice's truth has `summary: null`: there is nothing to compare a summary with. Any
+    summary, even a perfect one, used to count as wrong (10 of 10 notices)."""
+    scores = field_scores(
+        body(summary="A circular about holidays.", issuing_authority="X"),
+        truth({"summary": None, "issuing_authority": "X"}),
+    )
+    assert scores == {"issuing_authority": True}
+
+
+def test_a_summary_is_still_scored_when_the_truth_has_one():
+    assert field_scores(body(summary="A"), truth({"summary": "B"})) == {"summary": False}
+    assert field_scores(body(summary="A"), truth({"summary": "A"})) == {"summary": True}
+
+
 def test_a_missing_value_is_wrong():
     assert field_scores(body(), truth({"arrears": Decimal(5)})) == {"arrears": False}
 

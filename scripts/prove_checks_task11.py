@@ -27,8 +27,8 @@ CHECKS = [
     Check(
         "search neutralises before the finder looks",
         f"{P}/searched.py",
-        "    text = neutralise(text)\n    found = finder.find(text, language",
-        "    found = finder.find(text, language",
+        "    text = neutralise(text)\n    # Passed only when set",
+        "    # Passed only when set",
         (
             f"{TC}::test_search_neutralises_before_the_finder_looks",
             f"{TP}::test_the_finder_is_given_text_with_no_angle_brackets",
@@ -47,8 +47,8 @@ CHECKS = [
     Check(
         "the rules' personal values reach the finder as known",
         "src/padpp/pipeline.py",
-        "known_of(fields), allowed)",
-        "[], allowed)",
+        "language, known_of(checked), allowed, offices)",
+        "language, [], allowed, offices)",
         (
             f"{TP}::test_the_rules_values_are_given_to_the_finder_as_known",
             f"{TP}::test_the_clean_text_hides_what_the_rules_read_wherever_it_is_printed",
@@ -57,8 +57,8 @@ CHECKS = [
     Check(
         "the digits of plain dates and amounts reach the finder as allowed",
         "src/padpp/pipeline.py",
-        "known_of(fields), allowed)",
-        "known_of(fields), frozenset())",
+        "language, known_of(checked), allowed, offices)",
+        "language, known_of(checked), frozenset(), offices)",
         (f"{TP}::test_dates_and_amounts_the_rules_read_are_not_hidden_as_unknown_numbers",),
     ),
     Check(
@@ -180,15 +180,15 @@ CHECKS = [
     Check(
         "the book is asked once",
         f"{P}/cleaner.py",
-        "originals = {token: first[token] for token in spellings}",
-        "originals = {token: book.originals()[token] for token in spellings}",
+        "    originals = book.originals()\n",
+        "    originals = {token: book.originals()[token] for token in book.originals()}\n",
         (f"{TC}::test_cleaning_a_thousand_findings_asks_the_book_once",),
     ),
     Check(
         "the level follows what the finder found",
         "src/padpp/pipeline.py",
-        "kinds = {f.kind for f in found} | kinds_of(fields)",
-        "kinds = kinds_of(fields)",
+        "kinds = {f.kind for f in found} | kinds_of(checked)",
+        "kinds = kinds_of(checked)",
         (f"{TP}::test_a_bill_holding_a_pan_is_restricted",),
     ),
     Check(
@@ -224,8 +224,8 @@ CHECKS = [
     Check(
         "the worker loads the models before its first job",
         "src/padpp/worker.py",
-        "        self._load_the_finder()\n        while parent",
-        "        while parent",
+        "        self._load_the_finder()\n        due = None",
+        "        due = None",
         (f"{TW}::test_the_models_load_when_the_worker_starts_not_inside_the_first_job",),
     ),
 ]

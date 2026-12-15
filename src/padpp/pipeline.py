@@ -22,6 +22,7 @@ from padpp.confidence import after_checks, gaps
 from padpp.filling import filled, merge_answers, resolve_tokens
 from padpp.gateway.gateway import GapRequest, Outcome
 from padpp.gateway.injection import looks_like_instructions
+from padpp.languages import get_language
 from padpp.models import DocType, Field, Issue, Sensitivity, Source
 from padpp.privacy.cleaner import DetectionUnavailable, clean
 from padpp.privacy.crypto import KeyGone
@@ -126,7 +127,12 @@ class Pipeline:
                 handler.base_sensitivity,
                 decide_sensitivity(found_type, kinds, handler.base_sensitivity),
             )
-            book = TokenBook(document_id)
+            words = services.settings.config_folder / "languages"
+            try:
+                titles = get_language(language, words).titles
+            except KeyError:  # a language with no file of words: English, as the detectors do
+                titles = get_language("en", words).titles
+            book = TokenBook(document_id, titles)
             shown = self._shown_all(
                 book, checked, level, doc, text, searched, language, allowed, offices
             )
