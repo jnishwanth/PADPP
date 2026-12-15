@@ -624,3 +624,30 @@ def test_the_two_strings_come_out_aadhaar_with_the_real_models(finder):
         "Mail: kala@example.com/384127535946 end",
     ):
         assert [f.kind for f in finder.find(text)] == [Kind.AADHAAR]
+
+
+# ---- ready can be forced off, never on ----
+
+
+def test_ready_can_be_forced_to_false_and_never_to_true():
+    finder = PiiFinder([IdShapes()], required=["id_shapes"])
+    assert finder.ready is True
+    finder.ready = False
+    assert finder.ready is False
+    with pytest.raises(ValueError):
+        finder.ready = True
+    assert finder.ready is False  # a refused change leaves it off
+
+
+@pytest.mark.parametrize("value", [True, 1, "yes", None])
+def test_ready_refuses_anything_but_false(value):
+    finder = PiiFinder([IdShapes()], required=["id_shapes"])
+    with pytest.raises(ValueError):
+        finder.ready = value
+    assert finder.ready is True
+
+
+def test_a_finder_forced_off_still_finds_what_its_layers_find():
+    finder = PiiFinder([IdShapes()], required=["id_shapes"])
+    finder.ready = False
+    assert hidden("call 9876543210", finder) == ["9876543210"]

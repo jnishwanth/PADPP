@@ -147,6 +147,20 @@ CHECKS = [
         (f"{TF}::test_a_higher_scoring_model_aadhaar_does_not_cancel_the_id_layers_piece",),
     ),
     Check(
+        "ready can be forced off",
+        F,
+        "            not self._forced_off\n            and bool(self.required)",
+        "            bool(self.required)",
+        (f"{TF}::test_ready_can_be_forced_to_false_and_never_to_true",),
+    ),
+    Check(
+        "ready can never be forced on",
+        F,
+        "if value is not False:",
+        "if False:",
+        (f"{TF}::test_ready_refuses_anything_but_false",),
+    ),
+    Check(
         "most sensitive ID kind wins",
         F,
         "return (Rank.ID, id_order[piece.kind], piece.rank,",

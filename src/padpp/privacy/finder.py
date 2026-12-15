@@ -64,12 +64,24 @@ class PiiFinder:
         order = read_id_order(DEFAULT_CONFIG) if id_order is None else list(id_order)
         self._id_order = {kind: place for place, kind in enumerate(order)}
         self._rank = {d.name: d.rank for d in self.detectors}
+        self._forced_off = False
         self._engine = build_engine(self.detectors, self.languages)
 
     @property
     def ready(self) -> bool:
         held = {d.name for d in self.detectors}
-        return bool(self.required) and all(name in held for name in self.required)
+        return (
+            not self._forced_off
+            and bool(self.required)
+            and all(name in held for name in self.required)
+        )
+
+    @ready.setter
+    def ready(self, value: bool) -> None:
+        """Only False is accepted: a finder can be taken out of use, never declared fit."""
+        if value is not False:
+            raise ValueError("ready can only be set to False")
+        self._forced_off = True
 
     def find(
         self,
