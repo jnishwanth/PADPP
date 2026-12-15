@@ -1019,3 +1019,15 @@ PROVED      models fetched at startup
 ```
 
 **Full suite after the last fix** (`PADPP_MODELS_FOLDER` set to the models): 2252 passed, 1 skipped, 163 xfailed, no XPASS.
+
+## Task 10, fix round 2
+
+Small fixes from the re-review. Each has its own commit and test, seen failing first. `prove_checks` has a row for each (all PROVED).
+
+- **Presidio's de-duplication cancelled the ID layer's rank** (`a1849b0`). Presidio drops a result that sits inside another of the same type with an equal or higher score, whichever recognizer made it. Chitragupta's Aadhaar (0.97) therefore removed the ID rules' Aadhaar (0.6), and the stretch took the kind of the longer EMAIL or PHONE piece. Two fixes together: (1) the adapter gives each detector's results a type of its own (`name|KIND`) and turns it back in `analyze`, so detectors cannot cancel one another; (2) `_kind_order` treats any piece whose kind is in `id_kind_order` as an ID piece, whichever layer found it, most sensitive first, and between equals the lower layer wins (so a number the ID rules also found is a deterministic finding). Tests: both strings through a fake NAME-layer Aadhaar with a higher score (no models needed), a model-only Aadhaar beside an email, and both strings through `build_finder` with the real models. `prove_fix`: PROVED. `prove_checks`: both pieces PROVED on their own.
+- **`ready` setter** (`36482aa`): only `False` is accepted (forces not-ready, for Task 14's test); `True` or anything else raises `ValueError`. PROVED.
+- **`split_to_fit` could recurse for ever** (`00104d1`) on " x", "a b", " ab" and similar. The cut is now inside the piece and the overlap is kept within what is left. Test over seven odd inputs, with a check that no text is lost. PROVED.
+- **Torch's note depended on import order** (`27199a2`, then the test fix `be8bf1b`-ish, see log): the silencing moved to `padpp/privacy/__init__.py`, which runs before any of our modules can import torch. The test imports four modules first in a subprocess and parses stderr as JSON. `prove_fix` on that commit says "can't tell", because the test-fix commit after it touches the same test file; `prove_checks` PROVED the row. The first version of the test ran the installed code and not the copy under test, which is why it first read "not proved"; it now passes PYTHONPATH on.
+- Guide: `id_kind_order` explained in the "When two layers disagree" section.
+
+Not in this round: two-character known values with a digit, digit groups over-hiding single-spaced columns, the dangling comment in `prove_checks.py`, "Date of birth: 12 May 1980" relying on Chitragupta, English LABELS in `gliner_names.py`, NUMBER having no vault key.
