@@ -1443,3 +1443,12 @@ does. The privacy property is the same; the role word is no longer hidden.
 - BESCOM seeds 4 and 6: Chitragupta tags the start of a meter-reading date as a date of birth;
   the rest of the date is an unexplained number and the scan blocks
   (test_a_complete_bill_makes_no_llm_call[bill_bescom]).
+Fix 1b proved: `--change 6bb0b60` with the three new finder tests.
+
+**Fix 2: an area of land is found by its unit.** With the rules off, a deed's extent reached
+the LLM ("2,400 sq. ft.", "6 Acres 3 Guntas"; LEAK-1). The context layer now finds a figure
+followed by a unit from `area_units` (config/languages/en.yaml), and any more that follow it, as
+one EXTENT, hidden as a token. Tests: 8 positive cases (failed first) and 4 negatives in
+tests/privacy/test_detectors.py. Afterwards every leak test passes, with and without the models.
+**Newly visible, not fixed:** PII-3 (`test_a_name_written_two_ways_has_one_token_and_two_people_have_two`)
+now gets prompts and shows "S. Manimaran" and "MANIMARAN S" with two different tokens.

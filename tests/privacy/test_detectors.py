@@ -778,3 +778,38 @@ def test_a_line_of_other_words_after_a_name_is_not_taken_as_its_end():
     text = "belonging to Thiru. Murugan\n EAST BY - 23 feet wide road\n"
     names = [t for k, t in values(ContextDetector(), text) if k is Kind.PERSON]
     assert set(names) == {"Murugan"}
+
+
+# ---- An area of land is found by its unit ----
+# A deed's extent was found only by the deed's rules. With the rules off (LEAK-1) it reached
+# the LLM: "a total extent of 2,400 sq. ft.", "measuring in all 6 Acres 3 Guntas".
+
+
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("to a total extent of 2,400 sq. ft.\nbounded on the north", "2,400 sq. ft."),
+        ('marked "A" above, measuring 1,200 Sq.Ft. and bounded', "1,200 Sq.Ft."),
+        ("and measuring in all 6 Acres 3 Guntas Schedule B", "6 Acres 3 Guntas"),
+        ("an extent of 2-10 acres in Survey No. 45/2", "2-10 acres"),
+        ("about 0.25 hectare of dry land", "0.25 hectare"),
+        ("a site of 40 x 60 square feet", "60 square feet"),
+        ("measuring 150 sq. mtrs, more or less", "150 sq. mtrs"),
+        ("an extent of 12 cents", "12 cents"),
+    ],
+)
+def test_context_finds_an_area_by_its_unit(text, value):
+    assert (Kind.EXTENT, value) in values(ContextDetector(), text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Units consumed 104 kWh",
+        "Survey No. 45 in the village",
+        "Acres of land were sold",
+        "Rs. 1,200",
+    ],
+)
+def test_a_number_with_no_area_unit_or_a_unit_with_no_number_is_not_an_area(text):
+    assert Kind.EXTENT not in [kind for kind, _ in values(ContextDetector(), text)]

@@ -362,6 +362,30 @@ price_labels:
   - consideration
   - stamp duty
   - registration fee
+# Units of an area of land. A figure before one is the land's extent, which a deed keeps private:
+# "2,400 sq. ft.", "6 acres 3 guntas". A dot in a unit may be left out and a space may be any run
+# of spaces or none, so "sq. ft." also matches "Sq.Ft" and "sq ft".
+area_units:
+  - sq. ft.
+  - square feet
+  - square foot
+  - sq. mtrs.
+  - sq. m.
+  - square metres
+  - square meters
+  - sq. yds.
+  - sq. yards
+  - square yards
+  - acres
+  - acre
+  - guntas
+  - gunta
+  - cents
+  - cent
+  - hectares
+  - hectare
+  - grounds
+  - ground
 amount_words_start:
   - rupees
 amount_words_end:

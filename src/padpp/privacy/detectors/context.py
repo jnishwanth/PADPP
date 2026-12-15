@@ -74,6 +74,7 @@ class ContextDetector:
             *_handles(text, words),
             *_places(text, words),
             *_prices(text, words),
+            *_extents(text, words),
             *_names(text, words),
             *_addresses(text, words),
             *_boxed_addresses(text, words),
@@ -156,6 +157,32 @@ def _prices(text: str, language: Language) -> list[Finding]:
         if words := _amount_in_words(text, figure.end(), language):
             found.append(words)
     return found
+
+
+# A figure of an area: "2,400", "0.25", or "2-10" (2 acres 10 guntas). Not inside a longer number.
+_AREA_FIGURE = r"(?<![\d.,\-/])(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:[.\-]\d+)?"
+
+
+def _units(units: frozenset[str]) -> str | None:
+    """The units as one pattern, longest first. A dot may be left out and a space may be any run
+    of spaces or none: "sq. ft." matches "Sq.Ft" and "sq ft"."""
+    if not units:
+        return None
+    parts = (
+        re.escape(unit).replace(r"\.", r"\.?").replace(r"\ ", r"\s*")
+        for unit in sorted(units, key=len, reverse=True)
+    )
+    return rf"(?:{'|'.join(parts)})(?![^\W_])"
+
+
+def _extents(text: str, language: Language) -> list[Finding]:
+    """A figure followed by a unit of area, and any more that follow it ("6 Acres 3 Guntas")."""
+    unit = _units(language.area_units)
+    if not unit:
+        return []
+    one = rf"{_AREA_FIGURE}\s*{unit}"
+    pattern = re.compile(rf"{one}(?:\s+(?:and\s+)?{one})*", re.IGNORECASE)
+    return [_finding(Kind.EXTENT, m.start(), m.end()) for m in pattern.finditer(text)]
 
 
 def _amount_in_words(text: str, start: int, language: Language) -> Finding | None:

@@ -218,3 +218,13 @@ Each of these hides too much or blocks a call. None lets a value through.
 - A model's person can run over a line break into the next label ("Ward"). If that label is also a field's name, the scan blocks the call (the new-type test, EXT-1).
 - On BESCOM bills both models tag a three-line "address" that crosses the page's columns and takes in the tariff cell, so the LLM cannot see "LT-1".
 - Chitragupta sometimes tags the start of a meter-reading date as a date of birth. The rest of that date then looks like an unexplained number, and the scan blocks the call.
+
+# Part 4: Areas of land (16 Dec 2026)
+
+A deed's extent ("2,400 sq. ft.", "6 acres 3 guntas") says which plot it is, so it is hidden as a token (`EXTENT` in `config/redaction.yaml`). Until now only the deed's rules found it. With the rules switched off, as the leak test does on purpose, it reached the LLM.
+
+The context layer now finds a figure followed by a unit of area, and any more that follow it ("6 Acres 3 Guntas" is one value). The units are `area_units` in `config/languages/en.yaml`. A dot in a unit may be left out, so "sq. ft." also matches "Sq.Ft". A number with no unit ("104 kWh", "Survey No. 45") is not touched.
+
+Open first: `_extents` in `src/padpp/privacy/detectors/context.py`, and the area tests at the end of `tests/privacy/test_detectors.py`.
+
+**What the panel might ask: is the size of a plot personal?** On its own, no. That is why it does not raise the document's level. But with the village and survey number it points to one plot and so to its owner. Hiding it costs nothing: the rules read it before the text is cleaned.
