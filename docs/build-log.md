@@ -371,3 +371,32 @@ These fixes change tests, not service code, so `scripts/prove_fix.py` doesn't ap
 - Only English words exist. Tamil, Hindi and Kannada number words and months are a language file each, not yet written.
 - A date with a time ("15-11-2026 10:30") gives `None`.
 - `get_language` with no folder only works from a source checkout, not an installed wheel, which has no `config/` folder. The task that builds the service should always pass the folder.
+
+## Task 5: ID shapes
+
+**Added**
+- `src/padpp/models.py`: `DocType`, `Sensitivity`, `Kind`, `Source` and the frozen dataclass `Finding(kind, start, end, layer, score)`. Only what the brief lists. `DocType`, `Kind` and `Source` are `StrEnum`s, so JSON shows the name. `Sensitivity` is an `IntEnum` (ordered, so the stricter of two is `max`); writing it by name is left to the code that writes JSON.
+- `src/padpp/values/ids.py`: `verhoeff_valid(digits)` and `find_ids(text, language=None)`. Finds Aadhaar, PAN, GSTIN, IFSC, phone, email and PIN code. Digits of any script are read through `to_ascii_digits`, which keeps one character per character, so positions are positions in the original text.
+- `id_words` in `config/languages/en.yaml`, and a field of the same name on `Language` in `src/padpp/languages.py`. The words "Aadhaar", "PIN" and their spellings are words of a language, so they are not in code. This touches a Task 4 file; no Task 4 test changed.
+- Guide: an "ID numbers" section in `docs/guide/02-rules-that-rarely-change.md`.
+
+**Tests added**: 96 in `tests/values/test_ids.py`. The brief's cases, plus: other scripts' digits, phone groupings and prefixes, email edges, PIN clues, values inside longer runs, a card number, the label window of 20 characters, a label word inside another word ("guide", "spin"), a custom language file, GSTIN hiding its PAN, the PAN fourth-letter rule, score order, and a check against every digital sample in `samples/` (PDF text through `pypdfium2`, the spreadsheet through `openpyxl`).
+
+**The sample check**: every AADHAAR, PAN, GSTIN, IFSC, PHONE, EMAIL and PINCODE listed in `pii` is found, in all five samples with a text layer (`bill_bescom`, `bill_tangedco`, `deed_injection`, `deed_simple`, `table_customers`): 0 missed of 120 ID-kind values. The two scans have no text layer and wait for OCR (Task 7). Of the 13 lookalikes in those samples, 2 are flagged: the board's GSTIN and its bank's IFSC on the BESCOM bill. Both are shaped exactly like IDs, harmless to hide, and the test allows only GSTIN and IFSC among lookalikes. Nothing else the rules report is outside `pii`.
+
+**Decisions**
+- A wrong Aadhaar checksum lowers the score (valid 0.95, invalid 0.6, plus 0.1 with an Aadhaar word, minus 0.1 for misread letters, minus 0.2 for a bare 12-digit run with no label and no spaces). It never removes the finding. First digit 2 to 9 only.
+- PAN: the fourth letter never rejects. Real letters score 0.95, others 0.8, so our fake PANs (`D`) are found.
+- Phone: 10 digits, first 6 to 9, optional `+91`, `91` or `0` and a space or hyphen, grouped 5-5, 4-3-3, 3-3-4 or not grouped. A 12-digit number starting 91 is both a phone and an Aadhaar shape, and both are reported.
+- **PIN code rule.** Six digits, first 1 to 9, not inside a longer run, and one of: (1) a PIN word before it (`PIN`, `Pincode`, `PIN Code`, `postal code`, `zip`) scores 0.9; (2) a letter, then a dash, then the number (`Salem - 636455`, also across a line break) scores 0.7; (3) a word, a comma, the number, then the end of a line or sentence scores 0.5. Anything else is not reported. This misses a PIN code that stands alone, on purpose.
+- A value joined to another digit group by one space or hyphen (`4111 1111 1111 1111`, `00-805-218-8622`) is skipped, unless an Aadhaar word is just before it.
+- Letters O, I, l, B and S count as digits only with an Aadhaar word within 20 characters before.
+- GSTIN has no checksum rule. A PAN inside a GSTIN is never reported on its own, because a PAN must not touch letters or digits on either side.
+
+**Fixes proved**: none. This task adds new code, not a fix.
+
+**Open**
+- OCR that drops the space after a label ("AadhaarNo4821...") leaves letters touching the number, so it is not found. The brief's own example has a full stop. A later, looser version for the final scan can allow it.
+- PINs with no clue are missed on purpose; PINs after a dash that follows a non-place word ("Page - 123456") are reported.
+- Only English `id_words` exist. `ta.yaml` and `hi.yaml` need their own words.
+- GSTIN's own checksum is not checked.

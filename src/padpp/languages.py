@@ -1,7 +1,7 @@
 """Reads one language file from config/languages/. All words that depend on a language live there."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
@@ -21,6 +21,8 @@ class Language:
     filler_words: frozenset[str] = frozenset()
     date_words: frozenset[str] = frozenset()
     ordinal_suffixes: frozenset[str] = frozenset()
+    # Words that sit next to an ID and say what it is, by kind: {aadhaar: {...}, pincode: {...}}.
+    id_words: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 def get_language(code: str, folder: Path | None = None) -> Language:
@@ -55,6 +57,7 @@ def _build(data: dict) -> Language:
         filler_words=_words(data.get("filler_words")),
         date_words=_words(data.get("date_words")),
         ordinal_suffixes=_words(data.get("ordinal_suffixes")),
+        id_words={str(kind): _words(words) for kind, words in (data.get("id_words") or {}).items()},
     )
 
 

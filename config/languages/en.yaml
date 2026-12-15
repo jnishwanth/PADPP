@@ -92,3 +92,10 @@ months:
 # Words that label a field on a document, by document type and then field.
 # Bills and deeds add theirs in later tasks.
 labels: {}
+
+# Words printed beside an ID that say what it is. The ID rules use them to read letters that
+# OCR mistook for digits (only after an Aadhaar word) and to tell a PIN code from any other
+# six-digit number (only after a PIN word).
+id_words:
+  aadhaar: [aadhaar, aadhar, adhaar, adhar, uidai, uid]
+  pincode: [pin code, pincode, pin, postal code, zip code, zip]
