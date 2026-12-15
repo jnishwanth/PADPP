@@ -11,7 +11,8 @@ FLOOR = {
     DocType.UNKNOWN: Sensitivity.RESTRICTED,
 }
 
-# What one more personal value does to a type's floor. A bill is already CONFIDENTIAL.
+# What a personal value does to a type's floor. Any other type, including one added later,
+# is CONFIDENTIAL at least once something personal is in it.
 WHEN_PERSONAL = {
     DocType.PUBLIC_NOTICE: Sensitivity.INTERNAL,
     DocType.STRUCTURED_DATA: Sensitivity.CONFIDENTIAL,
@@ -26,11 +27,17 @@ NOT_PERSONAL = {Kind.AMOUNT, Kind.EXTENT, Kind.NUMBER, Kind.CODE, Kind.PINCODE}
 ALWAYS_RESTRICTED = {Kind.AADHAAR, Kind.PAN}
 
 
-def decide_sensitivity(doc_type: DocType, kinds: set[Kind]) -> Sensitivity:
-    """The level for a document of this type in which values of these kinds were found."""
+def decide_sensitivity(
+    doc_type: DocType, kinds: set[Kind], floor: Sensitivity = Sensitivity.RESTRICTED
+) -> Sensitivity:
+    """The level for a document of this type in which values of these kinds were found.
+
+    `floor` is the level a type that is not listed above declares for itself (a new type adds
+    its own folder and nothing here). A type that declares nothing is RESTRICTED.
+    """
     if kinds & ALWAYS_RESTRICTED:
         return Sensitivity.RESTRICTED
-    level = FLOOR[doc_type]
+    level = FLOOR.get(doc_type, floor)
     if kinds - NOT_PERSONAL:
-        level = max(level, WHEN_PERSONAL.get(doc_type, level))
+        level = max(level, WHEN_PERSONAL.get(doc_type, Sensitivity.CONFIDENTIAL))
     return level

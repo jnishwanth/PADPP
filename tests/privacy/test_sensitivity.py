@@ -2,7 +2,7 @@
 
 import pytest
 
-from padpp.models import DocType, Kind
+from padpp.models import DocType, Kind, Sensitivity
 from padpp.privacy.sensitivity import decide_sensitivity
 
 
@@ -43,3 +43,16 @@ def test_a_notice_does_not_rise_for_things_that_name_nobody(kind):
 def test_every_other_kind_lifts_a_notice(kind):
     # When unsure, block: a kind that is new counts as personal until it is named here.
     assert decide_sensitivity(DocType.PUBLIC_NOTICE, {kind}).name != "PUBLIC"
+
+
+def test_a_type_added_later_starts_where_it_says_and_rises_when_it_holds_personal_data():
+    # Adding a document type is one folder and two lines: nothing here changes (EXT-1).
+    assert decide_sensitivity("RECEIPT", set(), Sensitivity.INTERNAL) == Sensitivity.INTERNAL
+    assert decide_sensitivity("RECEIPT", {Kind.PERSON}, Sensitivity.INTERNAL) == (
+        Sensitivity.CONFIDENTIAL
+    )
+    assert decide_sensitivity("RECEIPT", {Kind.PAN}, Sensitivity.INTERNAL) == Sensitivity.RESTRICTED
+
+
+def test_a_type_that_says_nothing_is_restricted():
+    assert decide_sensitivity("RECEIPT", set()) == Sensitivity.RESTRICTED

@@ -80,9 +80,10 @@ class Pipeline:
             language = doc.pages[0].language if doc.pages else "en"
             allowed = _allowed(fields)
             found = services.finder.find(text, language, known=_known(fields), allowed=allowed)
+            kinds = {f.kind for f in found} | _kinds(fields)
             level = max(
                 handler.base_sensitivity,
-                decide_sensitivity(found_type, {f.kind for f in found} | _kinds(fields)),
+                decide_sensitivity(found_type, kinds, handler.base_sensitivity),
             )
             book = TokenBook(document_id)
             shown = self._shown(book, fields, level)
