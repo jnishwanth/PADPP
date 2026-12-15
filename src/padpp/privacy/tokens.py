@@ -27,29 +27,40 @@ def _parts(value: str) -> list[str]:
     return words
 
 
-def _same_part(a: str, b: str) -> bool:
-    if a == b:
-        return True
-    # An initial stands for any word that starts with that letter.
-    return (len(a) == 1 and b.startswith(a)) or (len(b) == 1 and a.startswith(b))
-
-
 def _same_person(a: list[str], b: list[str]) -> bool:
-    """Every part of one pairs with a different part of the other. Same count, never a subset."""
+    """Same number of parts, each of one paired with a different part of the other.
+
+    Two rules keep two people apart. Initials may stand for full words in one direction only
+    (all of a's initials open into b's words, or all of b's into a's), so "S. Murugan" and
+    "M. Senthil" cannot each lend the other an initial. And at least one full word must be
+    exactly the same on both sides, so names that share only initials never merge.
+    """
     if len(a) != len(b):
         return False
-    return _pair_up(a, b, [False] * len(b))
+    return _pair_up(a, b, [False] * len(b), False) or _pair_up(b, a, [False] * len(a), False)
 
 
-def _pair_up(a: list[str], b: list[str], used: list[bool]) -> bool:
+def _opens_into(initial: str, word: str) -> bool:
+    return len(initial) == 1 and word.startswith(initial)
+
+
+def _pair_up(a: list[str], b: list[str], used: list[bool], shared_full_word: bool) -> bool:
+    """A pairing in which a's initials open into b's words and a full word is shared."""
     if not a:
-        return True
+        return shared_full_word
     for i, part in enumerate(b):
-        if not used[i] and _same_part(a[0], part):
-            used[i] = True
-            if _pair_up(a[1:], b, used):
-                return True
-            used[i] = False
+        if used[i]:
+            continue
+        if a[0] == part:
+            shares = shared_full_word or len(part) > 1
+        elif _opens_into(a[0], part):
+            shares = shared_full_word
+        else:
+            continue
+        used[i] = True
+        if _pair_up(a[1:], b, used, shares):
+            return True
+        used[i] = False
     return False
 
 

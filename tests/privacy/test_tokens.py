@@ -53,6 +53,12 @@ def test_one_person_written_differently_has_one_token(first, second):
         ("Karthik Murugan", "Kumar Murugan"),
         ("Murugan K", "Murugan Selvaraj K"),
         ("முருகன்", "முருகன் செல்வராஜ்"),
+        # An initial on each side must not stand in for a full word on the other.
+        ("S. Murugan", "M. Senthil"),
+        ("K. Ravi", "R. Kumar"),
+        ("L. Kannan", "K. Lakshmi"),
+        ("M. S. Kumar", "K. S. Mani"),
+        ("A. Basavaraj", "B. Anitha"),
     ],
 )
 def test_two_different_people_have_two_tokens(first, second):
@@ -64,7 +70,7 @@ def test_a_name_never_merges_on_a_subset_even_in_either_order_of_arrival():
     for names in (["Murugan", "Murugan Selvaraj"], ["Murugan Selvaraj", "Murugan"]):
         b = TokenBook("d1")
         tokens = [b.token_for(Kind.PERSON, n) for n in names]
-        assert tokens == ["<PERSON_1>", "<PERSON_2>"] or tokens == ["<PERSON_1>", "<PERSON_2>"]
+        assert sorted(tokens) == ["<PERSON_1>", "<PERSON_2>"]
         assert b.token_for(Kind.PERSON, "SELVARAJ MURUGAN") == b.token_for(
             Kind.PERSON, "Murugan Selvaraj"
         )
@@ -147,3 +153,20 @@ def test_two_books_do_not_share_tokens():
     a.token_for(Kind.PERSON, "Lakshmi")
     assert b.token_for(Kind.PERSON, "Basavaraj") == "<PERSON_1>"
     assert "<PERSON_2>" not in b.originals()
+
+
+def test_a_father_and_his_son_in_one_deed_line_are_two_people():
+    # "S. Murugan, S/o M. Selvaraj": the two names share no full word and have initials on
+    # both sides, so they must never be the same person.
+    b = TokenBook("d1")
+    assert b.token_for(Kind.PERSON, "S. Murugan") == "<PERSON_1>"
+    assert b.token_for(Kind.PERSON, "M. Selvaraj") == "<PERSON_2>"
+
+
+def test_initials_expand_one_way_and_need_one_full_word_in_common():
+    b = TokenBook("d1")
+    a = b.token_for(Kind.PERSON, "K. S. Balakrishnan")
+    assert b.token_for(Kind.PERSON, "Kumar Subramani Balakrishnan") == a
+    assert b.token_for(Kind.PERSON, "Balakrishnan K S") == a
+    # Two names with only initials in common are not the same person either.
+    assert b.token_for(Kind.PERSON, "K. S.") not in (a,)
