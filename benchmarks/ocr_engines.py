@@ -247,6 +247,14 @@ def choose(rows: list[dict]) -> dict | None:
     )
 
 
+def table_rows(rows: list[dict]) -> list[dict]:
+    """The rows as shown: no private column, and a "-" where an engine that did not run has none."""
+    shown = [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows]
+    heads = list(dict.fromkeys(k for row in shown for k in row if k != "result"))
+    heads.append("result")
+    return [{h: row.get(h, "-") for h in heads} for row in shown]
+
+
 def main() -> None:
     docs = documents()
     rows = []
@@ -266,12 +274,7 @@ def main() -> None:
         f"Pages: {len(TEMPLATES)} templates x {len(SEEDS)} seeds x {len(LEVELS)} levels, rendered "
         f"at {DPI} dpi. The 'values read' columns pool both levels."
     )
-    save_table(
-        "ocr_engines",
-        RULE,
-        [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows],
-        note,
-    )
+    save_table("ocr_engines", RULE, table_rows(rows), note)
     print(note)
 
 
