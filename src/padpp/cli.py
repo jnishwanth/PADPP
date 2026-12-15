@@ -9,6 +9,7 @@ import base64
 import multiprocessing
 import os
 import secrets
+import signal
 import sys
 from pathlib import Path
 
@@ -101,29 +102,45 @@ def main() -> int:
     if made:
         log_event("keys_made", count=len(KEY_NAMES))
 
-    services = build_services(settings)
-    # `spawn` starts a fresh Python, which shares nothing with this one. It is not `subprocess`:
-    # it runs our own code, not another program.
-    worker = multiprocessing.get_context("spawn").Process(
-        target=run_worker, args=(settings, os.getpid()), name="padpp-worker"
-    )
-    worker.start()
+    try:
+        services = build_services(settings)
+        app = create_app(services)
+    except Exception as error:  # noqa: BLE001 - the type of the error, never its message
+        log_event("startup_failed", "error", step="build_services", error=type(error).__name__)
+        return STARTUP_FAILED
+
+    worker = start_worker(settings)
     log_event("started", port=settings.port)
     try:
         # No uvicorn log config and no access log: its lines are plain text, and ours are JSON.
-        uvicorn.run(
-            create_app(services),
-            host=settings.host,
-            port=settings.port,
-            log_config=None,
-            access_log=False,
-        )
+        uvicorn.run(app, host=settings.host, port=settings.port, log_config=None, access_log=False)
+    except KeyboardInterrupt:
+        pass  # Ctrl-C is how a person stops the service. It is not an error.
     finally:
         worker.terminate()
         worker.join(10)
         if worker.is_alive():
             worker.kill()
     return 0
+
+
+def start_worker(settings: Settings):
+    """The worker, in a process of its own.
+
+    `spawn` starts a fresh Python that shares nothing with this one. It is not `subprocess`: it
+    runs our own code, not another program. Ctrl-C is ignored while it starts, and a process
+    started that way keeps ignoring it until the worker sets its own rule, so a Ctrl-C at that
+    moment cannot print a traceback. This process gets its own handler back.
+    """
+    process = multiprocessing.get_context("spawn").Process(
+        target=run_worker, args=(settings, os.getpid()), name="padpp-worker"
+    )
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        process.start()
+    finally:
+        signal.signal(signal.SIGINT, before)
+    return process
 
 
 if __name__ == "__main__":

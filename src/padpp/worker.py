@@ -131,6 +131,19 @@ class Worker:
 
 
 def run_worker(settings: Settings, parent: int) -> None:
-    """The worker process. Builds its own services: nothing is shared with the API process."""
-    setup()
-    Worker(build_services(settings)).run_forever(parent)
+    """The worker process. Builds its own services: nothing is shared with the API process.
+
+    A Ctrl-C in a terminal goes to every process in the group, this one included. The parent
+    stops the worker, so this one ignores it. Whatever else ends the process is logged as the
+    type of the error and nothing more: left alone, `multiprocessing` prints the traceback in
+    plain text, with the error's message, which may quote a document.
+    """
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        setup()
+        Worker(build_services(settings)).run_forever(parent)
+    except BaseException as crash:  # noqa: BLE001 - only the type is kept
+        try:
+            log_event("worker_failed", "error", error=type(crash).__name__)
+        finally:
+            os._exit(1)  # no traceback, and no cleanup that could print one
