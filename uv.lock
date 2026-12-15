@@ -637,6 +637,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "gliner" },
     { name = "huggingface-hub" },
+    { name = "openpyxl" },
     { name = "pdfplumber" },
     { name = "presidio-analyzer" },
     { name = "psutil" },
@@ -655,7 +656,6 @@ benchmarks = [
 ]
 dev = [
     { name = "httpx2" },
-    { name = "openpyxl" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -674,6 +674,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.168.1" },
     { name = "gliner", specifier = "==0.2.30" },
     { name = "huggingface-hub" },
+    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pdfplumber", specifier = ">=0.11.11" },
     { name = "presidio-analyzer", specifier = "==2.2.366" },
     { name = "psutil", specifier = ">=7.2.2" },
@@ -690,7 +691,6 @@ requires-dist = [
 benchmarks = [{ name = "pymupdf", specifier = ">=2.2" }]
 dev = [
     { name = "httpx2" },
-    { name = "openpyxl" },
     { name = "pytest" },
     { name = "ruff" },
 ]
