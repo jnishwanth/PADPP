@@ -12,6 +12,7 @@ from padpp.readers import ocr_models
 from padpp.readers.base import ReadError
 from padpp.readers.ocr_rapidocr import Engine
 from tests.ocr_models import MODELS, skip_without_ocr_models
+from tests.plugin import REPO
 
 BLANK = np.full((200, 600), 255, np.uint8)
 
@@ -92,3 +93,18 @@ def test_the_reader_does_not_load_the_downloader():
         timeout=60,
     )
     assert run.stdout.decode().strip() == "False"
+
+
+def test_the_service_declares_every_package_the_ocr_engine_needs_to_start():
+    """RapidOCR imports OpenCV (`cv2`) but does not list it as a dependency. It was there only
+    because the benchmarks group (docTR) brought it, so a plain `uv sync` gave a service that could
+    not read a scan. The package must be named in the service's own dependencies."""
+    import tomllib
+
+    names = {
+        line.split(">")[0].split("=")[0].split("[")[0].strip().lower()
+        for line in tomllib.loads((REPO / "pyproject.toml").read_text("utf-8"))["project"][
+            "dependencies"
+        ]
+    }
+    assert {"rapidocr", "onnxruntime", "opencv-python-headless", "numpy", "pillow"} <= names

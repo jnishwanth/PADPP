@@ -68,11 +68,15 @@ Reading the words (recognition) happens in the worker, not in a child. That is a
 
 | | Before the fix | After the fix |
 |---|---|---|
-| One ordinary scanned page (A4, 300 dpi) | about 2,470 MB (2,280 MB in a clean run) | about 1,190 MB |
-| The largest page the caps allow (40 million dots, dense text) | about 3,880 MB | about 1,150 MB |
+| One ordinary scanned bill page (A4, 300 dpi) | 2,455 MB (the reviewer's measure) | 1,050 MB |
+| The same page, turned on its side (four reading passes) | not measured | 1,465 MB |
+| Three dense deed pages in a row | about 2,200 MB | about 1,520 MB |
 | A five-page deed, in one document | not measured | about 1,580 MB |
+| The largest page the caps allow (40 million dots, dense text) | about 3,500 MB (3,880 in another run) | about 1,175 MB |
 
-The memory grows with the picture the detector is shown, and with how many lines are read at once. Three settings keep it down: a page bigger than A4 at 300 dpi (8.7 million dots) is shrunk to that size first (`image_prep.shrink`); the detector is shown at most 2,000 dots on its longer side (`MAX_SIDE`); and one line is read at a time (`REC_BATCH`). A test (`tests/readers/test_ocr_memory.py`) runs each case in a fresh process and fails above 1,500 MB. The benchmark was re-run with these settings, so the accuracy numbers below are for what ships.
+The numbers move by a few hundred MB between runs and machines, and they depend on which packages are installed (a run in an environment that still had the benchmark packages gave lower numbers, which is how an earlier, wrong, measure was made). Those above are all from the plain `uv sync` environment, which is what `uv run padpp` uses.
+
+The memory grows with the picture the detector is shown, and with how many lines are read at once. Three settings keep it down: a page bigger than A4 at 300 dpi (8.7 million dots) is shrunk to that size first (`image_prep.shrink`); the detector is shown at most 2,000 dots on its longer side (`MAX_SIDE`); and one line is read at a time (`REC_BATCH`). A test (`tests/readers/test_ocr_memory.py`) runs each case in a fresh process and fails above 1,800 MB (three dense pages) and 1,500 MB (the largest page). The benchmark was re-run with these settings, so the accuracy numbers below are for what ships.
 
 This is still more than the 1 GiB ceiling that the drawing child has, and it is the same worker that later holds the detector models (Task 10). If the panel asks, say so: recognition is capped but not sandboxed.
 

@@ -10,10 +10,11 @@ import pytest
 from tests.ocr_models import MODELS, skip_without_ocr_models
 from tests.plugin import REPO
 
-# Peak memory of one page, measured on 2026-12-15 (macOS, Apple silicon): 1,186 MB for an
-# ordinary page and 1,147 MB for the largest the caps allow. Before the fix they were about 2,470
-# and 3,880 MB. The ceilings leave room for another machine and fail on the old numbers.
-CEILINGS_MB = {"ordinary": 1500, "largest": 1500}
+# Peak memory, measured on 2026-12-15 (macOS, Apple silicon, the plain `uv sync` environment): 1,519 MB
+# for three dense deed pages in a row and 1,175 MB for the largest page the caps allow. Before the
+# fix the first was about 2,200 MB or more and the second about 3,500 MB. The ceilings leave room
+# for another machine and fail on the old numbers.
+CEILINGS_MB = {"ordinary": 1800, "largest": 1500}
 
 _CHILD = """
 import resource, sys
@@ -30,14 +31,18 @@ def peak_mb():
 
 if __name__ == "__main__":
     tools = load_tools(Path(sys.argv[2]), models_folder=Path(sys.argv[3]))
-    page = render_pages(make("deed_multi_scan", 1).data, "pdf", Limits())[0].pixels()
+    # Pages 2 to 4 of the deed are the densest: the memory of reading a line is what grows.
+    pages = [p.pixels() for p in render_pages(make("deed_multi_scan", 1).data, "pdf", Limits())]
+    page = pages[1]
     if sys.argv[1] == "largest":
         from PIL import Image
         side = (5657, 7071)  # 40 million dots, the pixel cap
         page = np.asarray(Image.fromarray(page).resize(side))
     from padpp.readers.ocr import read_scan_page
-    read = read_scan_page(page, 1, tools.ocr_engine, lambda s: None, True)
-    print(round(peak_mb()), len(read.words) > 50)
+    for each in (pages[1:4] if sys.argv[1] == "ordinary" else [page]):
+        read = read_scan_page(each, 1, tools.ocr_engine, lambda s: None, True)
+        assert len(read.words) > 50
+    print(round(peak_mb()), True)
 """
 
 
