@@ -50,6 +50,8 @@ class Language:
     # Words before an address ("residing at"), and words that end one that has no PIN code.
     address_triggers: frozenset[str] = frozenset()
     address_stops: frozenset[str] = frozenset()
+    # Words that begin an address that follows a person's name and a comma ("No.", "Flat").
+    address_starts: frozenset[str] = frozenset()
 
 
 def available_languages(folder: Path | None = None) -> list[str]:
@@ -112,6 +114,7 @@ def _build(data: dict) -> Language:
         titles=_words(data.get("titles")),
         address_triggers=_words(data.get("address_triggers")),
         address_stops=_words(data.get("address_stops")),
+        address_starts=_words(data.get("address_starts")),
     )
 
 

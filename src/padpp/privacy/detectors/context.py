@@ -89,7 +89,7 @@ def _name_at(text: str, start: int, titles: frozenset[str]) -> tuple[int, int] |
     return taken[0].start(), end
 
 
-def _names(text: str, language: Language) -> list[Finding]:
+def _names(text: str, language: Language, relations_only: bool = False) -> list[Finding]:
     found = []
     for pattern, alone in (
         (_phrases(language.name_triggers), False),
@@ -102,6 +102,8 @@ def _names(text: str, language: Language) -> list[Finding]:
             if alone and not re.match(r"[ \t]*(?:$|[,;.\n])", text[name[1] :]):
                 continue  # "North by : Land belonging to X" has no name after "North by"
             found.append(_finding(Kind.PERSON, *name))
+    if relations_only:
+        return found
     titled = _phrases(language.titles)
     for title in titled.finditer(text) if titled else ():
         after = title.end()
@@ -115,22 +117,36 @@ def _names(text: str, language: Language) -> list[Finding]:
     return found
 
 
+def _address_from(text: str, start: int, stops: re.Pattern | None) -> Finding | None:
+    """The address that begins at `start`, to its PIN code or else to a stop word or the end of
+    the paragraph."""
+    window = text[start : start + MAX_ADDRESS]
+    blank = _BLANK_LINE.search(window)
+    limit = blank.start() if blank else len(window)
+    pin = _PIN.search(window, 0, limit)
+    stop = stops.search(window, 0, limit) if stops else None
+    # A stop word before the PIN code ends it: the PIN code is someone else's.
+    if pin and not (stop and stop.start() < pin.start()):
+        end = pin.end()
+    else:
+        end = stop.start() if stop else limit
+    address = window[:end].rstrip(" ,;.\n\t")
+    return _finding(Kind.ADDRESS, start, start + len(address)) if address else None
+
+
 def _addresses(text: str, language: Language) -> list[Finding]:
     triggers, stops = _phrases(language.address_triggers), _phrases(language.address_stops)
     found = []
     for trigger in triggers.finditer(text) if triggers else ():
         start = trigger.end() + len(re.match(_SEPARATOR, text[trigger.end() :]).group())
-        window = text[start : start + MAX_ADDRESS]
-        blank = _BLANK_LINE.search(window)
-        limit = blank.start() if blank else len(window)
-        pin = _PIN.search(window, 0, limit)
-        stop = stops.search(window, 0, limit) if stops else None
-        # A stop word before the PIN code ends it: the PIN code is someone else's.
-        if pin and not (stop and stop.start() < pin.start()):
-            end = pin.end()
-        else:
-            end = stop.start() if stop else limit
-        address = window[:end].rstrip(" ,;.\n\t")
-        if address:
-            found.append(_finding(Kind.ADDRESS, start, start + len(address)))
+        if address := _address_from(text, start, stops):
+            found.append(address)
+    # "Lakshmikanth Gowda, S/o. Thimmegowda, No. 95/7, ..." has no "residing at": the address
+    # follows the father's name after a comma, and starts with a house word.
+    starts = _phrases(language.address_starts)
+    for name in _names(text, language, relations_only=True) if starts else ():
+        after = re.match(r"\s*,\s*", text[name.end :])
+        begin = name.end + after.end() if after else None
+        if begin and starts.match(text, begin) and (address := _address_from(text, begin, stops)):
+            found.append(address)
     return found

@@ -19,3 +19,13 @@ def gliner(models):
     from padpp.privacy.detectors.gliner_names import load_gliner
 
     return load_gliner(models)
+
+
+@pytest.fixture(scope="session")
+def finder(models):
+    """The finder the service builds, with the winning detectors loaded."""
+    from padpp.privacy.finder import build_finder
+
+    built = build_finder(models)
+    assert built.ready
+    return built

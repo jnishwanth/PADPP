@@ -102,6 +102,20 @@ def test_a_name_stops_at_a_comma_a_digit_or_a_lower_case_word():
     assert [t for _, t in values(ContextDetector(), text)] == ["Muthu Kumar Rao", "Meena Devi"]
 
 
+def test_an_address_after_a_relative_s_name_is_found_though_nothing_says_residing():
+    text = (
+        "1. Lakshmikanth Gowda, S/o. Thimmegowda, No. 95/7, Thendral Nagar, Omalur, Salem - 636455"
+    )
+    found = values(ContextDetector(), text)
+    assert (Kind.ADDRESS, "No. 95/7, Thendral Nagar, Omalur, Salem - 636455") in found
+    assert (Kind.PERSON, "Thimmegowda") in found
+
+
+def test_a_name_followed_by_a_comma_and_a_plain_word_is_not_followed_by_an_address():
+    found = values(ContextDetector(), "S/o. Thimmegowda, a farmer, No. 95/7 Salem - 636455")
+    assert not [f for f in found if f[0] is Kind.ADDRESS]
+
+
 def test_an_address_without_a_pin_code_ends_at_a_stop_word_or_the_end_of_the_paragraph():
     text = "residing at 5 Gandhi Road, Erode, hereinafter called\n\nresiding at 7 Nehru Road, Salem"
     assert [t for _, t in values(ContextDetector(), text)] == [

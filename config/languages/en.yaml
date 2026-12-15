@@ -304,3 +304,12 @@ address_stops:
   - holding
   - aged
   - who
+
+# Words that begin an address when one follows a name and a comma: "S/o. Thimmegowda, No. 95/7, ...".
+# "no" is in quotes because YAML would otherwise read it as false.
+address_starts:
+  - "no"
+  - flat
+  - door
+  - plot
+  - h.no

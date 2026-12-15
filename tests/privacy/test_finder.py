@@ -229,3 +229,101 @@ def test_a_finder_hides_the_same_characters_as_its_detectors_together_would():
     assert union <= covered
     # What it adds is what no detector explained: nothing here, the amounts being short.
     assert covered == union
+
+
+# ---- With the real models (skipped when they are not in the models folder) ----
+
+
+def test_a_missing_model_means_not_ready(tmp_path):
+    from padpp.privacy.finder import build_finder
+
+    nothing = build_finder(models=tmp_path)
+    assert not nothing.ready
+    # What needs no model still works.
+    assert hidden("Consumer No: 6049318275", nothing) == ["6049318275"]
+
+
+def test_a_model_folder_without_the_finished_mark_is_not_used(tmp_path):
+    from padpp.privacy.finder import build_finder
+    from padpp.setup_models import GLINER_FOLDER, SPACY_FOLDER
+
+    for name in (GLINER_FOLDER, SPACY_FOLDER):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "half").write_bytes(b"x")
+    assert not build_finder(models=tmp_path).ready
+
+
+def test_known_value_is_hidden_everywhere_including_parts(finder):
+    t = "Paid by MURUGAN SELVARAJ. Murugan signed."
+    assert hidden(t, finder, known=[(Kind.PERSON, "Murugan Selvaraj")]) == [
+        "MURUGAN SELVARAJ",
+        "Murugan",
+    ]
+
+
+def test_name_split_across_lines_is_fully_hidden(finder):
+    t = "sold to Bapurao\nGaikwad on the west"
+    assert hidden(t, finder) == ["Bapurao\nGaikwad"]
+
+
+def test_unexplained_long_numbers_and_codes_are_hidden_with_the_real_finder(finder):
+    t = "Ref 88123456 and TNRC88A1245 paid 1,905.60 on 15-11-2026"
+    assert hidden(t, finder, allowed=frozenset({"190560", "15112026"})) == [
+        "88123456",
+        "TNRC88A1245",
+    ]
+
+
+def document_text(template: str, seed: int):
+    """The text of a generated document as the service reads it, and its answers."""
+    from benchmarks.pii_corpus import read_text
+    from synthetic.generate import draw
+
+    data, truth = draw(template, seed)
+    return read_text(template, data)[0], truth
+
+
+def share_hidden(text: str, finder, truth, kind: Kind) -> float:
+    """The share of the places a value of this kind is printed whose every long word is hidden."""
+    from benchmarks.pii_corpus import MIN_LENGTH, locate, words_of
+
+    covered = bytearray(len(text))
+    for found in finder.find(text):
+        covered[found.start : found.end] = b"\1" * (found.end - found.start)
+    words = words_of(text)
+    places = [spans for k, value in truth.pii if k == kind.value for spans in locate(words, value)]
+    assert places, "the text prints no value of this kind, so this proves nothing"
+    ok = 0
+    for spans in places:
+        long = [s for s in spans if s[1] - s[0] >= MIN_LENGTH] or spans
+        ok += all(all(covered[a:b]) for a, b in long)
+    return ok / len(places)
+
+
+def test_long_text_keeps_its_names(finder):
+    from synthetic.generate import make
+
+    sample = make("deed_multi_scan", 1)
+    text, truth = document_text("deed_multi_scan", 1)
+    assert sample.truth.pii == truth.pii
+    assert share_hidden(text, finder, truth, Kind.PERSON) >= 0.95
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+@pytest.mark.parametrize(
+    "template",
+    [
+        "bill_bescom",
+        "bill_tangedco",
+        "bill_tangedco_scan",
+        "deed_simple",
+        "deed_multi_scan",
+        "deed_injection",
+        "table_customers",
+    ],
+)
+def test_every_address_in_a_document_is_fully_hidden(finder, template, seed):
+    """Seed 1 of each template is the file in samples/, read before it is scanned. Side-by-side
+    address boxes stay as separate lines on the page, with another box's words between them."""
+    text, truth = document_text(template, seed)
+    assert share_hidden(text, finder, truth, Kind.ADDRESS) == 1.0
