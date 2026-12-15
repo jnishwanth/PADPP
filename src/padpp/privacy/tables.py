@@ -7,20 +7,58 @@ back to the cell it is in. Two steps use that:
 - `hide_found_columns`: a column whose cells the finder found to be, whole, personal data (a
   column of names under the heading "ref1") is personal, and is emptied.
 - `hide_in_table`: whatever else the finder found in a cell is replaced there.
+
+A name model reads the table's text as one text and can read two cells as one ID:
+"1027<tab>2450.00" (Units, Amount Due) as an Aadhaar. So a model's ID that runs over the edge of
+a cell is cut at the edges, and each piece is kept only if it has that ID's shape on its own
+(`_by_cell`). A name, an address, or anything another layer found is kept whole.
 """
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
 
-from padpp.models import Field, Finding, Sensitivity, Table
+from padpp.models import Field, Finding, Kind, Sensitivity, Source, Table
 from padpp.privacy.neutralise import neutralise
 from padpp.privacy.redaction import RedactionRules
 from padpp.privacy.searched import Searched, check
 from padpp.privacy.sensitivity import NOT_PERSONAL
 from padpp.privacy.tokens import TokenBook
 from padpp.results import Shown
+from padpp.values.ids import find_ids
+
+# The kinds whose shape the ID rules know (values/ids.py), so a piece can be checked on its own.
+_SHAPED = {Kind.AADHAAR, Kind.PAN, Kind.PHONE, Kind.IFSC, Kind.EMAIL, Kind.GSTIN}
+
+
+def _by_cell(findings: Sequence[Finding], table: Table, offset: int) -> list[Finding]:
+    """The findings, with each model's ID that runs over the edge of a cell cut into its pieces,
+    keeping only the pieces that have that ID's shape on their own."""
+    spans = list(table.cell_spans(offset))
+    starts = [start for _, _, start, _ in spans]
+    cells = [table.columns, *table.rows]
+    kept = []
+    for finding in findings:
+        if finding.layer is not Source.local_model or finding.kind not in _SHAPED:
+            kept.append(finding)
+            continue
+        first = max(bisect_right(starts, finding.start) - 1, 0)
+        touched = []
+        for row, column, start, end in spans[first:]:
+            if start >= finding.end:
+                break
+            if end > finding.start:
+                touched.append((row, column, start, end))
+        if len(touched) <= 1:
+            kept.append(finding)
+            continue
+        for row, column, start, end in touched:
+            a, b = max(finding.start, start), min(finding.end, end)
+            piece = cells[row][column][a - start : b - start]
+            if any(found.kind is finding.kind for found in find_ids(piece)):
+                kept.append(replace(finding, start=a, end=b))
+    return kept
 
 
 class _Found:
@@ -48,7 +86,7 @@ def hide_found_columns(
     columns, rows = fields.get("columns"), fields.get("rows")
     if columns is None or rows is None or columns.value is None or rows.value is None:
         return fields
-    found = _Found(findings)
+    found = _Found(_by_cell(findings, table, offset))
     filled: Counter[int] = Counter()
     whole: dict[int, Counter] = {}
     for row, column, start, end in table.cell_spans(offset):
@@ -112,7 +150,7 @@ def hide_in_table(
         raise ValueError("the table and its result differ in shape")  # fail closed
 
     text = neutralise(text)
-    found = _Found(searched.findings)
+    found = _Found(_by_cell(searched.findings, table, offset))
     for row, column, start, end in table.cell_spans(offset):
         if grid[row][column] is None:
             continue

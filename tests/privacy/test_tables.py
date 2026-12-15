@@ -201,3 +201,37 @@ def test_cells_of_a_text_column_are_blank_when_the_search_was_not_complete():
         table, text, 0, shown, searched, TokenBook("d1"), rules, Sensitivity.INTERNAL
     )
     assert out["rows"].value == [["1", None, "10.50"]]
+
+
+# ---- A model's ID that runs over the edge of a cell ----
+# Chitragupta read "1027<tab>2450.00" (Units, Amount Due) as one Aadhaar, so both cells showed an
+# Aadhaar's mask. A piece of such a finding is hidden only if it has that ID's shape on its own.
+
+
+def model_finding(kind: Kind, start: int, end: int) -> Finding:
+    return Finding(kind, start, end, Source.local_model, 0.9)
+
+
+def across(table: Table, first: tuple[int, int], last: tuple[int, int]) -> tuple[int, int]:
+    spans = {(r, c): (a, b) for r, c, a, b in table.cell_spans()}
+    return spans[first][0], spans[last][1]
+
+
+@pytest.mark.parametrize("kind", [Kind.AADHAAR, Kind.PHONE])
+def test_a_models_id_across_two_number_cells_leaves_both_numbers(kind):
+    table = Table(["Units", "Amount Due"], [["1027", "2450.00"]])
+    out, _ = hidden(table, [model_finding(kind, *across(table, (1, 0), (1, 1)))])
+    assert out["rows"].value == [["1027", "2450.00"]]
+
+
+def test_a_real_id_in_its_cell_stays_hidden_when_the_models_finding_spills_over():
+    table = Table(["Aadhaar", "Units"], [["4821 7736 1094", "12"]])
+    out, _ = hidden(table, [model_finding(Kind.AADHAAR, *across(table, (1, 0), (1, 1)))])
+    [[aadhaar, units]] = out["rows"].value
+    assert "4821" not in aadhaar and "7736" not in aadhaar and units == "12"
+
+
+def test_a_models_name_across_two_cells_still_hides_both_parts():
+    table = Table(["a", "b"], [["Ravi", "Kumar"]])
+    out, _ = hidden(table, [model_finding(Kind.PERSON, *across(table, (1, 0), (1, 1)))])
+    assert out["rows"].value == [["<PERSON_1>", "<PERSON_1>"]]

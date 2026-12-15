@@ -1485,3 +1485,12 @@ pass the new argument, which broke the stand-in finders in tests/privacy/test_ta
 tests/privacy/test_cleaner.py (6 table tests failed). My related-test run for 3a had not
 included all of tests/privacy; caught while starting group D. Now the argument is passed only
 for a notice, so a finder with the old signature still works. No test changed.
+Fix 3c proved: `--change 24a58b2` with tests/privacy/test_tables.py.
+
+**Fix 4: a model's ID that runs over the edge of a spreadsheet cell is cut there.** The Units
+column showed Aadhaar masks in 9 of 19 rows. The column's kind and type were right; Chitragupta
+read "1027<tab>2450.00" (Units, Amount Due) as one AADHAAR, or as a PHONE, and every touched
+cell got the mask. `_by_cell` in privacy/tables.py cuts a model's finding of a shaped ID kind at
+cell edges and keeps a piece only if `find_ids` sees that kind in it alone. Names, addresses and
+other layers are untouched. Used by both `hide_found_columns` and `hide_in_table`. Tests: four
+in tests/privacy/test_tables.py (three failed first; the name test guards what is kept).

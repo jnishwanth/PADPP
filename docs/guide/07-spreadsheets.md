@@ -31,3 +31,13 @@ uv run pytest tests/readers/test_tables.py tests/doctypes/test_structured.py tes
 - **Why not hide every cell the finder found, and nothing else?** One missed name would then show. A whole column is hidden when the heading or most of the values say so.
 - **What about a second sheet?** Only the first sheet is read, and only it is shown.
 - **What is left open?** A file with no delimiter is read as a one-column CSV only if every line is short (200 characters) and holds no comma, semicolon, tab or bar. Names in a notes column need the models.
+
+## When a model reads two cells as one ID (16 Dec 2026)
+
+On the Mac, with the real models, the Units column of the customer sheet showed Aadhaar masks ("XXXX-XXXX-XXXX") in some rows. The column itself was judged correctly. The cause was Chitragupta: it reads the table as one text and took "1027", a tab, and "2450.00" (Units, then Amount Due) to be one Aadhaar, or one phone number. Every cell such a finding touches is masked.
+
+Now, in `src/padpp/privacy/tables.py`, a model's ID (Aadhaar, PAN, phone, IFSC, email, GSTIN) that runs over the edge of a cell is cut at the edges. Each piece stays hidden only if it has that ID's shape on its own, checked by the same rules as the ID layer (`values/ids.py`). A real Aadhaar in its own cell is still hidden, even when the model's finding spills into the next cell. A name or an address that crosses cells is still hidden whole, and so is anything the ID rules or the context words found.
+
+Open first: `_by_cell` in `src/padpp/privacy/tables.py`, and the last four tests in `tests/privacy/test_tables.py`.
+
+**What the panel might ask: could this let a real ID through?** Only if an ID were split across two cells, and neither piece had an ID's shape. A spreadsheet keeps one value per cell, and an ID column is also judged by its values (`values/ids.py`), which hides the whole column.
