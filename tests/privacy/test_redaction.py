@@ -151,3 +151,7 @@ def test_mask_keeps_at_most_the_last_four_of_an_id_and_nothing_of_a_name(kind, v
 def test_a_value_too_short_to_hide_part_of_is_masked_whole():
     assert RedactionRules.mask(Kind.PAN, "ABC12") == "XXXXX"
     assert RedactionRules.mask(Kind.CONSUMER_NO, "1234567") == "XXXXXXX"
+
+
+def test_a_rule_made_without_a_vault_setting_masks_in_the_vault():
+    assert Rule("token", "token").vault == "mask"

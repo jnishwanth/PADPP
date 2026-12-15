@@ -174,3 +174,41 @@ def test_saving_for_one_document_leaves_the_others_alone(setup, vault):
     vault.save(b, Sensitivity.CONFIDENTIAL)
     vault.save(a, Sensitivity.CONFIDENTIAL)
     assert vault.load("d2") == {tb: "Basavaraj"}
+
+
+@pytest.mark.parametrize("kind", [Kind.NUMBER, Kind.CODE])
+@pytest.mark.parametrize("written", ["4821 7736 1094", "482177361094", "4821-7736-1094"])
+def test_a_twelve_digit_value_a_detector_called_a_number_is_kept_masked(
+    setup, vault, kind, written
+):
+    # A detector may label an Aadhaar as NUMBER or CODE; the vault must not trust the label.
+    b = TokenBook("d1")
+    t = b.token_for(kind, written)
+    vault.save(b, Sensitivity.RESTRICTED)
+    assert vault.load("d1")[t] == "XXXX-XXXX-1094"
+
+
+def test_a_number_that_is_not_twelve_digits_is_kept_as_it_is(setup, vault):
+    b = TokenBook("d1")
+    t = b.token_for(Kind.NUMBER, "9876543210")
+    vault.save(b, Sensitivity.RESTRICTED)
+    assert vault.load("d1")[t] == "9876543210"
+
+
+def test_the_kind_of_an_entry_cannot_be_changed_in_the_database(setup, vault, db):
+    b = TokenBook("d1")
+    b.token_for(Kind.PAN, "ABCDE5678F")
+    vault.save(b, Sensitivity.RESTRICTED)
+    with closing(db.connect()) as conn, conn:
+        conn.execute("UPDATE vault SET kind = 'EMAIL'")
+    with pytest.raises(InvalidTag):
+        vault.load("d1")
+
+
+def test_a_value_that_is_not_valid_text_is_refused_without_quoting_it(setup, vault):
+    b = TokenBook("d1")
+    b.token_for(Kind.PERSON, "Murugan\udcff Selvaraj")
+    with pytest.raises(ValueError) as caught:
+        vault.save(b, Sensitivity.CONFIDENTIAL)
+    error = caught.value
+    assert "Murugan" not in str(error) and error.__context__ is None and error.__cause__ is None

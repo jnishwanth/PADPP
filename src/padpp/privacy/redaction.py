@@ -26,7 +26,7 @@ class RulesFileError(ValueError):
 class Rule:
     llm: str
     output: str
-    vault: str = "full"
+    vault: str = "mask"  # an unset rule keeps less, never more
 
 
 STRICTEST = Rule(llm="remove", output="remove", vault="mask")
