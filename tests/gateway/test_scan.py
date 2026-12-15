@@ -173,3 +173,8 @@ def test_a_town_in_a_short_piece_of_address_is_not_a_street():
     # the town again as the name of its section office, which is not a leak.
     text = clean_text(originals={"<ADDRESS_1>": (Kind.ADDRESS, "PERUNDURAI, ERODE - 638052")})
     assert scan_prompt("Section  PERUNDURAI   Name <ADDRESS_1>", text) == []
+
+
+@pytest.mark.parametrize("number", ["3120 - 4550", "3120 – 4550", "3120-4550", "3120_4550"])
+def test_a_long_number_in_groups_joined_by_a_dash_is_one_number(number):
+    assert reasons(f"Pay {number} here", clean_text(originals={})) == {"long_number"}

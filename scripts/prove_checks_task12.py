@@ -202,12 +202,69 @@ CHECKS = [
     Check(
         "scan: spaces and dashes inside an ID",
         SC,
-        '_ID_SEP = r"[ \\-./]"',
+        '_ID_SEP = r"[ \\-./_\\n\\r]"',
         '_ID_SEP = r"[/]"',
         (
             f"{TS}::test_id_shapes_are_found_loosely",
             f"{TG}::test_scan_blocks_anything_the_detectors_missed",
         ),
+    ),
+    Check(
+        "separators: the ID detector reads every dash and invisible break",
+        "src/padpp/values/ids.py",
+        "plain = plain_separators(to_ascii_digits(text), keep_length=True)",
+        "plain = to_ascii_digits(text)",
+        (
+            "tests/values/test_ids.py::test_an_aadhaar_with_a_unicode_or_invisible_separator_is_found_whole",
+        ),
+    ),
+    Check(
+        "separators: the safety net reads every dash and invisible break",
+        "src/padpp/privacy/leftovers.py",
+        "printed, text = text, plain_separators(text, keep_length=True)",
+        "printed, text = text, text",
+        (
+            "tests/privacy/test_finder.py::test_the_safety_net_reads_a_number_with_any_dash_or_an_invisible_break_as_one",
+        ),
+    ),
+    Check(
+        "separators: the safety net allows a value as printed",
+        "src/padpp/privacy/leftovers.py",
+        " or printed[match.start() : match.end()] in allowed",
+        "",
+        (
+            "tests/privacy/test_leftovers.py::test_a_value_allowed_as_printed_with_an_en_dash_is_still_left_alone",
+        ),
+    ),
+    Check(
+        "separators: the safety net joins groups by a dash",
+        "src/padpp/privacy/leftovers.py",
+        "(?:(?: ?[\\-_] ?| )\\d{3,5})+",
+        "(?: \\d{3,5})+",
+        (
+            "tests/privacy/test_finder.py::test_the_safety_net_reads_a_number_with_any_dash_or_an_invisible_break_as_one",
+        ),
+    ),
+    Check(
+        "separators: the scan reads every dash and invisible break",
+        SC,
+        'plain_separators(unicodedata.normalize("NFKC", words))',
+        'unicodedata.normalize("NFKC", words)',
+        (f"{TG}::test_an_id_with_any_separator_is_never_sent",),
+    ),
+    Check(
+        "separators: an Aadhaar in pairs or one digit to a box",
+        SC,
+        "|{_D}{{2}}(?:{_1_TO_3}{_D}{{2}}){{5}}|{_D}(?:{_1_TO_3}{_D}){{11}}",
+        "",
+        (f"{TG}::test_an_id_with_any_separator_is_never_sent",),
+    ),
+    Check(
+        "separators: the scan joins number groups by a dash",
+        SC,
+        r'_NUMBER = re.compile(r"\d{3,5}(?:(?: ?[\-_] ?| )\d{3,5})+',
+        r'_NUMBER = re.compile(r"\d{3,5}(?:(?: )\d{3,5})+',
+        (f"{TS}::test_a_long_number_in_groups_joined_by_a_dash_is_one_number",),
     ),
     Check(
         "scan: an ID shape needs real digits",
@@ -246,8 +303,8 @@ CHECKS = [
     Check(
         "scan: digits of any script",
         SC,
-        'return to_ascii_digits(unicodedata.normalize("NFKC", words).casefold())',
-        'return unicodedata.normalize("NFKC", words).casefold()',
+        'return to_ascii_digits(plain_separators(unicodedata.normalize("NFKC", words)).casefold())',
+        'return plain_separators(unicodedata.normalize("NFKC", words)).casefold()',
         (f"{TS}::test_digits_of_any_script_are_read_as_digits",),
     ),
     # ---- Replies ----
