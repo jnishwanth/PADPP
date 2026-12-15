@@ -26,7 +26,15 @@ def is_genuine(thing: object) -> bool:
 
 
 class CleanText:
-    __slots__ = ("__weakref__", "_allowed", "_confirmed", "_originals", "_text", "_tokens")
+    __slots__ = (
+        "__weakref__",
+        "_allowed",
+        "_confirmed",
+        "_originals",
+        "_spellings",
+        "_text",
+        "_tokens",
+    )
 
     def __init__(
         self,
@@ -35,6 +43,7 @@ class CleanText:
         allowed_numbers: frozenset[str],
         confirmed_public: bool,
         originals: Mapping[str, tuple[Kind, str]],
+        spellings: Mapping[str, tuple[str, ...]] | None = None,
         *,
         _mint: object = None,
     ):
@@ -46,6 +55,11 @@ class CleanText:
         put(self, "_allowed", frozenset(allowed_numbers))
         put(self, "_confirmed", confirmed_public)
         put(self, "_originals", MappingProxyType(dict(originals)))
+        put(
+            self,
+            "_spellings",
+            MappingProxyType({token: tuple(each) for token, each in (spellings or {}).items()}),
+        )
         _MADE.add(self)
 
     def __init_subclass__(cls, **kwargs):
@@ -74,6 +88,13 @@ class CleanText:
     def originals(self) -> Mapping[str, tuple[Kind, str]]:
         """Token -> (kind, value). Only for the scan of a prompt. Never print or save it."""
         return self._originals
+
+    @property
+    def spellings(self) -> Mapping[str, tuple[str, ...]]:
+        """Token -> every way the value was printed in the text, as it was printed. One person
+        is "Murugan Selvaraj" and "MURUGAN SELVARAJ", and the gateway's last scan must look for
+        both. Never print or save it."""
+        return self._spellings
 
     def __setattr__(self, name, value):
         raise AttributeError("a CleanText cannot be changed")

@@ -508,3 +508,35 @@ def test_allowing_the_digits_of_an_id_does_not_unhide_it(clean_it, number):
     digits = "".join(c for c in number if c.isdigit()) or number
     done = clean_it(f"Ref {number} end", known=[], allowed=frozenset({digits, number}))
     assert number not in done.text and "".join(number.split()) not in done.text.replace(" ", "")
+
+
+# ---- Every spelling that was hidden is kept for the gateway's last scan ----
+
+
+def test_every_spelling_hidden_under_a_token_is_kept(clean_it):
+    done = clean_it("Murugan Selvaraj signs. MURUGAN SELVARAJ agrees.")
+    [token] = done.tokens
+    assert done.originals[token][1] == "Murugan Selvaraj"
+    assert set(done.spellings[token]) >= {"Murugan Selvaraj", "MURUGAN SELVARAJ"}
+
+
+def test_spellings_are_read_only_and_never_shown(clean_it):
+    done = clean_it("Murugan Selvaraj signs. MURUGAN SELVARAJ agrees.")
+    with pytest.raises(TypeError):
+        done.spellings["<PERSON_1>"] = ("x",)
+    assert "SELVARAJ" not in repr(done) and "SELVARAJ" not in str(done)
+
+
+def test_a_public_notice_has_no_spellings():
+    text = "The office is closed."
+    assert dict(confirm_public(text, searched(text)).spellings) == {}
+
+
+def test_cleaning_a_thousand_findings_asks_the_book_once(rules, monkeypatch):
+    # The book rebuilt its table of originals for every finding: quadratic on a spreadsheet.
+    book, calls = TokenBook("d"), []
+    real = book.originals
+    monkeypatch.setattr(book, "originals", lambda: calls.append(1) or real())
+    text = " ".join(f"{n:012d}" for n in range(1000, 2000))
+    clean(text, searched(text), book, rules, Sensitivity.CONFIDENTIAL, frozenset())
+    assert len(calls) == 1

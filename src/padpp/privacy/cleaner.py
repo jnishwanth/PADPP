@@ -46,21 +46,31 @@ def clean(
     text = neutralise(text)
     found = _in_order(text, list(searched.findings))
     hidden = []  # (finding, what is shown, token or None)
-    originals = {}
+    spellings: dict[str, list[str]] = {}
     for finding in found:
         kind, value = finding.kind, text[finding.start : finding.end]
         token = book.token_for(kind, value)
-        originals[token] = book.originals()[token]
+        if value not in spellings.setdefault(token, []):
+            spellings[token].append(value)
         how = rules.rule(kind, sensitivity).llm
         shown = {"token": token, "mask": rules.mask(kind, value), "remove": ""}[how]
         hidden.append((finding, shown, token if how == "token" else None))
 
+    # Asked once: the book makes a new table each time.
+    first = book.originals()
+    originals = {token: first[token] for token in spellings}
     tokens: set[str] = set()
     parts = []
     for start, end in _windows(len(text), found, spans):
         parts.append(_render(text, start, end, hidden, tokens))
     return CleanText(
-        JOIN.join(parts), frozenset(tokens), frozenset(allowed), False, originals, _mint=_MINT
+        JOIN.join(parts),
+        frozenset(tokens),
+        frozenset(allowed),
+        False,
+        originals,
+        {token: tuple(each) for token, each in spellings.items()},
+        _mint=_MINT,
     )
 
 
