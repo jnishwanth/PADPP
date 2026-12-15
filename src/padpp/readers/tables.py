@@ -19,6 +19,13 @@ from padpp.readers.base import ReadError
 from padpp.readers.limits import Limits
 
 MAX_ROWS = 10_000
+# What a real spreadsheet never reaches, and a small hostile file would: a header of thousands
+# of columns padded over every row, a cell of a megabyte, or 20 MB of dense text.
+MAX_COLUMNS = 200
+MAX_CELL = 10_000  # characters in one cell
+MAX_TEXT = 5_000_000  # characters in all the cells; rows beyond it are dropped and flagged
+# A number whose exponent is larger is kept as it was written, not spelt out in digits.
+_MAX_EXPONENT = 30
 # The same order sniff uses: the first of these that splits the heading line wins.
 _DELIMITERS = ",;\t|"
 
@@ -28,61 +35,76 @@ def read_table(
     file_type: str,
     max_rows: int = MAX_ROWS,
     max_unpacked_bytes: int = Limits().max_unpacked_bytes,
+    max_columns: int = MAX_COLUMNS,
 ) -> Table:
-    """`file_type` is what `sniff` said: csv, xlsx or json. Rows beyond `max_rows` are dropped
-    and `truncated` says so. Errors are codes only: a library's message may quote a cell."""
+    """`file_type` is what `sniff` said: csv, xlsx or json. Rows beyond `max_rows` or `MAX_TEXT`
+    characters are dropped and `truncated` says so. More than `max_columns` columns, or a cell
+    longer than `MAX_CELL`, is `too_large`. Errors are codes only: a library's message may
+    quote a cell."""
     try:
         if file_type == "csv":
             lines = _csv_lines(data)
         elif file_type == "json":
             lines = _json_lines(data)
         elif file_type == "xlsx":
-            lines = _xlsx_lines(data, max_unpacked_bytes)
+            lines = _xlsx_lines(data, max_unpacked_bytes, max_columns)
         else:
             raise ReadError("unsupported_type")
-        return _table(lines, max_rows)
+        return _table(lines, max_rows, max_columns)
     except ReadError:
         raise
     except Exception:  # noqa: BLE001 - a library may raise anything, and says too much
         raise ReadError("damaged_file") from None
 
 
-def _table(lines, max_rows: int) -> Table:
+def _table(lines, max_rows: int, max_columns: int) -> Table:
     """The first line with something in it is the headings, and each line after it a row."""
     columns: list[str] | None = None
     rows: list[list[str]] = []
-    truncated = False
+    truncated, characters = False, 0
     for line in lines:
+        if columns is not None:
+            line = line[: len(columns)]  # cells past the last heading are dropped, never shown
         cells = [_clean(cell) for cell in line]
         if not any(cells):
             continue
         if columns is None:
+            while not cells[-1]:
+                cells.pop()  # a blank heading at the very end is not a column
+            if len(cells) > max_columns:
+                raise ReadError("too_large")
             columns = _names(cells)
-        elif len(rows) == max_rows:
-            truncated = True
-            break
+            characters = sum(map(len, columns))
         else:
-            # A row is as wide as the headings: a short one is padded, and cells past the last
-            # heading are dropped, which loses them and so never shows them.
-            rows.append((cells + [""] * len(columns))[: len(columns)])
+            characters += sum(map(len, cells))
+            if len(rows) == max_rows or characters > MAX_TEXT:
+                truncated = True
+                break
+            rows.append(cells + [""] * (len(columns) - len(cells)))
     if columns is None or not rows:
         raise ReadError("empty_document")
     return Table(columns, rows, truncated)
 
 
 def _clean(cell: object) -> str:
-    return " ".join(_text(cell).split())  # no tab or line break: the cell must fit one place
+    text = _text(cell)
+    if len(text) > MAX_CELL:
+        raise ReadError("too_large")
+    return " ".join(text.split())  # no tab or line break: the cell must fit one place
 
 
 def _names(cells: list[str]) -> list[str]:
     """Headings that are never blank and never repeat, so each column can be told by its name."""
+    taken: set[str] = set()
+    copies: dict[str, int] = {}
     names: list[str] = []
     for number, name in enumerate(cells, 1):
         name = name or f"Column {number}"
-        original, copy = name, 1
-        while name in names:
-            copy += 1
-            name = f"{original} ({copy})"
+        original = name
+        while name in taken:
+            copies[original] = copies.get(original, 1) + 1
+            name = f"{original} ({copies[original]})"
+        taken.add(name)
         names.append(name)
     return names
 
@@ -101,7 +123,9 @@ def _text(value: object) -> str:
         # repr is the shortest text that gives the float back, which is what was written.
         value = Decimal(repr(value))
     if isinstance(value, Decimal):
-        return format(value.normalize(), "f") if value.is_finite() else str(value)
+        if not value.is_finite() or abs(value.adjusted()) > _MAX_EXPONENT:
+            return str(value)  # 1E+999990 as written: expanding it would make a megabyte
+        return format(value.normalize(), "f")
     if isinstance(value, dict | list):
         return json.dumps(value, ensure_ascii=False)
     return str(value)
@@ -127,7 +151,7 @@ def _json_lines(data: bytes):
         yield [row.get(column) for column in columns]
 
 
-def _xlsx_lines(data: bytes, max_unpacked_bytes: int):
+def _xlsx_lines(data: bytes, max_unpacked_bytes: int, max_columns: int):
     # A zip can be tiny and unpack to gigabytes, so the unpacked size is checked first.
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         if sum(info.file_size for info in archive.infolist()) > max_unpacked_bytes:
@@ -135,6 +159,8 @@ def _xlsx_lines(data: bytes, max_unpacked_bytes: int):
     # data_only: a formula gives the value Excel last worked out. Only the first sheet is read.
     book = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     try:
-        yield from book.worksheets[0].iter_rows(values_only=True)
+        # One column more than allowed, so that a header that wide is seen and refused, while a cell
+        # at XFD1 is never padded across 10,000 rows.
+        yield from book.worksheets[0].iter_rows(max_col=max_columns + 1, values_only=True)
     finally:
         book.close()

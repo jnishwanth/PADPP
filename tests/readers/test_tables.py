@@ -115,3 +115,64 @@ def test_the_table_text_has_a_cell_at_each_offset():
     for row, column, start, end in doc.table.cell_spans(doc.table_offset):
         cell = ([doc.table.columns, *doc.table.rows])[row][column]
         assert doc.text[start:end] == cell
+
+
+# ---- bounds: a small file must not stall or exhaust the worker ----
+
+from padpp.readers.tables import MAX_CELL, MAX_COLUMNS, MAX_TEXT
+
+
+def test_duplicate_headings_are_named_in_linear_time():
+    import time
+
+    started = time.monotonic()
+    table = read_table(("a," * 20_000 + "a\n" + "1\n").encode(), "csv", max_columns=30_000)
+    assert len(set(table.columns)) == 20_001
+    assert time.monotonic() - started < 5
+
+
+def test_too_many_columns_are_refused_before_any_row_is_padded():
+    with pytest.raises(ReadError) as caught:
+        read_table((",".join("c" * 1 for _ in range(MAX_COLUMNS + 1)) + "\n1\n").encode(), "csv")
+    assert caught.value.code == "too_large"
+
+
+def test_an_excel_cell_far_to_the_right_is_not_padded_across_every_row():
+    book = openpyxl.Workbook()
+    book.active["A1"] = "a"
+    book.active["XFD1"] = "z"
+    book.active["A2"] = "1"
+    file = io.BytesIO()
+    book.save(file)
+    # Cells beyond the width limit are never read, so nothing is shown from them.
+    assert read_table(file.getvalue(), "xlsx").columns == ["a"]
+
+
+def test_an_excel_header_wider_than_the_limit_is_refused():
+    file = io.BytesIO()
+    book = openpyxl.Workbook()
+    book.active.append([f"c{n}" for n in range(MAX_COLUMNS + 1)])
+    book.active.append([1])
+    book.save(file)
+    with pytest.raises(ReadError) as caught:
+        read_table(file.getvalue(), "xlsx")
+    assert caught.value.code == "too_large"
+
+
+def test_one_huge_cell_is_refused():
+    with pytest.raises(ReadError) as caught:
+        read_table(b"a\n" + b"x" * (MAX_CELL + 1) + b"\n", "csv")
+    assert caught.value.code == "too_large"
+
+
+def test_a_huge_exponent_is_not_expanded_into_digits():
+    table = read_table(b'[{"a": 1e999990}, {"a": 1e-999990}]', "json")
+    assert all(len(row[0]) < 30 for row in table.rows)
+
+
+def test_total_text_is_bounded_and_flagged():
+    cell = "y" * 900
+    rows = "\n".join(f"{cell},{cell},{cell}" for _ in range(MAX_TEXT // 2700 + 50))
+    table = read_table(("a,b,c\n" + rows + "\n").encode(), "csv")
+    assert table.truncated
+    assert sum(len(c) for row in table.rows for c in row) <= MAX_TEXT
