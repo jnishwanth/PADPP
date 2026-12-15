@@ -880,3 +880,53 @@ A review found two Important problems and some smaller ones. One fix per commit,
 **Small:** the 411 reply has its tests (E). The comment in `worker.py` about the waits said three, there are two.
 
 **Not in scope, recorded:** `accept()` blocks the event loop (and the duplicate check depends on that: add a unique index on `(kind, fingerprint)` if it moves to a thread); a dead worker is not restarted and `/health` does not report it; `time_limit` does nothing off the main thread; the review's nits; and the PII-2 test stays as it is, under Task 14.
+
+## Task 15: Read scans, after a benchmark
+
+**Added**
+- `benchmarks/ocr_engines.py` with its rule written first (commit `d02eeab`, before any run), the three candidates in `benchmarks/candidates/ocr_{rapidocr,tesseract,doctr}.py`, and `benchmarks/results/ocr_engines.{md,json}`.
+- `src/padpp/readers/image_prep.py` (`straighten`, `upright`, `read_upright`), `ocr.py` (three tries with waits of 1 s and 2 s, one page read), `ocr_rapidocr.py` (the winner, English model, loaded from the models folder only), `page_images.py` (draws PDF pages at 300 dpi and opens pictures in a limited child process).
+- `src/padpp/setup_models.py`: new here, with only the OCR fetch (`fetch_ocr_models`, `ensure_models`). The two model files are pinned by release address and SHA-256. **Task 10 also creates this file, so the merge must combine the two `ensure_models` functions.**
+- `config/tools.yaml`: `ocr_engine: rapidocr`, `ocr_clean_up: true`. `load_tools` takes `models_folder`, `read_document` takes `sleep`, `build_services` passes `settings.models_folder` and `services.sleep`.
+- `Limits.max_page_pixels` (40 million dots). `sandbox.py` now has a reusable `Watch` (the time and memory watch) that the picture child shares with the PDF reader.
+- Pictures (PNG, JPEG) are read, and scan pages of a PDF are OCR'd page by page, so a mixed PDF is read in full.
+- Dependencies: RapidOCR, onnxruntime, numpy and Pillow are now service dependencies (numpy and Pillow were only in the `synthetic` group). docTR, pytesseract and PyMuPDF are in the `benchmarks` group.
+- Guide page `docs/guide/06-reading-scans.md`.
+
+**Benchmark result** (60 documents, 2,558 values, `scan` and `bad` levels): RapidOCR 98.1% with straightening (90.6% without); docTR 96.8% (90.4%); Tesseract **not run** (needs a system install, not installed without the owner's OK). The rule: within 2 points counts as tied, then no system install, then Indian languages, then speed. RapidOCR and docTR were tied on values and on installs, and RapidOCR supports Tamil and Telugu where docTR supports none, so **RapidOCR wins with straightening on**. A rerun with Tesseract is a single command once it is installed. The `bad` level exists in `synthetic/scans.py` already, so no change to the maker.
+
+**Weak numbers.** 48 of 2,558 values (1.9%) were still not read. Hindi and Marathi read 52% and 78% of the letters in the language test, Kannada the wrong letters: only English is switched on in the service. Seconds per page 1.24 (RapidOCR) and 2.21 (docTR) with straightening, against 0.5 to 0.7 s in the design document's earlier trial without it. A five-page scan end to end took 7.8 s, one scanned bill 2.1 s. The benchmark's own table-writing step crashed on the Tesseract row (different columns) after the numbers were saved. The `.md` was written from the saved `.json`, and `table_rows` now fixes it for the next run. The saved results state this.
+
+**Decisions**
+- Recognition runs in the worker, not in a child process. The picture is drawn and opened in a child (30 s, 1 GiB, JSON-and-bytes answers, no pickle), with a pixel cap and the 30-page cap checked before drawing. The job's 300 s limit covers recognition. A child per page would add about a second of model loading each time. Open: this is weaker than the PDF reader's isolation.
+- Straightening tries -5 to 5 degrees in 0.25 steps on an 800-dot copy, and leaves a page alone unless the best lean swings 15% more than none.
+- Turning: the other three turns are tried when the average confidence is under 0.8, **and also when most long words have tall boxes**. The brief had only the first rule. A page on its side read with confidence 0.99 (RapidOCR turns each line itself), so it was not turned, and the rules saw columns in the wrong order (the 270 degree EDGE-1 case failed). Recorded in the guide.
+- A scanned page that gives fewer than 20 letters and digits is empty (`is_scan`, no text), the same rule as for a PDF page.
+- Word positions from OCR are in dots of the page as it was read (after straightening and turning). Mapping them back to the original page for blacking-out is not built. Open.
+- Retry: three tries, waits 1 s and 2 s, inside the reading step. `ocr_failed` is a known code, so a failed job is not re-queued.
+- The angle classifier model is switched off (`use_cls: false`): our own turn step does the job, and it is one file less to pin.
+
+**Tests added**: `tests/readers/test_scans.py` (turned, tilted, JPEG, mixed PDF, five pages, positions, blank page, retries, unsupported language, no engine, only text-less pages OCR'd, nothing printed or logged, no network, library loggers silent), `test_upright.py`, `test_straighten.py`, `test_scan_limits.py` (a header claiming 60,000 by 60,000, a real 56-million-dot picture, the limit as given, a 194-inch page, 31 pages refused and 30 allowed, time and memory of the drawing child, the child is gone afterwards, the parent re-checks the child's sizes, a broken picture says only `damaged_file`), `test_ocr_models.py` (missing, changed and re-downloaded files), `test_tools.py` additions, one date-range test in `tests/doctypes/test_eb_bill.py`.
+
+**Tests changed (said here, as the rules ask)**
+- `tests/readers/test_document.py::test_pictures_are_not_read_yet` became `..._unsupported_when_no_ocr_engine_is_set`, and four tests about an unread scan page (`almost_no_text`, `picture_only_page`, `footer_of_punctuation`, `twenty_letters`) now use `replace(tools, ocr_engine=None)`. They described Task 9's behaviour "until Task 15". With an engine, those pages are read, which the new tests cover. The assertions are unchanged.
+- `@pending("Task 15")` removed from BILL-3, EDGE-1 (all five cases), EDGE-2 (three), REL-2 (two), and from the ING-1 PNG, JPG and scanned PDF cases (their task number 15 became 9) and the scanned bill in `NOT_READ_YET`. They pass with no assertion changed.
+- `test_a_turned_or_tilted_scan_is_still_read[270-0]` first failed: see the turn rule above.
+
+**TDD honesty.** The straighten tests were seen failing on the missing module before `image_prep.py` existed. I wrote `page_images.py` before running `test_scan_limits.py`; its first run then failed for a missing `max_page_pixels` and a malformed error message, which I fixed. The date-range and sideways fixes were test-first and failed for the stated reasons. The two proof gaps this leaves are covered by hand-made removals, below.
+
+**Fixes proved** (`scripts/prove_fix.py`, `PADPP_MODELS_FOLDER` set):
+| Change | Tests | Result |
+|---|---|---|
+| `466de4d` a billing period when OCR drops the spaces around the dash | `test_eb_bill.py::test_a_billing_period_is_read_whether_or_not_there_are_spaces_around_the_dash` | proved |
+| `34c8a85` turn a page read down the page | `test_upright.py::test_a_sideways_page_is_turned_even_when_ocr_is_sure_of_what_it_read`, `test_scans.py::test_turned_pages_are_read` | proved |
+| `fda84f0` limited child for pictures, `f5ec261` OCR and retries, `2a210ae` straightening | | **can't tell**: later commits changed the same lines, so they cannot be undone alone |
+
+For the three the script cannot undo, I removed each check by hand and saw its own test fail (then restored it): the picture pixel check, the parent's re-check of sizes, the PDF page-size check (needed a new test: the first one was also caught by the memory ceiling), the 30-page check, `TRIES = 3`, the wait between tries, the unchained error, the language check, the model fingerprint check (in the engine and in setup), the missing-file check, the logger silencing (needed its own test: the engine's log setting also hid the output), the straightening call, and the turn rule.
+
+**Left open**
+- Tesseract has not been measured. Re-run `benchmarks.ocr_engines` after `brew install tesseract tesseract-lang`.
+- Recognition is not in a child process (see above). Word positions are not mapped back to the original page.
+- The Indian-language models are not shipped. Page language is always `en`.
+- The OCR models must be in `PADPP_MODELS_FOLDER` before documents are read (`ensure_models`). `uv run padpp` does not call it yet (Task 10's startup step should). Until then a scan fails with `ocr_unavailable`.
+- Merge: `setup_models.py` (with Task 10), `docs/guide/README.md`, `pyproject.toml`/`uv.lock` (with Task 10's dependencies).
