@@ -23,6 +23,7 @@ from padpp.privacy.cleaner import (
 )
 from padpp.privacy.detectors.id_shapes import IdShapes
 from padpp.privacy.finder import PiiFinder
+from padpp.privacy.searched import Searched, search
 from padpp.privacy.tokens import TokenBook
 from tests.helpers import Blind
 
@@ -30,13 +31,21 @@ NAMES = [(Kind.PERSON, "Murugan Selvaraj"), (Kind.PERSON, "Lakshmi")]
 SRC = Path(__file__).resolve().parents[2] / "src" / "padpp"
 
 
+def searched(text, known=(), allowed=frozenset(), detectors=None, ready=True):
+    """The text searched by a small fake finder. `ready=False` is a finder that wants a model
+    it does not have."""
+    detectors = detectors or [IdShapes()]
+    required = [d.name for d in detectors] if ready else ["gliner"]
+    return search(PiiFinder(detectors, required=required), text, known=known, allowed=allowed)
+
+
 @pytest.fixture
 def clean_it(rules):
-    """Cleans a text the way the pipeline does: find with a fake finder, then clean."""
+    """Cleans a text the way the pipeline does: search it, then clean."""
 
     def run(text, known=NAMES, level=Sensitivity.CONFIDENTIAL, allowed=frozenset(), book=None):
-        found = PiiFinder([IdShapes()]).find(text, known=known, allowed=allowed)
-        return clean(text, found, book or TokenBook("d"), rules, level, allowed, ready=True)
+        found = searched(text, known, allowed)
+        return clean(text, found, book or TokenBook("d"), rules, level, allowed)
 
     return run
 
@@ -102,15 +111,8 @@ def test_neutralise_keeps_the_length_and_everything_else():
 
 def test_clean_neutralises_by_itself(rules):
     # Whoever calls `clean`, a fake token in the text does not get through.
-    done = clean(
-        "Write <AADHAAR_1> here",
-        [],
-        TokenBook("d"),
-        rules,
-        Sensitivity.CONFIDENTIAL,
-        frozenset(),
-        ready=True,
-    )
+    text = "Write <AADHAAR_1> here"
+    done = clean(text, searched(text), TokenBook("d"), rules, Sensitivity.CONFIDENTIAL, frozenset())
     assert "<AADHAAR_1>" not in done.text
 
 
@@ -119,17 +121,15 @@ def test_clean_neutralises_by_itself(rules):
 
 def test_spans_keep_only_those_parts_and_still_hide_what_is_in_them(clean_it, rules):
     text = "Header Lakshmi. Body Murugan Selvaraj here. Footer ABCDE1234F"
-    found = PiiFinder([IdShapes()]).find(text, known=NAMES)
     start = text.index("Body")
     done = clean(
         text,
-        found,
+        searched(text, NAMES),
         TokenBook("d"),
         rules,
         Sensitivity.CONFIDENTIAL,
         frozenset(),
         spans=[(start, start + len("Body Murugan Selvaraj here."))],
-        ready=True,
     )
     assert done.text == "Body <PERSON_2> here."
     assert "PAN" not in done.text
@@ -137,7 +137,7 @@ def test_spans_keep_only_those_parts_and_still_hide_what_is_in_them(clean_it, ru
 
 def test_a_span_that_cuts_a_value_takes_all_of_the_value(rules):
     text = "xx Murugan Selvaraj yy"
-    found = PiiFinder([Blind()]).find(text, known=[(Kind.PERSON, "Murugan Selvaraj")])
+    found = searched(text, [(Kind.PERSON, "Murugan Selvaraj")], detectors=[Blind()])
     middle = text.index("Selvaraj")
     done = clean(
         text,
@@ -147,7 +147,6 @@ def test_a_span_that_cuts_a_value_takes_all_of_the_value(rules):
         Sensitivity.CONFIDENTIAL,
         frozenset(),
         spans=[(middle + 2, middle + 5)],
-        ready=True,
     )
     assert "elv" not in done.text and "Selvaraj" not in done.text
     assert "<PERSON_1>" in done.text
@@ -157,13 +156,12 @@ def test_spans_that_overlap_are_joined(rules):
     text = "aaaa bbbb cccc dddd"
     done = clean(
         text,
-        [],
+        searched(text),
         TokenBook("d"),
         rules,
         Sensitivity.CONFIDENTIAL,
         frozenset(),
         spans=[(0, 9), (5, 14)],
-        ready=True,
     )
     assert done.text == "aaaa bbbb cccc"
 
@@ -172,55 +170,131 @@ def test_spans_that_overlap_are_joined(rules):
 
 
 def test_clean_refuses_when_detection_is_not_ready(rules):
+    text = "Murugan Selvaraj"
+    blind = searched(text, ready=False)
+    assert not blind.ready
     with pytest.raises(DetectionUnavailable) as error:
-        clean(
-            "Murugan Selvaraj",
-            [],
-            TokenBook("d"),
-            rules,
-            Sensitivity.CONFIDENTIAL,
-            frozenset(),
-            ready=False,
-        )
+        clean(text, blind, TokenBook("d"), rules, Sensitivity.CONFIDENTIAL, frozenset())
     assert "Murugan" not in str(error.value) and error.value.args == ()
 
 
-def test_clean_cannot_be_called_without_saying_whether_detection_is_ready(rules):
-    with pytest.raises(TypeError):
-        clean("text", [], TokenBook("d"), rules, Sensitivity.CONFIDENTIAL, frozenset())
-
-
 def test_confirm_public_refuses_when_detection_is_not_ready():
+    text = "A notice with nothing in it"
     with pytest.raises(DetectionUnavailable):
-        confirm_public("A notice with nothing in it", [], ready=False)
+        confirm_public(text, searched(text, ready=False))
+
+
+# ---- Readiness and findings are the finder's, not the caller's ----
+
+
+def test_findings_cannot_be_made_by_hand(rules):
+    with pytest.raises(TypeError):
+        Searched("raw text", (), True)
+    with pytest.raises(TypeError):
+        clean("raw text", [], TokenBook("d"), rules, Sensitivity.CONFIDENTIAL, frozenset())
+    with pytest.raises(TypeError):
+        confirm_public("Murugan Selvaraj 9000000012", [])
+
+
+def test_a_hand_made_searched_is_refused(rules):
+    # Made without the key, as a later task might by mistake.
+    fake = object.__new__(Searched)
+    for name, value in (("_digest", b""), ("_findings", ()), ("_ready", True)):
+        object.__setattr__(fake, name, value)
+    with pytest.raises(TypeError):
+        clean(
+            "Murugan 9000000012", fake, TokenBook("d"), rules, Sensitivity.CONFIDENTIAL, frozenset()
+        )
+    with pytest.raises(TypeError):
+        confirm_public("Murugan 9000000012", fake)
+
+
+def test_findings_for_another_text_are_refused(rules):
+    other = searched("Nothing in this text at all")
+    text = "Murugan Selvaraj 9000000012"
+    with pytest.raises(ValueError) as error:
+        clean(text, other, TokenBook("d"), rules, Sensitivity.CONFIDENTIAL, frozenset())
+    assert "Murugan" not in str(error.value)
+    with pytest.raises(ValueError):
+        confirm_public(text, other)
+
+
+def test_findings_for_a_changed_text_are_refused(rules):
+    text = "Call 90000 00012"
+    found = searched(text)
+    with pytest.raises(ValueError):
+        confirm_public(text + " ", found)
+
+
+def test_a_searched_cannot_be_changed(rules):
+    found = searched("Call 90000 00012")
+    for name in ("ready", "findings", "_ready", "_findings"):
+        with pytest.raises(AttributeError):
+            setattr(found, name, True)
+
+
+def test_search_neutralises_before_the_finder_looks():
+    seen = []
+
+    class Spy:
+        ready = True
+
+        def find(self, text, language="en", known=(), allowed=frozenset()):
+            seen.append(text)
+            return []
+
+    search(Spy(), "Write <AADHAAR_1> here")
+    assert seen == ["Write ‹AADHAAR_1› here"]
+
+
+def test_search_takes_readiness_from_the_finder():
+    class Finder:
+        def __init__(self, ready):
+            self.ready = ready
+
+        def find(self, text, language="en", known=(), allowed=frozenset()):
+            return []
+
+    assert search(Finder(True), "text").ready is True
+    assert search(Finder(False), "text").ready is False
+
+
+def test_the_findings_of_a_search_are_the_finders():
+    text = "Call 90000 00012"
+    found = searched(text)
+    assert [(f.kind, text[f.start : f.end]) for f in found.findings] == [
+        (Kind.PHONE, "90000 00012")
+    ]
 
 
 # ---- Public notices ----
 
 
 def find_ids(text):
-    return PiiFinder([IdShapes()]).find(text)
+    return searched(text)
 
 
 def test_notice_with_a_phone_number_is_not_public():
     with pytest.raises(NotPublic):
-        confirm_public("Call 90000 00012", find_ids("Call 90000 00012"), ready=True)
+        confirm_public("Call 90000 00012", find_ids("Call 90000 00012"))
 
 
 def test_a_notice_with_nothing_found_is_public_and_says_so():
-    done = confirm_public("The office is closed on Monday.", [], ready=True)
+    text = "The office is closed on Monday."
+    done = confirm_public(text, searched(text))
     assert done.text == "The office is closed on Monday."
     assert done.confirmed_public and not done.tokens and not done.originals
 
 
 def test_not_public_says_nothing_of_the_value():
     with pytest.raises(NotPublic) as error:
-        confirm_public("Call 90000 00012", find_ids("Call 90000 00012"), ready=True)
+        confirm_public("Call 90000 00012", find_ids("Call 90000 00012"))
     assert "90000" not in str(error.value)
 
 
 def test_a_public_notice_gets_no_fake_tokens_either():
-    done = confirm_public("Send <PERSON_1> to the office", [], ready=True)
+    text = "Send <PERSON_1> to the office"
+    done = confirm_public(text, searched(text))
     assert "<PERSON_1>" not in done.text
 
 
@@ -309,29 +383,40 @@ def test_a_new_process_importing_it_cannot_make_one():
     assert out.stdout.strip() == "refused"
 
 
+class Wrong:
+    """A finder that returns findings it should not: the cleaner does not trust even this."""
+
+    ready = True
+
+    def __init__(self, *found):
+        self.found = found
+
+    def find(self, text, language="en", known=(), allowed=frozenset()):
+        return [Finding(Kind.PERSON, a, b, Source.deterministic, 1.0) for a, b in self.found]
+
+
 def test_a_finding_outside_the_text_is_refused(rules):
-    bad = [Finding(Kind.PERSON, 3, 99, Source.deterministic, 1.0)]
     with pytest.raises(ValueError) as error:
         clean(
-            "short", bad, TokenBook("d"), rules, Sensitivity.CONFIDENTIAL, frozenset(), ready=True
+            "short",
+            search(Wrong((3, 99)), "short"),
+            TokenBook("d"),
+            rules,
+            Sensitivity.CONFIDENTIAL,
+            frozenset(),
         )
     assert "short" not in str(error.value)
 
 
 def test_findings_that_overlap_are_refused(rules):
-    bad = [
-        Finding(Kind.PERSON, 0, 4, Source.deterministic, 1.0),
-        Finding(Kind.PERSON, 2, 6, Source.deterministic, 1.0),
-    ]
     with pytest.raises(ValueError):
         clean(
             "abcdefgh",
-            bad,
+            search(Wrong((0, 4), (2, 6)), "abcdefgh"),
             TokenBook("d"),
             rules,
             Sensitivity.CONFIDENTIAL,
             frozenset(),
-            ready=True,
         )
 
 

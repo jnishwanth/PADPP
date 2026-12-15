@@ -16,8 +16,9 @@ from contextlib import contextmanager
 from padpp.classify.classifier import classify
 from padpp.confidence import after_checks, gaps
 from padpp.models import DocType, Field, Issue, Sensitivity
-from padpp.privacy.cleaner import DetectionUnavailable, clean, neutralise
+from padpp.privacy.cleaner import DetectionUnavailable, clean
 from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
+from padpp.privacy.searched import search
 from padpp.privacy.sensitivity import decide_sensitivity
 from padpp.privacy.tokens import TokenBook
 from padpp.readers.base import ReadError
@@ -73,12 +74,13 @@ class Pipeline:
             record["issues"] = len(issues)
 
         with self._step(trace, "clean") as record:
-            # Neutralised first, so the detectors and `clean` read the same text, and so that
-            # what a document prints as a token is never one of ours.
-            text = neutralise(doc.text)
+            # `search` neutralises the text, so that what a document prints as a token is never
+            # one of ours, and `clean` accepts only what `search` made from this very text.
+            text = doc.text
             language = doc.pages[0].language if doc.pages else "en"
             allowed = allowed_of(fields)
-            found = services.finder.find(text, language, known=known_of(fields), allowed=allowed)
+            searched = search(services.finder, text, language, known_of(fields), allowed)
+            found = searched.findings
             kinds = {f.kind for f in found} | kinds_of(fields)
             level = max(
                 handler.base_sensitivity,
@@ -89,15 +91,7 @@ class Pipeline:
             record["tokens"] = sum(1 for field in shown.values() if field.token)
             clean_text, problems = None, []
             try:
-                clean_text = clean(
-                    text,
-                    found,
-                    book,
-                    services.rules,
-                    level,
-                    allowed,
-                    ready=services.finder.ready,
-                )
+                clean_text = clean(text, searched, book, services.rules, level, allowed)
             except DetectionUnavailable:
                 # A detector is missing, so the text was not fully searched. Nothing is made
                 # from it: no CleanText, so nothing can be sent to an LLM.

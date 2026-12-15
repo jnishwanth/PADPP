@@ -2,18 +2,16 @@
 
 What each kind becomes is `llm:` in config/redaction.yaml. Two things here are not options:
 `<` and `>` in the document are swapped first, so the document cannot print a token of its own,
-and nothing is cleaned unless the caller says every detector was running (`ready`), because
-text that was only partly searched is not clean.
+and nothing is cleaned unless the finder itself says every detector was running (a `Searched`,
+made by `search` from this very text), because text that was only partly searched is not clean.
 """
 
 from padpp.models import Finding, Sensitivity
 from padpp.privacy.clean_text import _MINT, CleanText
+from padpp.privacy.neutralise import neutralise
 from padpp.privacy.redaction import RedactionRules
+from padpp.privacy.searched import Searched, check
 from padpp.privacy.tokens import TokenBook
-
-# Look-alikes that stand in for the angle brackets. The same length, so a finding's start and
-# end stay true.
-_SWAP = str.maketrans({"<": "‹", ">": "›"})
 
 # What goes between two spans of one text.
 JOIN = "\n"
@@ -27,33 +25,26 @@ class DetectionUnavailable(Exception):
     """A detector is missing, so the text was not fully searched. Nothing is made from it."""
 
 
-def neutralise(text: str) -> str:
-    """Swap `<` and `>` for `‹` and `›`. A document that prints `<AADHAAR_1>` would otherwise
-    look as if our own cleaning had been there, and a reader of the cleaned text could not tell."""
-    return text.translate(_SWAP)
-
-
 def clean(
     text: str,
-    findings: list[Finding],
+    searched: Searched,
     book: TokenBook,
     rules: RedactionRules,
     sensitivity: Sensitivity,
     allowed: frozenset[str],
     spans: list[tuple[int, int]] | None = None,
-    *,
-    ready: bool,
 ) -> CleanText:
     """The text with each finding replaced as `rules` says for an LLM at this sensitivity.
 
-    `findings` must not overlap (the finder makes sure). `spans` keeps only those parts of
-    the text; a part that cuts a finding grows to hold the whole of it. `ready` is whether
-    every detector ran: when it is False nothing is made.
+    `searched` is what `search` made from this very text: it holds the findings and whether
+    every detector ran, and when that is False nothing is made. `spans` keeps only those parts of
+    the text; a part that cuts a finding grows to hold the whole of it.
     """
-    if not ready:
+    check(searched, text)
+    if not searched.ready:
         raise DetectionUnavailable
     text = neutralise(text)
-    found = _in_order(text, findings)
+    found = _in_order(text, list(searched.findings))
     hidden = []  # (finding, what is shown, token or None)
     originals = {}
     for finding in found:
@@ -73,11 +64,12 @@ def clean(
     )
 
 
-def confirm_public(text: str, findings: list[Finding], *, ready: bool) -> CleanText:
+def confirm_public(text: str, searched: Searched) -> CleanText:
     """A text with nothing in it to hide may go out as it is. Anything found says it is not public."""
-    if not ready:
+    check(searched, text)
+    if not searched.ready:
         raise DetectionUnavailable
-    if findings:
+    if searched.findings:
         raise NotPublic
     return CleanText(neutralise(text), frozenset(), frozenset(), True, {}, _mint=_MINT)
 

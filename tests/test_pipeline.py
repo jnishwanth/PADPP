@@ -301,26 +301,6 @@ def test_without_the_models_the_level_still_follows_what_could_be_found(blind):
     assert run(blind, sample).sensitivity == Sensitivity.RESTRICTED
 
 
-def test_the_pipeline_gives_clean_the_finders_ready_flag(services, monkeypatch):
-    # The refusal is in `clean`. If the pipeline stopped passing the flag on, this would fail.
-    from padpp import pipeline as module
-    from padpp.privacy.cleaner import DetectionUnavailable
-
-    asked = []
-    real = module.clean
-
-    def watch(*args, ready, **kwargs):
-        asked.append(ready)
-        if not ready:
-            raise DetectionUnavailable
-        return real(*args, ready=ready, **kwargs)
-
-    monkeypatch.setattr(module, "clean", watch)
-    run(services, make("bill_bescom", 1))
-    run(without_models(services), make("bill_bescom", 1))
-    assert asked == [True, False]
-
-
 def test_an_unknown_document_has_no_clean_text(services):
     from synthetic.common import Truth
     from synthetic.generate import Sample
