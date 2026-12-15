@@ -11,6 +11,7 @@ from padpp.models import Page, RawDocument
 from padpp.readers.base import OcrEngine, PdfReader, ReadError
 from padpp.readers.docx import read_docx
 from padpp.readers.layout import build_page
+from padpp.readers.pdf_guard import check_pdf
 from padpp.readers.sniff import sniff
 
 # A page with fewer letters and digits than this has no text layer worth reading: it is a
@@ -26,6 +27,8 @@ class Limits:
 
     max_bytes: int = 20 * 1024 * 1024
     max_pages: int = 30
+    # Characters on one PDF page. A full page of small print is about 6,000.
+    max_page_chars: int = 20_000
     # What a Word file may unpack to. Far above any real one.
     max_unpacked_bytes: int = 100 * 1024 * 1024
 
@@ -66,6 +69,7 @@ def read_document(data: bytes, tools: Tools) -> RawDocument:
 
 
 def _read_pdf(data: bytes, tools: Tools) -> RawDocument:
+    check_pdf(data, tools.limits.max_pages, tools.limits.max_page_chars)
     try:
         sheets = tools.pdf_reader.read_words(data)
     except ReadError:

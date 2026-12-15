@@ -2,6 +2,8 @@
 
 import io
 import json
+import subprocess
+import sys
 from dataclasses import replace
 
 import docx
@@ -244,5 +246,76 @@ def test_read_document_counts_pages_even_if_the_reader_does_not():
             return [PageWords(600, 800, [])] * 31
 
     with pytest.raises(ReadError) as e:
-        read_document(b"%PDF-1.7 anything", Tools(Careless(), None))
+        read_document(
+            pdf_of("A page with enough words that it is not blank"), Tools(Careless(), None)
+        )
     assert str(e.value) == "too_many_pages"
+
+
+# ---- A small file that holds far too much text ----
+
+
+def crowded_pdf(lines: int) -> bytes:
+    """One page of tiny text, line after line. Compressed, it is a few hundred KB at most."""
+    file = io.BytesIO()
+    canvas = Canvas(file, pagesize=A4, pageCompression=1)
+    text = canvas.beginText(10, 800)
+    text.setFont("Helvetica", 1)
+    text.setLeading(0.5)
+    for number in range(lines):
+        text.textLine(f"word{number} word{number}")
+    canvas.drawText(text)
+    canvas.save()
+    return file.getvalue()
+
+
+_CHILD = """
+import resource, sys, time
+from pathlib import Path
+from padpp.readers.base import ReadError
+from padpp.readers.document import load_tools, read_document
+
+tools = load_tools(Path(sys.argv[1]))
+data = sys.stdin.buffer.read()
+start = time.perf_counter()
+try:
+    read_document(data, tools)
+    code = "read"
+except ReadError as error:
+    code = str(error)
+print(code, time.perf_counter() - start, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+"""
+
+
+def test_a_small_pdf_with_far_too_much_text_is_refused_quickly_and_cheaply():
+    # Run apart from the test process, so that its memory is measured on its own.
+    from tests.readers.conftest import CONFIG
+
+    data = crowded_pdf(20_000)
+    run = subprocess.run(
+        [sys.executable, "-c", _CHILD, str(CONFIG)], input=data, capture_output=True, check=True
+    )
+    code, seconds, peak = run.stdout.decode().split()
+    # ru_maxrss is in bytes on macOS and in kilobytes on Linux.
+    megabytes = float(peak) / (1e6 if sys.platform == "darwin" else 1e3)
+    assert code == "too_large"
+    assert float(seconds) < 2
+    assert megabytes < 200
+
+
+def test_a_page_just_under_the_text_limit_is_still_read(tools):
+    document = read_document(crowded_pdf(400), tools)
+    assert len(document.pages) == 1 and document.pages[0].words
+
+
+def test_the_text_limit_is_counted_by_the_guard_not_only_by_the_reader():
+    class Trusting:
+        name = "trusting"
+
+        def read_words(self, data):
+            return [PageWords(600, 800, [])]
+
+    tools = Tools(Trusting(), None, Limits(max_page_chars=100))
+    with pytest.raises(ReadError) as e:
+        read_document(pdf_of("a line with more than one hundred characters " * 4), tools)
+    assert str(e.value) == "too_large"
