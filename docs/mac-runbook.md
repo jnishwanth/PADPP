@@ -56,12 +56,13 @@ Start Splash with Qwen4-35B-A3B the way you usually do, note its URL and model n
 ```sh
 export PADPP_LOCAL_LLM_URL=http://127.0.0.1:8000/v1     # your Splash address
 export PADPP_LOCAL_LLM_MODEL=<the model name Splash shows>
-uv run python -m evaluation.run                 # rules only, writes evaluation/REPORT.md
-uv run python -m evaluation.run --with-llm --out evaluation/REPORT-llm.md
+uv run python -m evaluation.run --seeds 1 --with-llm   # a quick try first
+uv run python -m evaluation.run --with-llm             # writes evaluation/REPORT.md
 ```
 
-Each run is 8 templates x 10 seeds (101 to 110). The `--with-llm` run sends both the local and
-the external side to Splash, so nothing leaves the Mac. Expect it to take a while: OCR and two
+One run does both modes: rules only, then with the LLM. It is 8 templates x 10 seeds (101 to
+110) each time. With the LLM, both the local and the external side go to Splash, so nothing
+leaves the Mac. Without `--with-llm` it runs rules only. Expect it to take a while: OCR and two
 detector models run on every page.
 
 Add `--price-in` and `--price-out` (rupees per million tokens) only if you want a cost line.
