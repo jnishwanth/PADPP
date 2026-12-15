@@ -577,3 +577,50 @@ def test_ids_still_give_way_to_nothing_else_a_longer_name_piece_does_not_win():
     text = "xx Kala 3841-2753-5946 yy"
     name = Fixed("n", Rank.NAME, (Kind.PERSON, 0, 22, 0.99))
     assert kinds(text, PiiFinder([IdShapes(), name]))[0][0] is Kind.AADHAAR
+
+
+# ---- Presidio must not let one detector's score cancel another's layer ----
+
+
+class FakeAadhaar:
+    """A detector of the NAME layer that finds an Aadhaar with a higher score than the ID rules'."""
+
+    name, rank = "fake_model", Rank.NAME
+
+    def __init__(self, text, value):
+        at = text.index(value)
+        self.span = (at, at + len(value))
+
+    def find(self, text, language):
+        return [Finding(Kind.AADHAAR, *self.span, Source.local_model, 0.99)]
+
+
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("Mobile/Aadhaar: +91-90000-00012/3841-2753-5946", "3841-2753-5946"),
+        ("Mail: kala@example.com/384127535946 end", "384127535946"),
+    ],
+)
+def test_a_higher_scoring_model_aadhaar_does_not_cancel_the_id_layers_piece(text, value):
+    finder = PiiFinder([IdShapes(), FakeAadhaar(text, value)])
+    [found] = finder.find(text)
+    assert found.kind is Kind.AADHAAR
+    # The ID rules found it too, so the stretch is theirs: a deterministic finding.
+    assert found.layer is Source.deterministic
+
+
+def test_a_model_piece_of_a_sensitive_kind_wins_over_a_longer_less_sensitive_id_piece():
+    text = "Mail: kala@example.com/384127535946 end"
+    # Only the model finds the Aadhaar here: no ID rules, an email from a fake ID layer.
+    email = Fixed("ids", Rank.ID, (Kind.EMAIL, 6, 35, 0.95))
+    [found] = PiiFinder([email, FakeAadhaar(text, "384127535946")]).find(text)
+    assert found.kind is Kind.AADHAAR
+
+
+def test_the_two_strings_come_out_aadhaar_with_the_real_models(finder):
+    for text in (
+        "Mobile/Aadhaar: +91-90000-00012/3841-2753-5946",
+        "Mail: kala@example.com/384127535946 end",
+    ):
+        assert [f.kind for f in finder.find(text)] == [Kind.AADHAAR]

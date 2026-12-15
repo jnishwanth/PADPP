@@ -126,15 +126,31 @@ CHECKS = [
     Check(
         "a PIN code never gives the kind",
         F,
-        "rank = Rank.LEFTOVER if piece.kind is Kind.PINCODE else piece.rank",
-        "rank = piece.rank",
+        "if piece.kind is Kind.PINCODE:",
+        "if False:",
         (f"{TF}::test_a_pin_code_inside_an_address_leaves_the_stretch_an_address",),
+    ),
+    Check(
+        "an ID kind is an ID in any layer",
+        F,
+        "if piece.kind in id_order:",
+        "if piece.kind in id_order and piece.rank is Rank.ID:",
+        (
+            f"{TF}::test_a_model_piece_of_a_sensitive_kind_wins_over_a_longer_less_sensitive_id_piece",
+        ),
+    ),
+    Check(
+        "Presidio keeps each detector's results apart",
+        f"{DETECTORS}/presidio_engine.py",
+        'entity_type=f"{self.name}{SEPARATOR}{item.kind.value}",',
+        "entity_type=item.kind.value,",
+        (f"{TF}::test_a_higher_scoring_model_aadhaar_does_not_cancel_the_id_layers_piece",),
     ),
     Check(
         "most sensitive ID kind wins",
         F,
-        "sensitivity = id_order.get(piece.kind, len(id_order)) if rank is Rank.ID else 0",
-        "sensitivity = 0",
+        "return (Rank.ID, id_order[piece.kind], piece.rank,",
+        "return (Rank.ID, 0, piece.rank,",
         (f"{TF}::test_an_aadhaar_joined_to_another_id_gives_the_whole_stretch_its_kind",),
     ),
     Check(
