@@ -19,6 +19,9 @@ EXAMPLES = [
     ("The receipt quotes ABCDE1234F and was paid in cash.", "ABCDE1234F"),  # an ID, no label
     ("Send the copy to kayalvizhi.e@example.com today.", "kayalvizhi.e@example.com"),
     ("The land was bought from Basavaraj Hiremath last year.", "Basavaraj Hiremath"),  # no label
+    # Only GLiNER finds this one, and only Chitragupta (which reads Devanagari) finds the next.
+    ("Person to contact: Machhindra Kamthe, Ward 7, Tumakuru", "Ward 7, Tumakuru"),
+    ("मुरुगन सेल्वराज ने भुगतान किया", "मुरुगन सेल्वराज"),
     ("Meter No. 4821 was read on the 5th.", "4821"),  # a short number only a label gives away
     ("Thiru. Vetrivel, S/o. Chinnasamy, aged about 58 years", "Chinnasamy"),  # after S/o
     (
