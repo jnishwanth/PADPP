@@ -74,3 +74,47 @@ def test_a_minus_glued_to_its_digits_is_kept():
 def test_a_colon_glued_or_spaced_is_dropped():
     for text in ("Due Date:15-11-2026", "Due Date : 15-11-2026", "Due Date: 15-11-2026"):
         assert read([(50, text)])["due_date"] == date(2026, 11, 15)
+
+
+# ---- 2. A heading next to a heading is not a value ----
+
+
+def test_a_row_of_headings_over_a_row_of_values_gives_each_its_own_value():
+    got = read(
+        [(50, "Consumer No."), (150, "Consumer Name"), (300, "Bill Date"), (400, "Due Date")],
+        [(50, "6049318275"), (150, "ASHA RAO"), (300, "18-06-2026"), (400, "03-07-2026")],
+    )
+    assert got["consumer_number"] == "6049318275"
+    assert got["consumer_name"] == "ASHA RAO"
+    assert got["bill_date"] == date(2026, 6, 18)
+    assert got["due_date"] == date(2026, 7, 3)
+
+
+def test_a_heading_with_no_value_under_it_gives_none_not_the_next_heading():
+    got = read([(50, "Consumer Name"), (200, "Bill Date")], [(200, "18-06-2026")])
+    assert got["consumer_name"] is None
+    assert got["bill_date"] == date(2026, 6, 18)
+
+
+def test_the_headings_of_a_board_are_known_too(copy_boards):
+    from padpp.doctypes.eb_bill import EbBill
+
+    boards = copy_boards(
+        extra={
+            "demo": {
+                "board_name": "DEMO",
+                "state": "Goa",
+                "recognise": ["Demo Vidyut"],
+                "labels": {"consumer_name": ["Grahak Naam"], "tariff_category": ["Dar Shreni"]},
+            }
+        }
+    )
+    handler = EbBill(boards)
+    page = doc(
+        [(50, "Demo Vidyut")],
+        [(50, "Grahak Naam"), (200, "Dar Shreni")],
+        [(200, "LT-1")],
+    )
+    got = {n: f.value for n, f in handler.extract(page).items()}
+    assert got["consumer_name"] is None
+    assert got["tariff_category"] == "LT-1"

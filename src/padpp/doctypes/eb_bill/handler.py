@@ -66,6 +66,12 @@ class EbBill:
         self.boards = load_boards(boards, set(_SPECS))
         self._by_name = {board.board_name: board for board in self.boards}
         self.keywords = dict(get_language("en").keywords.get("eb_bill", {}))
+        self._board_headings = frozenset(
+            _plain_text(label)
+            for board in self.boards
+            for labels in (*board.labels.values(), *board.sums.values(), board.name_and_address)
+            for label in labels
+        )
 
     # ---- extract ----
 
@@ -135,6 +141,17 @@ class EbBill:
         common = list(language.labels.get("eb_bill", {}).get(name, ()))
         return [*sorted(own, key=len, reverse=True), *sorted(common, key=len, reverse=True)]
 
+    def _headings(self, language: Language) -> frozenset[str]:
+        """Every label of every field, board's and common. A cell that is one of them is a
+        heading, so it is never the value of a neighbouring label."""
+        common = language.labels.get("eb_bill", {}).values()
+        return self._board_headings | {_plain_text(label) for labels in common for label in labels}
+
+    def _accepts(self, read, page: Page):
+        """The test find_labelled uses to decide whether a cell can be the value."""
+        code, headings = _code(page.language), self._headings(_language(page))
+        return lambda raw: _plain_text(raw) not in headings and read(raw, code) is not None
+
     def _plain(self, pages: list[Page], spec: FieldSpec, board: Board | None) -> _Found | None:
         if board and spec.name in board.sums:
             return self._sum(pages, spec, board)
@@ -146,11 +163,11 @@ class EbBill:
         return None
 
     def _hit(self, page: Page, spec: FieldSpec, labels: list[str]):
-        lang = page.language
-        hit = find_labelled(page, labels, lambda raw: spec.read(raw, _code(lang)) is not None)
+        lang = _code(page.language)
+        hit = find_labelled(page, labels, self._accepts(spec.read, page))
         if hit is None:
             return None
-        value = spec.read(hit.raw, _code(lang))
+        value = spec.read(hit.raw, lang)
         if hit.deducted and isinstance(value, Decimal) and value != 0:
             value = -abs(value)  # "Less: Govt subsidy 1,040.00" is taken off
         return value, hit.confidence, hit
@@ -183,7 +200,7 @@ class EbBill:
             hit = find_labelled(
                 page,
                 self._labels(_PERIOD, board, language),
-                _accepts(dates.read, _code(page.language)),
+                self._accepts(dates.read, page),
             )
             if hit:
                 return _Found(dates.read(hit.raw)[wanted], hit.confidence, page.is_scan)
@@ -205,7 +222,7 @@ class EbBill:
             hit = find_labelled(
                 page,
                 self._labels(spec.name, board, language),
-                _accepts(spec.read, _code(page.language)),
+                self._accepts(spec.read, page),
             )
             if hit is None:
                 continue
@@ -260,9 +277,9 @@ class _DateRange:
         return (start, end) if start and end else None
 
 
-def _accepts(read, code: str):
-    """The test find_labelled uses to decide whether a cell can be the value."""
-    return lambda raw: read(raw, code) is not None
+def _plain_text(text: str) -> str:
+    """Letters and digits only, in lower case, so that "Bill Date:" and "BILL DATE" are one."""
+    return re.sub(r"[\W_]+", "", text.casefold())
 
 
 def _joined(texts: list[str], confidences: list[float], page: Page) -> _Found:
