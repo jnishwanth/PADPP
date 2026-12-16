@@ -4,6 +4,11 @@ A label is found only where a cell starts: at the start of a line, or after a ga
 spaces or more (the layout step makes a gap between columns at least three). So "Tax" is not
 found inside "Interest on Tax" or in a sentence. Its value is the first cell to its right that
 the caller accepts, or else the cell directly below it in its column, as under a row of headings.
+
+Some bills print several pairs on a line one space apart: "Opening KWH: 22150 Closing KWH: 22388".
+A caller that expects this asks for `inline` labels and gives a `stop` test: a label inside a
+cell then counts when a space comes before it and a colon after it, and a value ends where the
+next label with a colon begins.
 """
 
 import re
@@ -23,6 +28,7 @@ _NUMBER = re.compile(r"[\d.,]+")
 # A mark between a label and its value. A colon or equals sign may touch the value. A dash is
 # a separator only when it stands alone: "- 300.00" is 300.00, but "-1,020.89" is a minus.
 _SEPARATOR = re.compile(r"(?:\s*[:=]\s*|\s*[-\u2013\u2014]\s+)+")
+_COLON_NEXT = re.compile(r"\.?[ \t]*:")  # what must follow a label inside a cell
 
 
 @dataclass(frozen=True)
@@ -45,10 +51,14 @@ def span_confidence(page: Page, start: int, end: int) -> float:
 
 
 def label_spans(
-    page: Page, label: str, language: Language | None = None
+    page: Page, label: str, language: Language | None = None, inline: bool = False
 ) -> Iterator[tuple[int, int, bool]]:
     """Where the label stands in a cell, as (start, end, taken_off). Case is ignored and so
-    are the spaces inside it, because a reader may drop them."""
+    are the spaces inside it, because a reader may drop them.
+
+    With `inline`, a label inside a cell counts too, if a space comes before it and a colon
+    after it: "SC No: 104/2231 USC No: 112093847" has the label "USC No". Without the colon it
+    is part of a longer name, as "Tax" is in "Interest on Tax 0.00"."""
     pieces = [re.escape(c) for c in label if not c.isspace()]
     if not pieces:
         return
@@ -61,7 +71,8 @@ def label_spans(
         taken_off = False
         if cell_so_far.strip():
             taken_off = _is_deduction(cell_so_far, language)
-            if not taken_off:
+            inside = inline and before.endswith(" ") and _COLON_NEXT.match(text, found.end())
+            if not taken_off and not inside:
                 continue
         # "Tax" is not the start of "Taxes", but "No" may touch the number: "No.6049".
         if found.end() < len(text) and text[found.end()].isalpha():
@@ -76,6 +87,8 @@ def find_labelled(
     last_in_run: bool = False,
     language: Language | None = None,
     is_heading: Callable[[str], bool] | None = None,
+    inline: bool = False,
+    stop: Callable[[str], bool] | None = None,
 ) -> LabelHit | None:
     """The value of the first label in the list that has one. `accept` says whether a cell can
     be the value; without it a value must hold a digit.
@@ -94,12 +107,20 @@ def find_labelled(
 
     `language` holds the word for "Less". Without it the page's own language is looked up in
     the packaged config/languages/.
+
+    `inline` also finds a label inside a cell when a colon follows it (see `label_spans`). A
+    label found where a cell starts is tried first. `stop` says whether some text begins with
+    another label: the value ends before it, and nothing after it on the line is read, as in
+    "Opening KWH: 22150 Closing KWH: 22388".
     """
     accept = accept or (lambda raw: bool(_HAS_DIGIT.search(raw)))
     language = language or _language(page)
     for label in labels:
-        for start, end, taken_off in label_spans(page, label, language):
-            right = _value_right(page, start, end, label, accept, last_in_run, language)
+        spans = list(label_spans(page, label, language))
+        if inline:
+            spans += [s for s in label_spans(page, label, language, inline=True) if s not in spans]
+        for start, end, taken_off in spans:
+            right = _value_right(page, start, end, label, accept, last_in_run, language, stop)
             hit = right or _value_below(page, start, end, accept)
             if hit:
                 *hit, doubtful = hit
@@ -131,7 +152,9 @@ def _cells(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
         yield found.start(), found.end()
 
 
-def _value_right(page: Page, start, end, label: str, accept, last_in_run: bool, language):
+def _value_right(
+    page: Page, start, end, label: str, accept, last_in_run: bool, language, stop=None
+):
     text = page.text
     line_end = text.find("\n", end)
     line_end = len(text) if line_end < 0 else line_end
@@ -147,13 +170,31 @@ def _value_right(page: Page, start, end, label: str, accept, last_in_run: bool, 
         dashed.append(bool(lead and _DASH.search(lead[0])))
         if lead:
             raw = raw[lead.end() :]
-        cells.append((raw, cell_end - len(raw), cell_end))
+        value_start = cell_end - len(raw)
+        if stop is not None:
+            if stop(raw):
+                dashed.pop()
+                break  # the next "Label: value" pair: the rest of the line is not this label's
+            before = _before_next_label(raw, stop)
+            if before is not None:
+                cells.append((before, value_start, value_start + len(before)))
+                break
+        cells.append((raw, value_start, cell_end))
     if not last_in_run:
         for raw, cell_start, cell_end in cells:
             if raw and accept(raw):
                 return raw, cell_start, cell_end, span_confidence(page, cell_start, cell_end), False
         return None
     return _last_amount(page, cells, dashed, accept, language)
+
+
+def _before_next_label(raw: str, stop) -> str | None:
+    """The cell up to the first word that begins another label, or None if none does."""
+    for found in re.finditer(r" ", raw):
+        if stop(raw[found.end() :]):
+            kept = raw[: found.start()].rstrip()
+            return kept or None
+    return None
 
 
 def _last_amount(page: Page, cells, dashed, accept, language):

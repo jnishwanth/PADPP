@@ -287,6 +287,13 @@ class EbBill:
         headings = self._headings(self._language(page.language))
         return lambda raw: _plain_text(raw) not in headings and read(raw, code) is not None
 
+    def _pairs(self, page: Page) -> dict:
+        """How find_labelled reads a line of several "Label: value" pairs one space apart: a
+        known label with a colon after it is a label, even inside a cell, and it ends the value
+        of the label before it."""
+        starts = self._starts_label(page)
+        return {"inline": True, "stop": lambda text: starts(text, colon_only=True)}
+
     def _plain(self, pages: list[Page], spec: FieldSpec, board: Board | None) -> _Found | None:
         if board and spec.name in board.sums:
             return self._sum(pages, spec, board)
@@ -306,6 +313,7 @@ class EbBill:
             last_in_run=spec.value_type == "amount",
             language=self._language(page.language),
             is_heading=self._heading_test(page) if spec.loose else None,
+            **self._pairs(page),
         )
         if hit is None:
             return None
@@ -345,6 +353,7 @@ class EbBill:
                 self._labels(_PERIOD, board, language),
                 self._accepts(dates.read, page),
                 language=language,
+                **self._pairs(page),
             )
             if hit:
                 return _Found(dates.read(hit.raw)[wanted], hit.confidence, page.is_scan)
