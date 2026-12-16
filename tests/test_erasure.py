@@ -14,7 +14,7 @@ from padpp.privacy.fingerprints import fingerprint
 from padpp.storage.retention import erase_by_id, erase_document
 from padpp.worker import Worker
 from synthetic.generate import make
-from tests.helpers import assert_no_pii, digital, redraw
+from tests.helpers import assert_no_pii, digital, readable_text, redraw
 
 AUDIT = ("access_log", "llm_calls")
 
@@ -104,7 +104,7 @@ def test_nothing_survives_erasure(services):
     with pytest.raises(KeyGone):
         services.keys.get(document_id)
     assert services.documents.status(document_id) is None
-    assert_no_pii(on_disk.decode("latin-1"), sample.truth)
+    assert_no_pii(readable_text(on_disk), sample.truth)
 
 
 def test_erasing_a_document_that_is_not_there_says_so_and_touches_nothing_else(services):
@@ -247,7 +247,7 @@ def test_a_crash_during_erasure_never_leaves_a_live_key_and_a_retry_finishes(
     monkeypatch.undo()
     assert erase_document(services, document_id) is True  # the document is still findable
     assert tables_holding(services, document_id) == []
-    assert_no_pii(everything_on_disk(services).decode("latin-1"), sample.truth)
+    assert_no_pii(readable_text(everything_on_disk(services)), sample.truth)
 
 
 # ---- An erasure that lands while the worker is still processing ----

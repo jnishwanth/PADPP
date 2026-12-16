@@ -4,6 +4,7 @@ import functools
 import hashlib
 import io
 import json
+import random
 import re
 import sqlite3
 from contextlib import closing
@@ -39,8 +40,10 @@ from tests.helpers import (
     mask_pan,
     page_texts,
     pdf_of,
+    readable_text,
     redraw,
     share_right,
+    storage_text,
     table_as,
     wrong_fields,
 )
@@ -414,6 +417,63 @@ def test_nothing_is_found_on_disk_in_a_folder_without_the_values(tmp_path):
     (tmp_path / "one.txt").write_bytes(b"Melur Taluk, Madurai District. Ref 1234. Mugan")
     for kind, value in [("ADDRESS", ADDRESS), ("PERSON", "Murugan Selvaraj")]:
         assert_not_on_disk(tmp_path, truth_with(kind, value))
+
+
+# ---- storage_text: what a thief of the data folder could read ----
+
+NOISE = random.Random(7).randbytes(20_000)  # the same bytes every run, like ciphertext
+
+
+@pytest.mark.parametrize(
+    "kind,value,stored",
+    [
+        ("PERSON", "Murugan Selvaraj", b"\x00name: Murugan Selvaraj\x00"),
+        ("AADHAAR", "3841 2753 5946", b"\x01aadhaar 384127535946\x02"),
+        ("PLOT_NO", "31-H", b"\x00plot_no=31-H\x00"),
+        (
+            "PERSON",
+            "\u0bae\u0bc1\u0bb0\u0bc1\u0b95\u0ba9\u0bcd \u0b9a\u0bc6\u0bb2\u0bcd\u0bb5\u0bb0\u0bbe\u0b9c\u0bcd",
+            None,
+        ),
+        (
+            "PERSON",
+            "\u0930\u093e\u091c\u0947\u0936 \u0915\u0941\u092e\u093e\u0930 \u0936\u0930\u094d\u092e\u093e",
+            None,
+        ),
+    ],
+)
+def test_a_value_stored_as_text_is_caught_in_a_binary_blob(tmp_path, kind, value, stored):
+    stored = stored or b"\x00" + value.encode() + b"\x00"  # Tamil and Devanagari, as UTF-8
+    (tmp_path / "blob.db").write_bytes(NOISE[:9000] + stored + NOISE[9000:])
+    with pytest.raises(AssertionError):
+        assert_no_pii(storage_text(tmp_path), truth_with(kind, value))
+        pytest.fail(f"missed {value!r} in a file", pytrace=False)
+
+
+# Random bytes with "kaur" and "31hh" between bytes that do not print: the two chance matches
+# of a real run (and a "31h" the check does count). Read as Latin-1 they match a name and a
+# plot number; as text runs they do not.
+CHANCE = b"\xf2\xa1\xae\xa3$v\xf2\xb0w\xaf\x00\x8fkaur\x033\x9c\xe0\x1b\x7f\xa9" + (
+    b"\xe9\x136\xae\xe4\xb5\x01\xc1c@\xe69\x1c\xe6\x8731hh\xac\x00\xa9\xf2\x1b"
+    b"\x9d31h\xac\xe2\x04"  # "31h" with no letter after it: the plot number as the check reads it
+)
+
+
+def test_random_bytes_that_spell_a_name_part_by_chance_are_not_a_leak(tmp_path):
+    name = truth_with("PERSON", "Navpreet Kaur Khangura")
+    plot = truth_with("PLOT_NO", "31-H")
+    for truth in (name, plot):
+        with pytest.raises(AssertionError):  # the check on the raw bytes is what was flaky
+            assert_no_pii(CHANCE.decode("latin-1"), truth)
+    (tmp_path / "sealed.bin").write_bytes(NOISE[:5000] + CHANCE + NOISE[5000:])
+    for truth in (name, plot):
+        assert_no_pii(storage_text(tmp_path), truth)
+
+
+def test_readable_text_keeps_runs_of_six_printable_characters_only():
+    assert readable_text(b"\x00abcdef\xff\xfeabcde\n123456 7\x00") == "abcdef\n123456 7"
+    assert readable_text(b"") == ""
+    assert readable_text(bytes(100)) == ""
 
 
 # ---- cut_out: blinding a detector to one value and no more ----
