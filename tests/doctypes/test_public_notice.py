@@ -29,6 +29,19 @@ def test_a_notice_is_public_and_has_no_personal_field():
     assert all(spec.kind is None for spec in NOTICE.fields)
 
 
+def test_only_the_fields_that_can_hold_a_persons_words_are_free_text(read):
+    """A detector may find a name in a title, an authority or a summary, so those are searched
+    inside. A reference is a code and a date is a date: a guess at them would hide a public value."""
+    fields = NOTICE.extract(read(make("notice_circular", 1)))
+    assert {name: field.free_text for name, field in fields.items()} == {
+        "title": True,
+        "issuing_authority": True,
+        "date": False,
+        "reference_number": False,
+        "summary": True,
+    }
+
+
 @pytest.mark.parametrize("seed", SEEDS)
 def test_the_summary_is_the_first_paragraph_in_at_most_sixty_words(seed, read):
     summary = NOTICE.extract(read(make("notice_circular", seed)))["summary"]

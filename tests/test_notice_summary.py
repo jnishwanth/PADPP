@@ -38,6 +38,19 @@ class OfficerNames:
         ]
 
 
+class BareCodes:
+    """Stands for a model that tags a reference as a code when it sees it on its own, as a
+    field's text is searched, though it said nothing of it inside the whole notice."""
+
+    name, rank = "bare-codes", Rank.NAME
+
+    def find(self, text, language):
+        shown = text.strip()
+        if re.fullmatch(r"[\w.\-]+(?:/[\w.\-]+)+", shown):
+            return [Finding(Kind.CODE, 0, len(text), Source.local_model, 0.8)]
+        return []
+
+
 @pytest.fixture
 def spies():
     return {"local": Spy("local"), "external": Spy("external")}
@@ -48,7 +61,7 @@ def notice_services(env, clock, spies):
     from padpp.services import build_services
     from padpp.settings import Settings
 
-    detectors = [IdShapes(), ContextDetector(), OfficerNames()]
+    detectors = [IdShapes(), ContextDetector(), OfficerNames(), BareCodes()]
     finder = PiiFinder(detectors, required=[d.name for d in detectors])
     built = build_services(
         Settings.from_env(env), providers=spies, clock=clock, sleep=lambda s: None, finder=finder
@@ -247,3 +260,15 @@ def test_a_notice_with_no_finding_shows_its_title_and_authority_as_printed(proce
     result = process(sample)
     assert result.fields["title"].value == sample.truth.fields["title"]
     assert result.fields["issuing_authority"].value == sample.truth.fields["issuing_authority"]
+
+
+def test_a_reference_a_detector_tags_alone_does_not_stop_an_officers_notice_going_out(
+    process, spies
+):
+    result = process(redraw("notice_circular", 1, WITH_OFFICER))
+    assert result.fields["reference_number"].value == make("notice_circular", 1).truth.fields[
+        "reference_number"
+    ]
+    [prompt] = spies["external"].prompts
+    assert llm_step(result)["outcome"] != "blocked_scan"
+    assert "Hiremath" not in prompt and "Queries go to" in prompt
