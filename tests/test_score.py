@@ -102,3 +102,25 @@ def test_a_spreadsheet_is_scored_by_its_columns_and_their_kinds():
     assert field_scores(got, want) == {"columns": True, "row_count": True}
     want = truth({"row_count": 2, "columns": {"Name": None, "Units": None}})
     assert field_scores(got, want)["columns"] is False
+
+
+def test_amounts_in_a_truth_file_are_read_as_decimals_so_they_compare_like_the_generators(tmp_path):
+    """The held-out bill's truth stores 135.0, and the service writes "135.00": read as a float,
+    the truth never equalled it and four amounts that were right counted as wrong."""
+    from evaluation.run import HELDOUT, _truth_from
+    from tests.helpers import as_json
+
+    path = tmp_path / "bill.truth.json"
+    path.write_text(
+        '{"doc_type": "EB_BILL", "fields": {"fixed_charges": 135.0, "taxes": 338.16, '
+        '"units_consumed": 285, "consumer_name": "A B"}, "pii": []}',
+        "utf-8",
+    )
+    fields = _truth_from(path).fields
+    assert fields["fixed_charges"] == Decimal("135.0") and isinstance(fields["taxes"], Decimal)
+    assert isinstance(fields["units_consumed"], int)  # a count stays a whole number
+    shown = {name: as_json(name, value) for name, value in fields.items()}
+    assert shown["fixed_charges"] == "135.00" and shown["taxes"] == "338.16"
+
+    held = _truth_from(HELDOUT / "bill.truth.json").fields
+    assert as_json("energy_charges", held["energy_charges"]) == "1978.50"

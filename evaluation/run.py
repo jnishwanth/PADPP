@@ -35,6 +35,7 @@ from collections import Counter, defaultdict
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 from evaluation.score import PrecisionRecall, field_scores, leak_rate, pii_scores
@@ -168,7 +169,8 @@ def _process(services, prompts, data: bytes, name: str, truth: Truth, template, 
 
 
 def _truth_from(path: Path) -> Truth:
-    raw = json.loads(path.read_text("utf-8"))
+    # Amounts are read as Decimals, as the generator's own are: a float 135.0 is never "135.00".
+    raw = json.loads(path.read_text("utf-8"), parse_float=Decimal)
     pii = [tuple(pair) for pair in raw.get("pii", [])]
     return Truth(raw["doc_type"], raw["fields"], pii, list(raw.get("lookalikes", [])))
 
