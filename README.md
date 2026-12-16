@@ -52,26 +52,31 @@ The service refuses to start if the "local" URL is not on this machine or a priv
 
 ## Use it
 
-Three keys in `.env`, sent as `X-API-Key`: viewer (upload, read), privileged (also restore
-originals), admin (erase).
+The first start made `.env` with five random values: two secrets for encryption and three
+keys, sent as `X-API-Key`: viewer (upload, read), privileged (also restore originals), admin
+(erase). The commands below use `$VIEWER`, `$PRIVILEGED` and `$ADMIN`; set them from `.env` first:
 
 ```sh
-# Upload: returns at once; processing is asynchronous.
-curl -H "X-API-Key: $VIEWER" -F file=@samples/bill_bescom.pdf localhost:8080/documents
-# {"document_id":"17brtkGvCMZXpTEaNIyMPA","status":"queued"}
-
-# Result, with personal values as tokens.
-curl -H "X-API-Key: $VIEWER" localhost:8080/documents/17brtkGvCMZXpTEaNIyMPA
+set -a; . ./.env; set +a
+VIEWER=$PADPP_VIEWER_KEY PRIVILEGED=$PADPP_PRIVILEGED_KEY ADMIN=$PADPP_ADMIN_KEY
 ```
 
-Real reply from a run on 15 Dec 2026, **taken without the detector models** (hence the warning)
-and before the fixes of 16 Dec, so with the models the trace shows more hidden values and the
-numbers of milliseconds differ. It was not taken again; the shape of the reply is the same. Cut
-to a few fields:
+```sh
+# Upload: returns at once (202); processing is asynchronous.
+curl -H "X-API-Key: $VIEWER" -F file=@samples/bill_bescom.pdf localhost:8080/documents
+# {"document_id":"hpk7bYdZrYCf8tZO5mz1_g","status":"queued"}
+
+# Result, with personal values as tokens. Repeat until "status" is "completed" (a few seconds).
+curl -H "X-API-Key: $VIEWER" localhost:8080/documents/hpk7bYdZrYCf8tZO5mz1_g
+```
+
+Real reply from a run on 16 Dec 2026 **with the detector models**, on a fresh clone, for the
+synthetic `samples/bill_bescom.pdf`. Personal values are tokens, as the API returns them by
+default. Cut to a few fields (`…`); the real reply has 20 fields:
 
 ```json
 {
-  "document_id": "17brtkGvCMZXpTEaNIyMPA",
+  "document_id": "hpk7bYdZrYCf8tZO5mz1_g",
   "status": "completed",
   "document_type": "EB_BILL",
   "sensitivity_level": "CONFIDENTIAL",
@@ -81,39 +86,45 @@ to a few fields:
     "consumer_name": {"value": "<PERSON_1>", "confidence": 0.95, "source": "deterministic", "needs_review": false},
     "service_address": {"value": "<ADDRESS_1>", "confidence": 0.95, "source": "deterministic", "needs_review": false},
     "units_consumed": {"value": 104, "confidence": 0.95, "source": "deterministic", "needs_review": false},
-    "previous_reading": {"value": 3088, "confidence": 0.95, "source": "deterministic", "needs_review": false},
-    "current_reading": {"value": 3192, "confidence": 0.95, "source": "deterministic", "needs_review": false},
     "tariff_category": {"value": "LT-1", "confidence": 0.95, "source": "deterministic", "needs_review": false},
-    "total_amount": {"value": "878.00", "confidence": 0.95, "source": "deterministic", "needs_review": false}
+    "total_amount": {"value": "878.00", "confidence": 0.95, "source": "deterministic", "needs_review": false},
+    "…": "…"
   },
-  "warnings": [{"code": "pii_detection_unavailable", "fields": []}],
+  "warnings": [],
   "validation_errors": [],
   "processing_trace": [
-    {"step": "read", "pages": 1, "unread_pages": 0, "ms": 626},
-    {"step": "classify", "document_type": "EB_BILL", "confidence": 0.88, "ms": 2},
-    {"step": "rules", "found": 20, "missing": 0, "ms": 14},
-    {"step": "check", "issues": 0, "ms": 1},
-    {"step": "clean", "tokens": 3, "pii_detection": "unavailable",
-     "hidden": {"GSTIN": 1, "CODE": 1, "CONSUMER_NO": 1, "NUMBER": 3, "PERSON": 1, "ADDRESS": 1, "METER_NO": 1, "IFSC": 1}, "ms": 22},
+    {"step": "read", "pages": 1, "unread_pages": 0, "ms": 304},
+    {"step": "classify", "document_type": "EB_BILL", "confidence": 0.88, "ms": 1},
+    {"step": "rules", "found": 20, "missing": 0, "ms": 5},
+    {"step": "check", "issues": 0, "ms": 0},
+    {"step": "clean", "tokens": 3,
+     "hidden": {"GSTIN": 1, "CODE": 1, "CONSUMER_NO": 1, "NUMBER": 3, "PERSON": 2, "ADDRESS": 1, "METER_NO": 1, "IFSC": 1}, "ms": 1388},
     {"step": "llm", "used": false, "ms": 0}
   ]
 }
 ```
 
+Without the detector models the same request gives the warning
+`{"code": "pii_detection_unavailable", "fields": []}` and `"pii_detection": "unavailable"` in the
+`clean` step.
+
 The rules found all 20 fields, so no LLM was asked.
 
 ```sh
 # Originals back: privileged key only. A viewer key gets 403.
-curl -H "X-API-Key: $PRIVILEGED" "localhost:8080/documents/17brtkGvCMZXpTEaNIyMPA?rehydrate=true"
-# "consumer_name": {"value": "NAVPREET KAUR KHANGURA", ...}   (a synthetic name)
+curl -H "X-API-Key: $PRIVILEGED" "localhost:8080/documents/hpk7bYdZrYCf8tZO5mz1_g?rehydrate=true"
+# 200; "consumer_name": {"value": "NAVPREET KAUR KHANGURA", ...}   (a synthetic name)
 
 # Erase one document, or every document holding an ID (DPDP right to erasure).
-curl -X DELETE -H "X-API-Key: $ADMIN" localhost:8080/documents/17brtkGvCMZXpTEaNIyMPA
+curl -X DELETE -H "X-API-Key: $ADMIN" localhost:8080/documents/hpk7bYdZrYCf8tZO5mz1_g
+# {"erased":1}   (a later GET of it is 404 {"error":"not_found"}; a viewer key gets 403)
 curl -X POST -H "X-API-Key: $ADMIN" -H "Content-Type: application/json" \
      -d '{"kind":"PAN","value":"ABCDE1234F"}' localhost:8080/erasure-requests
+# {"erased":0}   (the number of documents erased)
 
-# Counts for monitoring (no key, no personal data).
+# Counts for monitoring (no key, no personal data; plain text, Prometheus format).
 curl localhost:8080/metrics
+curl localhost:8080/health      # {"status":"ok"}
 ```
 
 Accepted files: PDF (digital and scanned), PNG/JPG, TIFF (every frame is a page, up to 30),
