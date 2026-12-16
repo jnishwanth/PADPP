@@ -282,13 +282,17 @@ from padpp.readers.document import load_tools, read_document
 
 tools = load_tools(Path(sys.argv[1]))
 data = sys.stdin.buffer.read()
+# Only what reading adds is measured: the libraries' own size differs by platform and build
+# (a CUDA build of torch alone is about 555 MB on Linux), and is not the file's doing.
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 start = time.perf_counter()
 try:
     read_document(data, tools)
     code = "read"
 except ReadError as error:
     code = str(error)
-print(code, time.perf_counter() - start, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+print(code, time.perf_counter() - start, grown)
 """
 
 
@@ -300,9 +304,9 @@ def test_a_small_pdf_with_far_too_much_text_is_refused_quickly_and_cheaply():
     run = subprocess.run(
         [sys.executable, "-c", _CHILD, str(CONFIG)], input=data, capture_output=True, check=True
     )
-    code, seconds, peak = run.stdout.decode().split()
+    code, seconds, grown = run.stdout.decode().split()
     # ru_maxrss is in bytes on macOS and in kilobytes on Linux.
-    megabytes = float(peak) / (1e6 if sys.platform == "darwin" else 1e3)
+    megabytes = float(grown) / (1e6 if sys.platform == "darwin" else 1e3)
     assert code == "too_large"
     assert float(seconds) < 2
     assert megabytes < 200
