@@ -1,0 +1,53 @@
+MAHARASHTRA STATE ELECTRICITY DISTRIBUTION CO. LTD.
+(A Government of Maharashtra Undertaking)
+Prakashgad, Plot No. G-9, Bandra (East), Mumbai 400 051
+CIN: U40109MH2005SGC153645
+
+                 ELECTRICITY BILL - LT RESIDENTIAL (LT-I)
+                 Bill for the month of : NOV-2026
+
+Consumer No.        : 170229874561           Bill No.         : 0451127790
+Consumer Name       : MRS. SUNANDA RAMCHANDRA KHOTE
+Billing Address     : FLAT 304, 3RD FLOOR, GANESH KRUPA CHS,
+                      PLOT 12, SECTOR 9, NERUL (WEST),
+                      NAVI MUMBAI - 400 706
+Billing Unit        : 2314 / NERUL SUB-DIVISION   Division : VASHI
+Meter No.           : 7700123489              Phase : 1 PH
+Sanctioned Load     : 4.5 KW                  Tariff : 90 / LT-I RES
+Connection Date     : 14-03-2012
+Security Deposit    : Rs. 2,400.00
+PC (Processing Cent): 4 / 170
+
+Bill Date           : 03-DEC-2026             Due Date  : 18-DEC-2026
+Prompt Payment Date : 13-DEC-2026             Disconnection Date : 30-DEC-2026
+
+------------------------------------------------------------------------
+ Meter Reading Details
+------------------------------------------------------------------------
+ Previous Reading (03-NOV-2026)   :  18452
+ Current Reading  (02-DEC-2026)   :  18719      Status : NORMAL
+ Multiplying Factor               :  1
+ Units Consumed                   :  267 kWh
+------------------------------------------------------------------------
+ Charge Details                                          Amount (Rs.)
+------------------------------------------------------------------------
+ Fixed / Demand Charges                                       128.00
+ Energy Charges  0 - 100 units  @ 5.58                        558.00
+                 101 - 300 units @ 9.56                      1596.52
+ Wheeling Charges (267 x 1.17)                                312.39
+ Fuel Adjustment Charges                                      140.18
+ Electricity Duty (16%)                                       470.06
+ Tax on Sale of Electricity                                    18.45
+ Arrears / Adjustment                                        -  35.00
+------------------------------------------------------------------------
+ CURRENT BILL TOTAL                                         3,188.60
+ Total Arrears                                                  0.00
+ Prompt payment discount (1%)                                  31.89
+ NET PAYABLE (on or before due date)                        3,156.71
+------------------------------------------------------------------------
+Last payment : Rs. 2,874.00 on 11-NOV-2026
+
+Pay online at www.mahadiscom.in or on the Mahavitaran mobile app.
+For complaints call 1912 / 1800-212-3435 (toll free)
+Consumer Grievance Redressal Forum, Vashi.
+This is a computer generated bill and does not require signature.

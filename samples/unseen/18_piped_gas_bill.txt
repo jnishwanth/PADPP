@@ -1,0 +1,26 @@
+Indraprastha Gas Limited
+Customer Care Centre, IGL Bhawan, Sector 9, R.K. Puram, New Delhi 110 022
+
+TAX INVOICE / BILL FOR PIPED NATURAL GAS (PNG) - DOMESTIC
+
+BP Number (Customer ID) : 110045882377
+Meter Serial No.        : G-4 2210894
+Customer Name           : MR. ARVIND KUMAR SHARMA
+Address                 : B-304, Pocket C, Mayur Vihar Phase II, Delhi 110 091
+Invoice No.             : IGL/DL/26/1190233
+Invoice Date            : 08-12-2026       Due Date : 23-12-2026
+Billing Period          : 08-10-2026 to 07-12-2026
+
+ Opening Reading (SCM) : 1 1 8 4 . 3
+ Closing Reading (SCM) : 1 2 2 1 . 9        Consumption : 37.6 SCM
+ Gas Rate : Rs. 48.16 per SCM (inclusive of VAT)
+
+ Gas charges                      37.6 x 48.16         1,810.82
+ Meter rent                                                 50.00
+ Service tax / GST                                          0.00
+ Late payment surcharge                                      0.00
+ ------------------------------------------------------------------
+ Total amount due                                        1,861.00
+
+Pay via IGL Connect App, BBPS, UPI, or Paytm. 24x7 Emergency: 1800-11-2007
+Report gas leakage: 011-23001010
