@@ -69,7 +69,7 @@ Residual risk: a short, unusual ID that no layer recognises and that has fewer t
 pass. So can some unusual spellings of an ID that neither the detectors nor the final scan
 recognise: a PAN with a space between every character ("A B C D E 1 2 3 4 F"), an email written
 with [at] and [dot], an account number printed in two-digit groups, and an Aadhaar or phone number
-written out in words. Every Aadhaar spelling we tried was caught by the detector, the safety net
+written out in words. Every Aadhaar spelling I tried was caught by the detector, the safety net
 and the final scan: groups of 4-4-4 or none, line breaks, digit by digit, Devanagari and
 full-width digits, OCR letters, and any dash (hyphen, en dash, Unicode hyphen, minus), soft hyphen
 or zero-width break between the groups (`values/separators.py`; the last three failed before the
@@ -96,7 +96,7 @@ This is engineering alignment with the principles, not legal advice.
 
 ## 5. Performance and scale
 
-Measured on Nish's Mac (benchmarks/results/, 15 Dec 2026): RapidOCR 0.66 s per page; the chosen
+Measured on my Mac (benchmarks/results/, 15 Dec 2026): RapidOCR 0.66 s per page; the chosen
 detectors (GLiNER + Chitragupta) 1.33 s per page of text. So a 5-page scanned deed needs roughly
 **10 s of CPU** (5 x 2 s) for OCR and detection, plus a local LLM call if fields are missing.
 **Measured end to end** (evaluation/REPORT.md, 16 Dec 2026, median of 10): the 5-page scanned
@@ -182,9 +182,8 @@ no longer counts when names are compared).
   Without the detectors a text cell is blanked; a personal column is still a token or a mask.
 - **Tests.** The tests that need the detector models skip, with a reason, without them. The
   GW-4, GW-7, OBS-2, COST-1 and EXT-1 tests ask the LLM for a field that the final scan does not
-  block (the BESCOM energy charge, the receipt's tax paid), not for the tariff. Models for the
-  tests, and for `scripts/prove_fix.py` in its separate copy of the repo, are found through
-  `PADPP_MODELS_FOLDER`.
+  block (the BESCOM energy charge, the receipt's tax paid), not for the tariff. The tests find the
+  models through `PADPP_MODELS_FOLDER`.
 
 ## 8. Rules the code enforces
 
@@ -203,7 +202,6 @@ Each rule is checked by a test or a guard, named here.
 6. **No secret and no `.env` in the repo** (SEC-1).
 
 The privacy checks overlap on purpose, so one can hide that another is broken. Each check has
-its own test that fails when only that check is removed (`scripts/prove_checks.py`,
-`prove_checks_task11.py` for cleaning and `prove_checks_task12.py` for the gateway, and
-`scripts/check_removed_checks.py` for the reading of scans; "task11" and "task12" are only the
-build steps that made them).
+its own test that fails when only that check is removed. During the build I proved this by taking
+each check out, one at a time, in a copy of the repo and running its tests; those scripts
+(`scripts/prove_checks*.py`) are in the history at the tag `submission`.

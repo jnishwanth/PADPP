@@ -5,7 +5,7 @@ returns structured JSON, and **hides personal data before any of it reaches an L
 originals are kept encrypted and can be restored only by a privileged caller.
 
 - Design: [DESIGN.md](DESIGN.md)
-- What was done and not done: [SUBMISSION.md](SUBMISSION.md)
+- What was done and not done, and what changed after the tag `submission`: [SUBMISSION.md](SUBMISSION.md)
 
 All documents in this repository are synthetic, made by `synthetic/`. No real person's data is
 used anywhere.
@@ -20,8 +20,8 @@ uv run padpp
 
 The first start:
 - makes a `.env` with random keys (never commit it; it is in `.gitignore`);
-- downloads the detector models (GLiNER, Chitragupta) and the OCR models (RapidOCR) into
-  `models/`, once: about 4.1 GB, so allow some time and disk;
+- downloads the detector models (GLiNER, and Chitragupta PII, a tagger trained on Indian text)
+  and the OCR models (RapidOCR) into `models/`, once: about 4.1 GB, so allow some time and disk;
 - listens on http://127.0.0.1:8080.
 
 **Memory:** with the models loaded the service needs about 6 to 7 GB of RAM. On an 8 GB machine
@@ -36,7 +36,8 @@ There is no Docker file; the brief allows "a single documented command".
 - **Tested** only on macOS (Apple Silicon).
 - **Linux** should work the same way, but has not been tried. Everything installs as Python packages through uv, with no system programs such as Tesseract or poppler. On Linux, `pyproject.toml` takes the CPU-only build of torch.
 - **Windows** is not supported: the worker's time limit uses a Unix signal. WSL2 should work as Linux does.
-- **No LLM is needed:** Splash or any other model is optional. Without one, the mock is used.
+- **No LLM is needed:** a local model (I used Splash, a local LLM server for Apple silicon) or
+  any other model is optional. Without one, the mock is used.
 
 ### The LLM
 
@@ -166,13 +167,13 @@ missing. So are the acceptance and integration tests that send a document throug
 service: they **skip** (not fail) until the detector models are downloaded, and the skip reason
 says to run `uv run padpp` once (about 4.1 GB). A skipped requirement is never counted as met.
 The full suite with the models needs about 6 to 7 GB of RAM. `PADPP_MODELS_FOLDER` points the
-tests at another models folder. Results, all measured on Nish's Mac (48 GB) on 16 Dec 2026, on
+tests at another models folder. Results, all measured on my Mac (48 GB) on 16 Dec 2026, on
 the final commit (`main`, after the tag `submission`):
 
 | What | Result | Where |
 |---|---|---|
-| Test suite, with the models | **3,472 passed**, 0 failed, 1 skipped, 1 expected failure (`xfail`: the BESCOM tariff limit, DESIGN.md section 7) | `uv run pytest -q` |
-| Test suite, without the detector models (OCR models only) | **3,170 passed**, 0 failed, 304 skipped (3 min 15 s). Every test that needs a detector model skips, with its reason | `PADPP_MODELS_FOLDER=<folder with only the OCR files> uv run pytest -q` |
+| Test suite, with the models | **3,343 passed**, 0 failed, 1 skipped, 1 expected failure (`xfail`: the BESCOM tariff limit, DESIGN.md section 7). Measured as 3,472 before the 129 tests of the build-time proof scripts were removed with those scripts; all 129 passed | `uv run pytest -q` |
+| Test suite, without the detector models (OCR models only) | **3,041 passed**, 0 failed, 304 skipped (3,170 before the same 129 tests were removed). Every test that needs a detector model skips, with its reason | `PADPP_MODELS_FOLDER=<folder with only the OCR files> uv run pytest -q` |
 | Requirements met by tests | **53 of 61** with the models. The other 8: DOC-1 to DOC-6 (documents, checked by review, not by a test), PII-6 (image redaction, a bonus, not built) and GW-4, which the table shows as "NOT CHECKED" only because the strict-`xfail` tariff test carries the GW-4 tag; GW-4's own three tests pass | `uv run pytest --requirements -q`, docs/requirements.md |
 | Field accuracy, seeds 101-110 (80 synthetic documents) and the held-out bill | **97.3%** with rules only (1,817 of 1,867 fields), **97.4%** with Qwen on Splash (1,819 of 1,867). The 80 synthetic documents alone: 97.6% (1,805 of 1,850), identical in both runs. Type right in 81 of 81 | evaluation/REPORT.md |
 | The held-out bill (a layout the rules never saw, made by an independent agent, `samples/heldout/`) | **12 of 17** fields with rules only, **14 of 17** with the LLM | evaluation/REPORT.md |
@@ -195,43 +196,6 @@ the more honest guide to addresses than the evaluation's 100%.
 (Q6_K) on Splash. The synthetic documents score the same, because the rules fill almost every
 field. The LLM fills the notices' summaries (10 of 10, each sent as the public text it is) and
 two more fields of the held-out bill (12 to 14 of 17), and found nothing for one deed.
-
-## After the submission tag
-
-The tag `submission` (commit `0a72302`) is what was handed in. These changes came after it. The
-exact list is `git log submission..main --oneline`.
-
-- **IDs:** an ID written with any dash, a soft hyphen or an invisible break between its parts
-  (en dash, Unicode hyphen, minus, zero-width space) is now caught by the detector, the safety
-  net and the last scan. Before, it passed all three.
-- **Look-alikes:** hidden instructions are seen through look-alike letters (Cyrillic or Greek),
-  an invisible join between words, and more wordings.
-- **Short addresses:** the street of a three-part address, or of a two-part one with a door
-  number, is looked for again in the last scan.
-- **One person, one token:** the same person written with and without a title ("Thiru.") gets
-  one token (PII-3).
-- **Notices:** a notice's title and issuing authority hide a person's name when the detectors
-  find one; its reference number is shown, not hidden by a detector's guess. A law cited by
-  number and year, even split by a line break, is no longer hidden or blocked, so the 10 notice
-  summaries are sent as public text and are no longer lost to the last scan.
-- **Free text:** when the detectors did not run, a deed's boundary text is shown as null, as a
-  table's text already was.
-- **Classification:** an encumbrance certificate is no longer read as a sale deed.
-- **Formats:** HTML and multi-page TIFF are read. A top-level JSON object is read as one row.
-  A workbook with more than one sheet warns `other_sheets_ignored`. Prose with no comma is not
-  a CSV.
-- **Spreadsheets:** dates and amounts in a typed column are no longer hidden as unexplained
-  numbers; a long number or an ID in the column still is.
-- **Evaluation:** the notice-summary scoring artifact is fixed (10 of 10 were wrongly marked
-  wrong); amounts in the held-out truth are read as Decimals (it scored 8 of 17 for what is
-  12 of 17); tokens are per call sent; the held-out bill is added; REPORT.md was run again.
-- **Tests:** the storage leak check reads text runs, so a chance match inside encrypted bytes no
-  longer fails it; tests that need the detector models skip with a reason without them.
-
-Of the 9 tests that failed on the submission commit, none fails now. Four had come from known,
-fail-safe limits (DESIGN.md section 7), now asked about a field the final scan does not block;
-the BESCOM tariff has its own strict `xfail` test. One was a real fault (PII-3, above). Three
-were bugs in the tests themselves, and the flaky storage check is fixed.
 
 ## Assumptions
 

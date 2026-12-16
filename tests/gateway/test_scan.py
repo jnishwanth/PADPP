@@ -1,7 +1,7 @@
 """The last check before a prompt leaves: it looks at the finished prompt for anything personal.
 
 Each part of the scan has a leak below that only that part catches, so removing any one part
-fails a test (scripts/prove_checks_task12.py does that, part by part).
+fails a test.
 """
 
 import pytest

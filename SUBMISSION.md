@@ -22,52 +22,46 @@ at a real model. Tests: `uv run pytest --requirements -q`. Evaluation:
 
 ## Results
 
-I measured these on my Mac (48 GB), with the models, on 16 Dec 2026.
+Measured on my Mac (48 GB), with the models, on 16 Dec 2026. The full table is in README.md
+("Tests and evaluation"), and the details in evaluation/REPORT.md.
 
-- **Tests:** with the models, 3,451 passed, 0 failed, 1 skipped and 1 expected failure (the BESCOM
-  tariff limit, DESIGN.md §7). Without the detector models, no test fails; the tests that need
-  them skip with a reason.
-- **Requirements:** 53 of 61 are met with the models. The other eight: DOC-1 to DOC-6 are met by
-  documents (checked by review, not by a test); image redaction (PII-6, a bonus) is not built;
-  GW-4 shows "NOT CHECKED" only because the strict-xfail test of the BESCOM tariff limit carries
-  its tag. GW-4's three checking tests pass.
-- **Field accuracy:** 97.3% with rules only (1,817 of 1,867 fields) and 97.4% with Qwen (1,819 of
-  1,867), over 81 documents: 80 synthetic ones (seeds 101 to 110 of 8 templates, 97.6%, 1,805 of
-  1,850) and the held-out bill. The document type was right in 81 of 81. The weakest was the
-  5-page scanned deed (92.5%). The synthetic documents come from the same generator the rules
-  were written for. So this measures the rules on layouts they know, not on real documents.
-  The held-out bill (made by an independent agent, a layout the rules never saw) scores 12 of 17
-  with rules only and 14 of 17 with the LLM. It is one bill: a first look, not a measure.
-- **Finding personal data:** recall 99.97% (3,487 of 3,488 values; one PAN was missed). Precision
-  is 95.7% for people and IDs, and 85.6% over every kind. In the detector benchmark, on harder and
-  more varied texts, only 63.8% of addresses were hidden.
-- **Leaks:** no document had a personal value in a prompt that was sent (12 prompts sent, none blocked).
-- **Time per document (median):** 1.4 s for a notice (4.3 s with the LLM summary), 1.4 to 1.5 s
-  for a digital bill, 2.4 s for a scanned bill, 3.7 s for a 3-page deed, 5.2 s for a spreadsheet,
-  10.3 s for a 5-page scanned deed.
-- **LLM:** I ran the evaluation with Qwen4-35B-A3B (Q6_K) on Splash. It was asked 12 times, and
-  all 12 prompts were sent (511 tokens in, 289 out per call). Ten were notice summaries (all ten
-  written, sent as public text after the detectors found nothing personal), one filled nothing
-  for a deed, and one filled two fields of the held-out bill (12 to 14 of 17). On the synthetic
-  documents the numbers with and without the LLM are the same, because the rules fill almost
-  every field.
+- **Tests:** with the models, 3,343 passed, 0 failed, 1 skipped and 1 expected failure (the
+  BESCOM tariff limit, DESIGN.md section 7). Without the detector models no test fails; the tests
+  that need them skip with a reason. 53 of the 61 requirements in docs/requirements.md are met by
+  tests; README.md says why the other eight are not.
+- **Field accuracy:** 97.3% with rules only and 97.4% with a local LLM, over 80 synthetic
+  documents and one held-out bill. The synthetic documents come from the generator the rules were
+  written for, so this measures the rules on layouts they know. The held-out bill (a layout the
+  rules never saw) scores 12 of 17 fields with rules only and 14 of 17 with the LLM: one bill, a
+  first look, not a measure.
+- **Finding personal data:** recall 99.97% (one PAN missed of 3,488 values); precision 95.7% for
+  people and IDs. On harder, varied texts (the detector benchmark) only 63.8% of addresses were
+  hidden.
+- **Leaks:** no personal value in any of the 12 prompts that were sent.
 
-The full numbers are in evaluation/REPORT.md.
+## Changes after the submission tag
 
-Why 9 tests failed on the submission commit, and what happened after:
+The tag `submission` (commit `0a72302`) is what was handed in. `git log submission..main` lists
+what came after. In short:
 
-- **GW-4, GW-7, COST-1, EXT-1:** each came from a fail-safe limit (the tariff inside a BESCOM
-  address, a meter date read as a date of birth, the label "Ward" taken into a name). Too much is
-  hidden; nothing leaks. The tests now ask the LLM for a field the final scan does not block. The
-  BESCOM tariff has its own strict xfail test (the limit remains, DESIGN.md §7).
-- **PII-3:** "S. Manimaran" and "MANIMARAN S" got two tokens. Fixed after the tag (a title such as
-  "Thiru." no longer counts when names are compared).
-- **OBS-2:** a bug in the test's own helper. Fixed in the test.
-- **Two scans in the no-model sweep:** the test checked the real models folder, not the empty one
-  it gave the service. Fixed in the test.
-- **One flaky test:** a chance match of "31-H" (later also "aur" and "31h") in the encrypted bytes.
-  Fixed: the check reads text runs only.
-None of these is a leak. The suite now has no failures (see "Tests" above).
+- **Fixes:** an ID written with any dash, soft hyphen or invisible break is caught by every layer;
+  hidden instructions are seen through look-alike letters; one person written with and without a
+  title gets one token (PII-3); a notice's title and authority hide a person's name, and its
+  reference and cited laws are no longer hidden or blocked; an encumbrance certificate is no
+  longer read as a sale deed; dates and amounts in a spreadsheet's typed columns are no longer
+  over-hidden.
+- **Formats:** HTML and multi-page TIFF are read; a top-level JSON object is one row; a workbook
+  with more than one sheet warns `other_sheets_ignored`.
+- **Spreadsheets:** personal columns follow `config/redaction.yaml` and can be rehydrated.
+- **Evaluation and tests:** the held-out bill was added and the evaluation run again; a scoring
+  bug (notice summaries) and the Decimal comparison of the held-out amounts were fixed; tests that
+  need the detector models skip with a reason without them.
+
+Nine tests failed on the submission commit; none fails now. Four came from fail-safe limits that
+hide too much and leak nothing (DESIGN.md section 7); those tests now ask the LLM for a field the
+final scan does not block, and the BESCOM tariff has its own strict `xfail` test. One was a real
+fault (PII-3, fixed). Three were bugs in the tests themselves, and one was a flaky storage check
+(a chance match inside encrypted bytes), now fixed.
 
 ## What is done
 
@@ -105,11 +99,7 @@ Some bugs were found and fixed late, each with a test:
   of Karnataka" as people. I fixed this, and proved each fix by undoing it and seeing its test fail
   again. Those words are no longer taken as names. A deed's land area is now hidden. A notice's
   office address and an Act's number ("16 of 1908") are not. A model's ID that runs across two
-  spreadsheet cells is cut at the cell edge. Details are in docs/build-log.md.
-- After the tag: IDs written with any dash, soft hyphen or invisible break are caught by every
-  layer; look-alike letters in hidden instructions; one person, one token; a notice's title and
-  authority hide names; an encumbrance certificate is no longer read as a sale deed; HTML, TIFF
-  and a JSON object are read. The full list is in README.md ("After the submission tag").
+  spreadsheet cells is cut at the cell edge.
 
 ## What is not done
 
@@ -117,7 +107,7 @@ Some bugs were found and fixed late, each with a test:
   summaries, so its effect on harder documents is still unmeasured.
 - More than one held-out bill. One was made by an independent agent after the tag
   (samples/heldout/); one is a first look, not a measure.
-- Fixes for the known limits below.
+- Fixes for the known limits (next section).
 - Image-level redaction of scans (a bonus).
 - Docker. The service runs with one command, `uv run padpp`.
 - Bill layouts beyond BESCOM and TANGEDCO.
@@ -128,32 +118,13 @@ Some bugs were found and fixed late, each with a test:
 
 ## Known limits
 
-- It reads English documents, and two bill layouts. A deed is always treated as RESTRICTED. The
-  default LLM is a mock that sends nothing. README.md lists these assumptions.
-- The three fail-safe cases above (the tariff inside an address, a meter date read as a date of
-  birth, the "Ward" label), and PII-3 (one person, two tokens; nothing leaks). DESIGN.md §7
-  explains each.
-- Some unusual spellings of an ID get past both the detectors and the final scan: a PAN with a
-  space between every character, an email written with [at] and [dot], an account number in
-  two-digit groups, and an Aadhaar or phone number written in words. Every Aadhaar spelling I
-  tried was caught, including with any dash, soft hyphen or invisible break between the groups
-  (after the tag; before it, the last three passed). A short, unusual ID with fewer than six
-  digits can also pass.
-- Masked results (a PAN or phone mask, an Aadhaar's last four digits, dates, boundaries) are kept
-  until someone asks for erasure. There is no retention period for results yet.
-- A personal column of a spreadsheet follows `config/redaction.yaml` for its kind (a token, a
-  mask or nothing), and `?rehydrate=true` brings the cells back from the vault (an Aadhaar only
-  as its last four digits). A spreadsheet reads its first sheet only (a warning says so).
-- On a notice written in other wordings, the reference number or issuing authority can be missed.
-- The injection guard is a list of phrases. Other guards back it up: the LLM has no tools, the
-  document is marked as data, and each answer must be found in the text sent.
-- Classification is by keywords. A document it is unsure of is UNKNOWN, and UNKNOWN is never sent
-  to an LLM.
-- SQLite and local files are fine for one machine. DESIGN.md says what changes for scale.
+README.md ("Assumptions" and "Known limitations") lists them, and DESIGN.md section 7 explains
+the fail-safe cases. The two I would raise first: addresses are the weakest kind on varied text,
+and masked results are kept until erasure is requested (no retention period for results yet).
 
 ## What I would do next
 
-- Fix the fail-safe cases above.
+- Fix the fail-safe cases in DESIGN.md section 7.
 - Make several more bills with someone who has not seen the code (one is in samples/heldout/), and
   benchmark the local LLM on the gaps it is asked to fill.
 - Collapse single-letter spacing before the final scan, and set a retention period for results.
@@ -169,7 +140,7 @@ longer in the background and I've excluded that. The commit history runs from 14
 IST to the submission tag; the commits after the tag are listed by `git log submission..main`.
 
 AI coding assistants were used throughout, for planning, writing code and tests, and writing
-documentation. The tools: Claude Code, Claude Duet, Antigravity CLI, pi, herdr-core (`hc`) for
-orchestrating agents from different vendors, and Splash (github.com/incoai/splash) to run the local
-LLM on Apple silicon. I reviewed every decision and can explain it. Some decisions and reasoning are
-in DESIGN.md.
+documentation. The tools: Claude Code, Claude Duet, Antigravity CLI and pi (coding agents),
+herdr-core (`hc`) for orchestrating agents from different vendors, and Splash
+(github.com/incoai/splash) to run the local LLM on Apple silicon. I reviewed every decision and
+can explain it. Some decisions and reasoning are in DESIGN.md.
