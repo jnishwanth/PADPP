@@ -22,7 +22,7 @@ _MIN_ROWS = 3
 
 
 def sniff(data: bytes) -> str | None:
-    """pdf, docx, xlsx, csv, json, png or jpg. None when it is none of these.
+    """pdf, docx, xlsx, csv, json, html, png or jpg. None when it is none of these.
 
     "zip" means the file begins like a Word or Excel file but cannot be opened as a zip.
     """
@@ -44,7 +44,7 @@ def sniff(data: bytes) -> str | None:
     if _is_json(text):
         return "json"
     if _is_web_page(text):
-        return None  # HTML is never a table, however few commas it has
+        return "html"  # never a table, however few commas it has
     if _is_csv(text):
         return "csv"
     return None

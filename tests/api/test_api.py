@@ -229,3 +229,12 @@ def test_the_entry_one_documents_key_cannot_open_anothers_vault(client, worker, 
     assert reply.status_code >= 400 and set(reply.json()) == {"error"}
     assert_no_pii(reply.text, second.truth)
     assert services.documents.access_log(first_id) == []
+
+
+def test_a_web_page_is_accepted_and_read(client, worker, key):
+    page = b"<!DOCTYPE html><html><body><h1>NOTIFICATION</h1><p>Subject: Fee revision</p></body></html>"
+    reply = client.post("/documents", files={"file": ("notice.html", page)}, headers=key(VIEWER))
+    assert reply.status_code == 202
+    worker.run_once()
+    body = client.get(f"/documents/{reply.json()['document_id']}", headers=key(VIEWER)).json()
+    assert body["status"] == "completed"
