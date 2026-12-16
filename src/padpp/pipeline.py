@@ -149,6 +149,8 @@ class Pipeline:
                 problems.append(Issue("pii_detection_unavailable", ()))
             if doc.table is not None and doc.table.truncated:
                 problems.append(Issue("rows_limited", ("rows",)))
+            if doc.table is not None and doc.table.other_sheets_ignored:
+                problems.append(Issue("other_sheets_ignored", ()))
             record["hidden"] = dict(Counter(str(f.kind) for f in found))
             services.vault.save(book, level)
             services.documents.set_id_fingerprints(

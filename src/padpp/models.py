@@ -139,11 +139,13 @@ class Page:
 @dataclass
 class Table:
     """A spreadsheet. Every cell is text with no tab or line break in it, so that the table's
-    text has a cell at a known place. `truncated` is True when rows beyond the limit were left out."""
+    text has a cell at a known place. `truncated` is True when rows beyond the limit were left out.
+    `other_sheets_ignored` is True when a workbook had more than one sheet: only the first is read."""
 
     columns: list[str]
     rows: list[list[str]]
     truncated: bool = False
+    other_sheets_ignored: bool = False
 
     def text(self) -> str:
         return "\n".join("\t".join(row) for row in [self.columns, *self.rows])

@@ -9,6 +9,7 @@ import csv
 import io
 import json
 import zipfile
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -41,16 +42,18 @@ def read_table(
     characters are dropped and `truncated` says so. More than `max_columns` columns, or a cell
     longer than `MAX_CELL`, is `too_large`. Errors are codes only: a library's message may
     quote a cell."""
+    extra: dict[str, bool] = {}  # what a reader learns that is not in its lines
     try:
         if file_type == "csv":
             lines = _csv_lines(data)
         elif file_type == "json":
             lines = _json_lines(data)
         elif file_type == "xlsx":
-            lines = _xlsx_lines(data, max_unpacked_bytes, max_columns)
+            lines = _xlsx_lines(data, max_unpacked_bytes, max_columns, extra)
         else:
             raise ReadError("unsupported_type")
-        return _table(lines, max_rows, max_columns)
+        table = _table(lines, max_rows, max_columns)
+        return replace(table, other_sheets_ignored=extra.get("other_sheets", False))
     except ReadError:
         raise
     except Exception:  # noqa: BLE001 - a library may raise anything, and says too much
@@ -153,14 +156,15 @@ def _json_lines(data: bytes):
         yield [row.get(column) for column in columns]
 
 
-def _xlsx_lines(data: bytes, max_unpacked_bytes: int, max_columns: int):
+def _xlsx_lines(data: bytes, max_unpacked_bytes: int, max_columns: int, extra: dict[str, bool]):
     # A zip can be tiny and unpack to gigabytes, so the unpacked size is checked first.
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         if sum(info.file_size for info in archive.infolist()) > max_unpacked_bytes:
             raise ReadError("damaged_file")
-    # data_only: a formula gives the value Excel last worked out. Only the first sheet is read.
+    # data_only: a formula gives the value Excel last worked out. Only the first sheet is read, and `other_sheets_ignored` says when there were more.
     book = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     try:
+        extra["other_sheets"] = len(book.worksheets) > 1
         # One column more than allowed, so that a header that wide is seen and refused, while a cell
         # at XFD1 is never padded across 10,000 rows.
         yield from book.worksheets[0].iter_rows(max_col=max_columns + 1, values_only=True)

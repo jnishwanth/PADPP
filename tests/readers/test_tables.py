@@ -52,6 +52,20 @@ def test_a_json_object_is_a_table_of_one_row():
     assert table.rows == [["made-up", "2", '[{"name": "A", "pan": "BQXDK4821M"}]']]
 
 
+def test_a_workbook_with_more_than_one_sheet_says_the_others_were_ignored():
+    book = openpyxl.Workbook()
+    book.active.append(["a"])
+    book.active.append(["first sheet"])
+    book.create_sheet("Second").append(["b"])
+    file = io.BytesIO()
+    book.save(file)
+    table = read_table(file.getvalue(), "xlsx")
+    assert table.columns == ["a"] and table.rows == [["first sheet"]]
+    assert table.other_sheets_ignored
+    assert not read_table(xlsx_of(["a"], [1]), "xlsx").other_sheets_ignored
+    assert not read_table(b"a\n1\n", "csv").other_sheets_ignored
+
+
 def test_dates_are_day_first_text():
     from datetime import datetime
 

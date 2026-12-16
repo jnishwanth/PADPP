@@ -246,6 +246,23 @@ def test_without_a_full_search_no_free_text_is_shown(services, fake_finder):
     assert "Zed" not in json.dumps(result.to_json())
 
 
+def test_a_workbook_with_a_second_sheet_gives_the_warning_other_sheets_ignored(services):
+    import openpyxl
+
+    book = openpyxl.Workbook()
+    book.active.append(["Item", "Units"])
+    book.active.append(["pump", 4])
+    book.create_sheet("Second").append(["Item", "Units"])
+    file = io.BytesIO()
+    book.save(file)
+    result = run(services, file.getvalue())
+    assert [w.code for w in result.warnings] == ["other_sheets_ignored"]
+    one = io.BytesIO()
+    book.remove(book["Second"])
+    book.save(one)
+    assert run(services, one.getvalue()).warnings == []
+
+
 def test_a_json_object_is_processed_as_a_table_of_one_row(services):
     body = b'{"export": "made-up", "records": [{"name": "Revathi Sundaram", "pan": "BQXDK4821M"}]}'
     result = run(services, body)
