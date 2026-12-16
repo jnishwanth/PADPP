@@ -308,3 +308,51 @@ def test_the_added_heading_words_are_found():
         "Pincode",
     ]:
         assert kinds_of(table({heading: ["1", "2"]}))[heading] is not None, heading
+
+
+# ---- dates and amounts in typed columns are not hidden as unexplained numbers ----
+
+
+def test_dates_and_amounts_in_typed_columns_are_shown_as_they_are(services):
+    columns = {
+        "Item": ["pump", "valve"],
+        "Connected On": ["12-03-2026", "04-11-2025"],
+        "Amount Due": ["2,450.00", "1234567.50"],
+    }
+    result = run(services, csv_bytes(columns))
+    rows = seen(result)["rows"]["value"]
+    assert rows == [["pump", "12-03-2026", "2,450.00"], ["valve", "04-11-2025", "1234567.50"]]
+    assert "<NUMBER" not in json.dumps(result.to_json())
+
+
+def test_the_sample_spreadsheets_dates_and_amounts_are_not_over_hidden(services):
+    sample = table_as(make("table_customers", 1), "xlsx")
+    fields = seen(run(services, sample.data))
+    names = [c["name"] for c in fields["columns"]["value"]]
+    for name in ("Connected On", "Amount Due"):
+        cells = [row[names.index(name)] for row in fields["rows"]["value"]]
+        assert cells and all(cell and "<NUMBER" not in str(cell) for cell in cells), name
+
+
+def test_a_long_number_in_an_amount_column_is_still_hidden(services):
+    """A column reads as an amount when every cell parses as one, and a card number does. Only
+    what is the size of a date or an amount is let go."""
+    columns = {
+        "Item": ["a", "b", "c"],
+        "Paid": ["2450.00", "4111111111111111", "98765432101.25"],
+    }
+    result = run(services, csv_bytes(columns))
+    rows = seen(result)["rows"]["value"]
+    assert rows[0][1] == "2450.00"
+    assert "4111111111111111" not in json.dumps(result.to_json())
+    assert "98765432101" not in json.dumps(result.to_json())
+
+
+def test_an_id_in_a_date_or_amount_column_is_still_hidden(services):
+    columns = {
+        "Item": ["a", "b", "c"],
+        "Paid": ["2450.00", "ABCDE1234F", "10.00"],  # not all amounts: a text column
+        "Other": ["12-03-2026", "4821 7736 1094", "01-01-2026"],
+    }
+    shown = json.dumps(run(services, csv_bytes(columns)).to_json())
+    assert "ABCDE1234F" not in shown and "4821 7736 1094" not in shown
