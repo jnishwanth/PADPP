@@ -15,14 +15,8 @@ from padpp.services import build_services
 from padpp.settings import Settings
 from padpp.worker import Worker
 from synthetic.generate import TEMPLATES, make
-from tests.helpers import assert_no_pii
+from tests.helpers import assert_no_pii, storage_text
 from tests.ocr_models import MODELS, needs_ocr, skip_without_ocr_models
-
-
-def all_bytes(folder) -> str:
-    return "\n".join(
-        path.read_bytes().decode("latin-1") for path in sorted(folder.rglob("*")) if path.is_file()
-    )
 
 
 def sweep_one(services, template, capfd) -> None:
@@ -35,7 +29,7 @@ def sweep_one(services, template, capfd) -> None:
     assert Worker(services).run_once()
     assert services.documents.status(document_id) == "completed"
     seen = capfd.readouterr()
-    assert_no_pii(all_bytes(services.settings.data_folder), sample.truth)
+    assert_no_pii(storage_text(services.settings.data_folder), sample.truth)
     assert_no_pii(seen.out + seen.err, sample.truth)
 
 

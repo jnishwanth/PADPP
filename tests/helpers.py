@@ -6,6 +6,7 @@ would hide it everywhere.
 import csv
 import functools
 import io
+import itertools
 import json
 import re
 import unicodedata
@@ -13,6 +14,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
 
 import openpyxl
@@ -88,6 +90,37 @@ def assert_no_pii(words: str, truth: Truth) -> None:
     """
     for kind, value, seen in _leaks(words, truth):
         raise AssertionError(f"the {kind} {value!r} can be seen: ...{seen}...")
+
+
+MIN_RUN = 6  # printable characters in a row, for a stretch of bytes to count as text
+
+
+def readable_text(data: bytes) -> str:
+    """The runs of readable text in these bytes, one to a line, like the Unix `strings` tool.
+
+    Ciphertext and database pages are random bytes. Searched as they are, a name part of four
+    letters turns up in them by chance now and then, which is no leak. Text stored as UTF-8 (ASCII,
+    Tamil, Devanagari) is kept whole, so a stored value is still found. The data is decoded as UTF-8
+    with the bad bytes replaced; a run ends at a replacement character, a control character or any
+    other character that does not print, and one under `MIN_RUN` characters is dropped.
+    """
+    text = data.decode("utf-8", errors="replace")
+    runs = []
+    for printable, group in itertools.groupby(
+        text, key=lambda c: c.isprintable() and c != "\ufffd"
+    ):
+        if printable:
+            run = "".join(group)
+            if len(run) >= MIN_RUN:
+                runs.append(run)
+    return "\n".join(runs)
+
+
+def storage_text(folder: Path) -> str:
+    """The readable text of every file in the folder, for `assert_no_pii` on what is stored."""
+    return "\n".join(
+        readable_text(path.read_bytes()) for path in sorted(folder.rglob("*")) if path.is_file()
+    )
 
 
 def leaked_values(words: str, truth: Truth) -> list[tuple[str, str]]:
