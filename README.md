@@ -165,8 +165,8 @@ the final commit (`main`, after the tag `submission`):
 
 | What | Result | Where |
 |---|---|---|
-| Test suite, with the models | **3,451 passed**, 0 failed, 1 skipped, 1 expected failure (`xfail`: the BESCOM tariff limit, DESIGN.md section 7) | `uv run pytest -q` |
-| Test suite, without the detector models (OCR models only) | **3,149 passed**, 0 failed, 304 skipped (3 min 15 s). Every test that needs a detector model skips, with its reason | `PADPP_MODELS_FOLDER=<folder with only the OCR files> uv run pytest -q` |
+| Test suite, with the models | **3,472 passed**, 0 failed, 1 skipped, 1 expected failure (`xfail`: the BESCOM tariff limit, DESIGN.md section 7) | `uv run pytest -q` |
+| Test suite, without the detector models (OCR models only) | **3,170 passed**, 0 failed, 304 skipped (3 min 15 s). Every test that needs a detector model skips, with its reason | `PADPP_MODELS_FOLDER=<folder with only the OCR files> uv run pytest -q` |
 | Requirements met by tests | **53 of 61** with the models. The other 8: DOC-1 to DOC-6 (documents, checked by review, not by a test), PII-6 (image redaction, a bonus, not built) and GW-4, which the table shows as "NOT CHECKED" only because the strict-`xfail` tariff test carries the GW-4 tag; GW-4's own three tests pass | `uv run pytest --requirements -q`, docs/requirements.md |
 | Field accuracy, seeds 101-110 (80 synthetic documents) and the held-out bill | **97.3%** with rules only (1,817 of 1,867 fields), **97.4%** with Qwen on Splash (1,819 of 1,867). The 80 synthetic documents alone: 97.6% (1,805 of 1,850), identical in both runs. Type right in 81 of 81 | evaluation/REPORT.md |
 | The held-out bill (a layout the rules never saw, made by an independent agent, `samples/heldout/`) | **12 of 17** fields with rules only, **14 of 17** with the LLM | evaluation/REPORT.md |
