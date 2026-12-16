@@ -20,10 +20,20 @@ and it didn't. *Evidence:* `benchmarks/results/pdf_readers.md`.
 was not run. docTR read fewer values and took 2.27 s a page. The model files are pinned by
 SHA-256. *Evidence:* `benchmarks/results/ocr_engines.md`.
 
-**Detectors: GLiNER PII and Chitragupta, run through Presidio, plus my own ID, context and
-known-value rules.** With both models, 6.2% of personal values were missed in 160 texts. GLiNER
-alone missed 19.8%, and spaCy alone 33.7%. The cost is about 6 GB of memory, which is why a smaller
-machine could keep only Chitragupta. *Evidence:* `docs/decisions/2026-12-15-pii-detectors.md`.
+**Detectors: GLiNER PII and Chitragupta, plus my own ID, context and known-value rules.** With both
+models, 6.2% of personal values were missed in 160 texts. GLiNER alone missed 19.8%, spaCy alone
+33.7%, and Presidio's own recognizers with GLiNER 19.1%. The cost is about 6 GB of memory, which is
+why a smaller machine could keep only Chitragupta. *Evidence:* `docs/decisions/2026-12-15-pii-detectors.md`.
+
+**No Presidio: the finder runs its detectors itself.** Once spaCy and Presidio's own recognizers lost
+the benchmark, Presidio ran with no language model and none of its recognizers: it only passed calls
+through. Worse, it drops a result that another of the same type and a higher score contains, which
+goes against "hide anything any layer finds", so the code had to disguise each detector's results to
+stop it. A plain loop over the detectors replaced it. *Evidence:* on the benchmark's 160 texts
+(320 calls, with and without known values) the findings were identical, all 16,737 of them; finding
+took 812 s instead of 829 s, importing the finder 0.03 s instead of 1.8 s, peak memory 4.60 GB
+instead of 4.66 GB, and spaCy, thinc, blis and phonenumbers left the service's install. Presidio
+stays in the `benchmarks` dependency group, so the old benchmark can be run again.
 
 **Storage: SQLite and encrypted files, with the job queue in a table.** One machine needs no
 Redis or PostgreSQL, and the whole service starts with one command. DESIGN.md §5 says what changes
@@ -158,3 +168,22 @@ viewer seeing a real name, or no final scan) was caught each time by the test me
 **Documents nobody tuned on.** The generator's documents come from the same templates the rules
 were written for, so they flatter the rules. A held-out bill (`samples/heldout/`) and 20 unseen
 documents (`samples/unseen/`) were written by separate agents that never saw the code.
+
+## Rules the code enforces
+
+Each rule is checked by a test or a guard, named here.
+
+1. **No real person's document or details** in the repo: every document is made by `synthetic/`,
+   and `tests/test_synthetic.py` checks every generated ID against the made-up shapes in
+   `docs/test-data.md`.
+2. **No personal value, file name or exception message** in a log, warning, error reply or temp
+   file; errors carry codes only (OBS-1, `tests/integration/test_full_sweep.py`).
+3. **No network library outside `src/padpp/gateway/`**, except `setup_models.py` (GW-1,
+   `tests/test_no_hidden_imports.py`).
+4. **The gateway never gets raw text:** only a `CleanText`, which only `privacy/` can make; anything
+   else raises `TypeError` (`tests/gateway/test_gateway.py`).
+5. **`doctypes/` never imports `privacy`, `gateway`, `storage` or `api`** (`tests/test_boundaries.py`).
+6. **No secret and no `.env` in the repo** (SEC-1).
+
+The privacy checks overlap on purpose, so one can hide that another is broken. While building,
+I proved each check by removing only that check and seeing its own test fail.

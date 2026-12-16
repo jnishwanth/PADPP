@@ -194,15 +194,10 @@ def test_a_detector_that_fails_stops_the_finder_and_leaks_nothing():
     assert stopped.value.__cause__ is None
 
 
-def test_a_finder_never_looks_for_a_model_or_the_network(monkeypatch):
-    """Presidio's own engine downloads a spaCy model when none is installed. Ours is not built."""
-    import spacy
-
+def test_a_finder_never_reaches_the_network(monkeypatch):
     def refuse(*args, **kwargs):
-        raise AssertionError("the network or a model was used")
+        raise AssertionError("the network was used")
 
-    monkeypatch.setattr(spacy, "load", refuse)
-    monkeypatch.setattr(spacy.cli, "download", refuse)
     monkeypatch.setattr(socket.socket, "connect", refuse)
     finder = PiiFinder([IdShapes(), ContextDetector()])
     assert hidden("Consumer No: 6049318275", finder) == ["6049318275"]
@@ -218,8 +213,7 @@ def test_a_finder_is_ready_only_when_every_detector_it_requires_is_in_it():
 
 
 def test_a_finder_hides_the_same_characters_as_its_detectors_together_would():
-    """Presidio only passes the detectors' findings on, so the benchmark could take the union of
-    their spans for its Presidio rows. This is the check that those rows are true."""
+    """Nothing a detector finds is dropped: the finder hides at least the union of their spans."""
     text = "Murugan Selvaraj, S/o. Chinnasamy, PAN ABCDE1234F, Consumer No: 6049318275"
     detectors = [IdShapes(), ContextDetector()]
     union = set()
@@ -579,7 +573,7 @@ def test_ids_still_give_way_to_nothing_else_a_longer_name_piece_does_not_win():
     assert kinds(text, PiiFinder([IdShapes(), name]))[0][0] is Kind.AADHAAR
 
 
-# ---- Presidio must not let one detector's score cancel another's layer ----
+# ---- One detector's higher score must not cancel another layer's piece ----
 
 
 class FakeAadhaar:

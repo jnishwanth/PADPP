@@ -3,6 +3,7 @@
 **Decided:** 15 Dec 2026, by Nish, after seeing the table below.
 **Choice:** GLiNER PII + Chitragupta, run inside Presidio together with our own ID-shape, context and known-value layers.
 **Replaces:** the design's starting pick, Presidio with spaCy and GLiNER (the design draft that DESIGN.md came from).
+**Update, 16 Dec 2026:** Presidio was later removed as the frame. With spaCy and its own recognizers out, it only passed calls through; the finder now runs the detectors itself, with identical findings on these 160 texts (DECISIONS.md).
 
 ## In one paragraph
 

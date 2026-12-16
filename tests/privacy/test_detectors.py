@@ -706,7 +706,6 @@ def test_loading_the_finder_prints_only_json_lines(models, tmp_path):
 @pytest.mark.parametrize(
     "first",
     [
-        "padpp.privacy.detectors.presidio_engine",
         "padpp.privacy.finder",
         "padpp.privacy.detectors.gliner_names",
         "padpp.privacy.detectors.chitragupta_names",

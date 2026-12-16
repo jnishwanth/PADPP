@@ -137,18 +137,11 @@ notices costs more than that average. A local model has no fee per token, only t
   layout-agnostic key-value extractor tried before the LLM.
 - **Hide anything any layer finds** over-hides a few harmless words (4.2% in the benchmark). That
   costs fields, never privacy.
-- **A deed hides more than the brief marks sensitive, on purpose.** The price, stamp duty and fee
-  are tokens because duty and fee are a fixed share of the price and give it away. The village,
-  taluk and district are tokens because, with the survey number, they point to one plot and so to
-  its owner. The unit is hidden with the area because the brief locks the whole property
-  description, "extent/area with unit". The sub-registrar's office is a public office and is shown, even when
-  it carries the taluk's name. A privileged caller gets every value back (`?rehydrate=true`).
+- **A deed hides more than the brief marks**: price, fees and places give away the property and
+  its owner. A privileged caller gets every value back (reasons in DECISIONS.md).
 - **Keyword classification** is explainable and never sends raw text, but a new type needs
-  keywords. On 20 documents written by an agent that never saw the keywords (`samples/unseen/`)
-  it typed 17 right. The 3 misses all went stricter: a garbled scan and a terse SMS bill went to
-  `UNKNOWN`, and a tariff order was read as a bill. For an `UNKNOWN` document a local model, when
-  one is set up, may suggest a type from cleaned text; the document stays `RESTRICTED` and every
-  field is flagged for review (DECISIONS.md).
+  keywords. It typed 17 of 20 unseen documents right, every miss stricter. A local model, when one
+  is set up, may suggest a type for an `UNKNOWN` document; it stays `RESTRICTED`.
 - **Two NER models** cost memory (about 6 GB together) for a large gain in names found. A smaller
   machine would keep only Chitragupta.
 - The hardening (sandboxed PDF reading, bomb limits) went beyond the brief; it took time that an
@@ -156,60 +149,54 @@ notices costs more than that average. A local model has no fee per token, only t
 - More time: image redaction of scans, a review queue UI, more board layouts.
 - **Regional languages.** Today OCR is English only, and the keyword lists, labels and injection
   phrases are English, so a document in Tamil or Hindi alone is `UNKNOWN`, hence `RESTRICTED`:
-  nothing is read or sent (safe, checked with fake files). A bilingual bill with English labels
+  nothing is read, and no external model sees it (checked with fake files). A bilingual bill with English labels
   works. The plan: detect the script per page; a pinned RapidOCR recognition model per script
   (it read Tamil, Telugu, Hindi and Marathi in the benchmark, with weak numbers); a
   `config/languages/<code>.yaml` for labels, keywords, number words and injection phrases;
   and a check that the name models handle the script (the scan already reads Indic digits and
   signs).
-- Other kinds today (README): rental agreements and water or gas invoices are `UNKNOWN`, gift
-  deeds `SALE_DEED`, an encumbrance certificate `UNKNOWN`; HTML and multi-page TIFF are read.
 - **Upgrade path, injection:** replace the phrase list with a small trained classifier for
   hidden instructions, run locally on the cleaned text. The other guards (no tools, data marks,
   grounding) stay.
 
 ## 7. Known limits
 
-Found in the run on the Mac with the models (16 Dec 2026). The first three are fail-safe: each one
-hides too much or blocks an LLM call, and none lets a personal value through. A fourth, one person
-written two ways getting two tokens (PII-3), was a real fault and is fixed (a title such as "Thiru."
-no longer counts when names are compared).
+This is the one full list; README.md and SUBMISSION.md point here.
 
-- **The tariff hidden inside an address (BESCOM bills).** Both name models tag a three-line
-  "address" that crosses the bill's columns and takes in the tariff cell, so the LLM cannot see
-  "LT-1" and the field stays empty when the rules miss it. This is the one expected failure
-  (strict `xfail`) of the requirement tests. Because that test carries the GW-4 tag,
-  `--requirements` shows GW-4 as "KNOWN LIMIT"; its three checking tests pass.
-- **A meter-reading date read as a date of birth (BESCOM).** Chitragupta sometimes tags the start
-  of a reading date ("17-06-") as a date of birth. The rest of the date then looks like an
-  unexplained number, and the final scan blocks the call.
-- **A name that runs into the next label.** A name model's person can run over a line break into
-  the next label ("<name> Ward"). If that label is also a field's name, the final scan matches it
-  in the field list and blocks the call. "Ward" can be a surname, so it is not cut off.
-- **Spreadsheets.** A personal column's cells follow `config/redaction.yaml` for their kind and the
-  level, as a bill's fields do, and the originals are in the vault, so `?rehydrate=true` restores
-  them (an Aadhaar as its last four digits). Only the first sheet is read (a warning says so).
-  Without the detectors a text cell is blanked; a personal column is still a token or a mask.
-- **Tests.** The tests that need the detector models skip, with a reason, without them. The
-  GW-4, GW-7, OBS-2, COST-1 and EXT-1 tests ask the LLM for a field that the final scan does not
-  block (the BESCOM energy charge, the receipt's tax paid), not for the tariff. Models for the
-  tests are found through `PADPP_MODELS_FOLDER`.
+**Accuracy**
+- Measured on synthetic documents from the generator the rules were written for, one held-out bill
+  (12 of 17 fields with rules only, 14 with the LLM) and 20 unseen documents for classification
+  (17 typed right). Real documents from other printers are not measured.
+- Addresses are the weakest kind: 63.8% hidden in the detector benchmark's varied texts. In the
+  5-page scanned deed the buyers' addresses are wrong in 8 of 10 documents (evaluation/REPORT.md).
+- Two bill layouts (BESCOM, TANGEDCO). On a notice in other wordings, the reference number or
+  issuing authority can be missed.
 
-## 8. Rules the code enforces
+**Privacy: what can still get through** (see §3 for the guards)
+- An ID spelled unusually: a PAN with a space between every letter, an email with [at] and [dot],
+  an account number in two-digit groups, an Aadhaar or phone number written in words, or a short
+  unusual ID with fewer than six digits.
+- The injection guard is an English phrase list. Three other guards back it up: the LLM has no
+  tools, the document is marked as data, and each answer must be in the text sent.
+- Masked results (a PAN or phone mask, an Aadhaar's last four digits) are kept until erasure: there
+  is no retention period for results yet.
 
-Each rule is checked by a test or a guard, named here.
+**Fail-safe: too much is hidden, nothing leaks** (found in the run with the models, 16 Dec 2026)
+- **The tariff inside a BESCOM address.** Both name models tag a three-line "address" that takes in
+  the tariff cell, so the LLM cannot see "LT-1". This is the strict `xfail` of the requirement
+  tests, so `--requirements` shows GW-4 as "KNOWN LIMIT"; GW-4's three checking tests pass.
+- **A meter-reading date read as a date of birth (BESCOM).** Chitragupta can tag "17-06-" as a date
+  of birth; the rest of the date then looks like an unexplained number and the final scan blocks
+  the call.
+- **A name that runs into the next label** ("<name> Ward"). If the label is also a field's name the
+  final scan blocks the call. "Ward" can be a surname, so it is not cut off.
+- A deed hides more than the brief marks (price, fees, places), on purpose (§6).
 
-1. **No real person's document or details** in the repo: every document is made by `synthetic/`,
-   and `tests/test_synthetic.py` checks every generated ID against the made-up shapes in
-   `docs/test-data.md`.
-2. **No personal value, file name or exception message** in a log, warning, error reply or temp
-   file; errors carry codes only (OBS-1, `tests/integration/test_full_sweep.py`).
-3. **No network library outside `src/padpp/gateway/`**, except `setup_models.py` (GW-1,
-   `tests/test_no_hidden_imports.py`).
-4. **The gateway never gets raw text:** only a `CleanText`, which only `privacy/` can make; anything
-   else raises `TypeError` (`tests/gateway/test_gateway.py`).
-5. **`doctypes/` never imports `privacy`, `gateway`, `storage` or `api`** (`tests/test_boundaries.py`).
-6. **No secret and no `.env` in the repo** (SEC-1).
-
-The privacy checks overlap on purpose, so one can hide that another is broken. While building,
-I proved each check by removing only that check and seeing its own test fail.
+**Scope**
+- English only: OCR, keywords and labels. A regional-language-only document is `UNKNOWN` and
+  `RESTRICTED`. Rental agreements, encumbrance certificates and water or gas bills are `UNKNOWN`;
+  a gift deed is read as a sale deed.
+- A spreadsheet's first sheet only (a warning says so). Without the detectors a text cell is
+  blanked; a personal column is still a token or a mask.
+- No image-level redaction of scans (a bonus). No native Anthropic provider; any
+  OpenAI-compatible server works. SQLite and local files, for one machine (§5 for scale).

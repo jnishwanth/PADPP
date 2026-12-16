@@ -93,7 +93,8 @@ the results above are for `main`. The changes, in full in `git log submission..m
 - **Clean-up:** the build log, the scripts that re-ran each fix's proof, and the plan's task
   numbers are gone from the repo (git history keeps them). The choices and their evidence are in
   DECISIONS.md. `uv run pytest --fast -n 8` runs the suite without the NER models in about 1.5
-  minutes.
+  minutes. Presidio, which only passed calls through, is removed; the findings on the benchmark's
+  160 texts are identical without it. The known limits are one list, in DESIGN.md §7.
 
 ## What is done
 
@@ -108,7 +109,7 @@ the results above are for `main`. The changes, in full in `git log submission..m
   columns) and public notices (fields, and an LLM summary after a check that nothing personal is
   in them).
 - Finding personal data: ID rules with checksums, context rules, two local NER models (GLiNER and
-  Chitragupta) run through Presidio, and a safety net for unexplained numbers. Tokens, masking and
+  Chitragupta), and a safety net for unexplained numbers. Tokens, masking and
   removal are set per kind and level. An encrypted vault per document, with expiry.
 - One LLM gateway: a policy per sensitivity level, an injection guard, a final scan that blocks
   when unsure, structured output with checks, retries with backoff, a check that each answer is in
@@ -151,29 +152,8 @@ Some bugs were found and fixed late, each with a test:
 
 ## Known limits
 
-- It reads English documents, and two bill layouts. A deed is always treated as RESTRICTED. The
-  default LLM is a mock that sends nothing. README.md lists these assumptions.
-- Three fail-safe cases: the tariff inside a BESCOM address, a meter date read as a date of
-  birth, and the label "Ward" taken into a name. Too much is hidden; nothing leaks. DESIGN.md §7
-  explains each.
-- Some unusual spellings of an ID get past both the detectors and the final scan: a PAN with a
-  space between every character, an email written with [at] and [dot], an account number in
-  two-digit groups, and an Aadhaar or phone number written in words. Every Aadhaar spelling I
-  tried was caught, including with any dash, soft hyphen or invisible break between the groups
-  (after the tag; before it, the last three passed). A short, unusual ID with fewer than six
-  digits can also pass.
-- Masked results (a PAN or phone mask, an Aadhaar's last four digits, dates, boundaries) are kept
-  until someone asks for erasure. There is no retention period for results yet.
-- A personal column of a spreadsheet follows `config/redaction.yaml` for its kind (a token, a
-  mask or nothing), and `?rehydrate=true` brings the cells back from the vault (an Aadhaar only
-  as its last four digits). A spreadsheet reads its first sheet only (a warning says so).
-- On a notice written in other wordings, the reference number or issuing authority can be missed.
-- The injection guard is a list of phrases. Other guards back it up: the LLM has no tools, the
-  document is marked as data, and each answer must be found in the text sent.
-- Classification is by keywords. A document they cannot type is UNKNOWN and RESTRICTED. When a
-  local model is set up it may suggest a type, from cleaned text only; the document stays
-  RESTRICTED. No external model ever sees an UNKNOWN document.
-- SQLite and local files are fine for one machine. DESIGN.md says what changes for scale.
+The full list is in DESIGN.md §7: accuracy, what can still get through, the fail-safe cases, and
+scope.
 
 ## What I would do next
 

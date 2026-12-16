@@ -38,7 +38,7 @@ class Detector(Protocol):
 
 # Libraries that log or warn while they run. A message from one could quote the text it was
 # working on, and a log may never hold a personal value, so none may speak.
-_NOISY = ("transformers", "gliner", "presidio-analyzer", "spacy", "torch", "huggingface_hub")
+_NOISY = ("transformers", "gliner", "torch", "huggingface_hub")
 
 
 def quiet_libraries() -> None:
@@ -53,5 +53,5 @@ def quiet_libraries() -> None:
         warnings.filterwarnings(
             "ignore",
             category=category,
-            module=r"(torch|transformers|gliner|spacy|thinc|presidio_analyzer)(\.|$)",
+            module=r"(torch|transformers|gliner)(\.|$)",
         )
