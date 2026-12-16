@@ -1,0 +1,41 @@
+KERALA STATE ELECTRICITY BOARD LIMITED
+Vydyuthi Bhavanam, Pattom, Thiruvananthapuram - 695 004
+
+                    ELECTRICITY BILL / വൈദ്യുതി ബിൽ
+
+Section Office     : ELECTRICAL SECTION, PEROORKADA
+Consumer Number    : 1155 7 0034 3320 5
+Name               : T. K. LEELAMMA
+Address            : THENGUVILA HOUSE, KAVADIYAR P.O.,
+                     THIRUVANANTHAPURAM, PIN 695 003
+Phase              : SINGLE            Tariff : LT 1A (DOMESTIC)
+Connected Load     : 2850 W
+Meter No           : K2210077
+Bill No            : 2210/55/26/009812
+Billing Period     : 08/10/2026 to 07/12/2026  (Bi-monthly)
+
+Reading date : 07/12/2026   Bill date : 09/12/2026   Last date : 24/12/2026
+
+         Present        Previous        Difference     Units
+  Normal  4  5  0  6      4  3  7  1       135         135
+
+Energy Charge  (see slab calculation below)       :     744.75
+   First 50 units  @ 3.25    =   162.50
+   Next 50  units  @ 4.05    =   202.50
+   Next 35  units  @ 5.10    =   178.50   (telescopic)
+   Balance adjustment                      =   201.25
+Fixed Charge                                     :     160.00
+Meter Rent                                       :      12.00
+Duty (10% of energy charge)                      :      74.48
+Fuel Surcharge (9 paise/unit)                    :      12.15
+Monsoon Season Tariff Surcharge                  :       0.00
+                                                  -------------
+Current Charges                                  :   1,003.38
+Arrear                                           :       0.00
+Round off                                        :       0.38-
+                                                  =============
+Amount payable                                   :   1,003.00
+
+Pay online: www.kseb.in | KSEB Mobile App | Akshaya Centres | Section office counter.
+Bill payment after last date attracts surcharge as per Supply Code 2014.
+Customer care: 1912

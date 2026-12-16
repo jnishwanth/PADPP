@@ -24,8 +24,8 @@ at a real model, and how to watch what the gateway sends with a demo LLM and the
 
 I measured these on my Mac (48 GB), with the models, on 16 Dec 2026.
 
-- **Tests:** with the models, 3,482 passed, 0 failed, 1 skipped and 1 expected failure (the BESCOM
-  tariff limit, DESIGN.md §7). Without the detector models, no test fails; the tests that need
+- **Tests:** with the models, 3,520 passed, 0 failed, 1 skipped and 4 expected failures (the BESCOM
+  tariff limit, DESIGN.md §7, and the three unseen-classification misses below). Without the detector models, no test fails; the tests that need
   them skip with a reason.
 - **Requirements:** 53 of 61 are met with the models. The other eight: DOC-1 to DOC-6 are met by
   documents (checked by review, not by a test); image redaction (PII-6, a bonus) is not built;
@@ -38,6 +38,14 @@ I measured these on my Mac (48 GB), with the models, on 16 Dec 2026.
   were written for. So this measures the rules on layouts they know, not on real documents.
   The held-out bill (made by an independent agent, a layout the rules never saw) scores 12 of 17
   with rules only and 14 of 17 with the LLM. It is one bill: a first look, not a measure.
+- **Classifying documents it was never tuned on:** 17 of 20 (`samples/unseen/`, written by an
+  agent that saw only the brief, never the code or the keyword lists). Bills from six other
+  boards: 4 of 6. Sale deeds in four state styles and a gift deed: 5 of 5. Rental agreement,
+  encumbrance certificate, water and gas bills, an email and a bank statement: 6 of 6 `UNKNOWN`.
+  Public documents: 2 of 3. All three misses land on a stricter level: a heavily OCR-garbled bill
+  and a 9-line SMS bill are `UNKNOWN` (RESTRICTED), and a tariff order is read as a bill
+  (CONFIDENTIAL). No private document was typed public. I left the keywords as they were, so
+  the set stays unseen. `tests/classify/test_unseen_documents.py` keeps the misses as strict xfails.
 - **Finding personal data:** recall 99.97% (3,487 of 3,488 values; one PAN was missed). Precision
   is 95.7% for people and IDs, and 85.6% over every kind. In the detector benchmark, on harder and
   more varied texts, only 63.8% of addresses were hidden.

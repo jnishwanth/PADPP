@@ -1,0 +1,35 @@
+        पूर्वांचल विद्युत वितरण निगम लिमिटेड / Purvanchal Vidyut Vitran Nigam Ltd.
+                    (उत्तर प्रदेश पावर कारपोरेशन लिमिटेड की सहयोगी कंपनी)
+                       विद्युत बिल / ELECTRICITY BILL
+
+Account ID / खाता संख्या   : 4310 5527 08
+Bill No. / बिल संख्या     : PVV/LKO/26-27/0098231
+Consumer Name / उपभोक्ता का नाम : श्री RAMASHANKAR TRIPATHI S/O LATE BHOLANATH TRIPATHI
+Address / पता             : 14/221, CHAUDHARY NAGAR COLONY, KHAJURI ROAD,
+                            GORAKHPUR, UTTAR PRADESH - 273 001
+Mobile                    : 98XXXXXX31
+Electricity Distribution Division (EDD) : GORAKHPUR NAGAR-II
+Substation   : BARGADWA            Feeder : URBAN-4
+Tariff Category : LMV-1 (Domestic Light, Fan & Power)
+Sanctioned Load : 2 KW      Meter Type : Smart Prepaid-Postpaid   Meter No. : UP-GKP-0782211
+
+बिल माह / Bill Month : नवम्बर 2026
+बिल जारी तिथि       : 05/12/2026       अंतिम तिथि / Due Date : 20/12/2026
+विच्छेदन तिथि       : 28/12/2026
+
+पिछली रीडिंग  : 12340     वर्तमान रीडिंग : 12589     खपत (यूनिट) : 249
+
+विवरण / Particulars                                   राशि / Amount (Rs.)
+-----------------------------------------------------------------------
+स्थिर शुल्क / Fixed Charge                                    220.00
+ऊर्जा शुल्क / Energy Charge  (249 x avg 6.00)               1,494.00
+ईंधन अधिभार / Fuel Surcharge (FPPAS 3.47%)                     51.84
+विद्युत शुल्क / Electricity Duty (5%)                          88.30
+Surcharge on arrears (विलंब अधिभार)                            62.10
+पिछला बकाया / Previous Balance                              1,310.00
+समायोजन / Adjustment                                          -14.24
+-----------------------------------------------------------------------
+कुल देय राशि / TOTAL PAYABLE                                3,212.00
+-----------------------------------------------------------------------
+Note: बकाया राशि का भुगतान न करने पर विद्युत संयोजन विच्छेदित किया जा सकता है।
+कृपया www.upenergy.in या UPPCL Consumer App पर भुगतान करें। हेल्पलाइन : 1912

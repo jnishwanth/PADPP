@@ -1,0 +1,102 @@
+[
+ {
+  "file": "01_msedcl_bill.txt",
+  "what_it_is": "MSEDCL (Maharashtra) residential LT electricity bill, Nov 2026, full layout",
+  "brief_category": "Semi-structured"
+ },
+ {
+  "file": "02_tsspdcl_bill.txt",
+  "what_it_is": "TSSPDCL (Telangana) domestic electricity bill with slab-wise charges, labelled Service Connection No.",
+  "brief_category": "Semi-structured"
+ },
+ {
+  "file": "03_kseb_bill.txt",
+  "what_it_is": "KSEB (Kerala) bi-monthly domestic electricity bill, labelled Consumer Number, with some Malayalam heading",
+  "brief_category": "Semi-structured"
+ },
+ {
+  "file": "04_uppcl_bill.txt",
+  "what_it_is": "Purvanchal Vidyut Vitran Nigam (UPPCL group, Uttar Pradesh) bilingual Hindi/English electricity bill, labelled Account ID",
+  "brief_category": "Semi-structured"
+ },
+ {
+  "file": "05_wbsedcl_bill_ocr_noisy.txt",
+  "what_it_is": "WBSEDCL (West Bengal) domestic electricity bill as OCR-noisy scanned text (misread characters, broken spacing)",
+  "brief_category": "Semi-structured"
+ },
+ {
+  "file": "06_tatapower_ddl_ebill_sms.txt",
+  "what_it_is": "Tata Power-DDL (Delhi) terse SMS-style e-bill summary, labelled CA No, a few lines only",
+  "brief_category": "Semi-structured"
+ },
+ {
+  "file": "07_sale_deed_karnataka.txt",
+  "what_it_is": "Karnataka-style sale deed (Vendor/Purchaser) of a residential site in Mysuru, with Aadhaar, PAN, consideration, survey and khata numbers",
+  "brief_category": "Unstructured – Confidential"
+ },
+ {
+  "file": "08_agreement_for_sale_maharashtra.txt",
+  "what_it_is": "Maharashtra RERA-style agreement for sale of a flat between a developer (Promoter) and two Allottees, Pune",
+  "brief_category": "Unstructured – Confidential"
+ },
+ {
+  "file": "09_sale_deed_delhi.txt",
+  "what_it_is": "Delhi sale deed (Seller/Buyer) of a third floor flat in Vikas Puri with PAN, Aadhaar and consideration",
+  "brief_category": "Unstructured – Confidential"
+ },
+ {
+  "file": "10_sale_deed_two_sellers_two_buyers_long.txt",
+  "what_it_is": "Long multi-page Telangana sale deed (Transferors/Transferees) with two sellers and two buyers, Kompally plot, payment annexure and registration endorsement",
+  "brief_category": "Unstructured – Confidential"
+ },
+ {
+  "file": "11_gift_deed.txt",
+  "what_it_is": "Gujarat gift deed (Donor/Donee) from father to daughter of a house in Vadodara",
+  "brief_category": "Unstructured – Confidential"
+ },
+ {
+  "file": "12_leave_and_licence.txt",
+  "what_it_is": "Maharashtra leave and licence (rental) agreement for a flat in Thane, Licensor/Licensee, monthly fee and deposit",
+  "brief_category": "Unstructured – Confidential"
+ },
+ {
+  "file": "13_encumbrance_certificate.txt",
+  "what_it_is": "Tamil Nadu Form 15 encumbrance certificate for a plot in Thiruvanmiyur, Chennai, with table of registered transactions",
+  "brief_category": "Unstructured – Confidential"
+ },
+ {
+  "file": "14_state_govt_circular.txt",
+  "what_it_is": "Rajasthan Revenue Department circular on timelines for online mutation after registered sale deeds",
+  "brief_category": "Unstructured – Public"
+ },
+ {
+  "file": "15_circle_rate_notification.txt",
+  "what_it_is": "Haryana notification of Collector (circle) rates for Panipat localities, with a short rates table",
+  "brief_category": "Unstructured – Public"
+ },
+ {
+  "file": "16_regulatory_commission_tariff_order.txt",
+  "what_it_is": "Madhya Pradesh Electricity Regulatory Commission tariff order excerpt for FY 2026-27 with domestic slab tariff table",
+  "brief_category": "Unstructured – Public"
+ },
+ {
+  "file": "17_municipal_water_bill.txt",
+  "what_it_is": "Brihanmumbai Mahanagarpalika (Mumbai) municipal half-yearly water charges bill for a domestic connection",
+  "brief_category": "Semi-structured"
+ },
+ {
+  "file": "18_piped_gas_bill.txt",
+  "what_it_is": "Indraprastha Gas Limited (Delhi) domestic piped natural gas bill",
+  "brief_category": "Semi-structured"
+ },
+ {
+  "file": "19_business_email.txt",
+  "what_it_is": "Ordinary business email between two companies about revising a carton delivery schedule; no personal-document or property content",
+  "brief_category": "none"
+ },
+ {
+  "file": "20_bank_statement.txt",
+  "what_it_is": "Savings bank account statement page with transaction table, account number, PAN and opening/closing balance (not one of the brief's named examples)",
+  "brief_category": "none"
+ }
+]

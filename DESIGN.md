@@ -142,7 +142,12 @@ notices costs more than that average. A local model has no fee per token, only t
   side effect, not a choice. The sub-registrar's office is a public office and is shown, even when
   it carries the taluk's name. A privileged caller gets every value back (`?rehydrate=true`).
 - **Keyword classification** is explainable and never sends raw text, but a new type needs
-  keywords. With more time: a small local classifier on cleaned text.
+  keywords. On 20 documents written by an agent that never saw the keywords (`samples/unseen/`)
+  it typed 17 right. The 3 misses all went stricter: a garbled scan and a terse SMS bill went to
+  `UNKNOWN`, and a tariff order was read as a bill. The brief would allow a local model to
+  classify. I kept a stricter rule, that no model, local or external, sees raw text. So a model
+  classifier would need cleaning to run before classification. With more time: a small local
+  classifier on cleaned text, asked only when the keyword score is low.
 - **Two NER models** cost memory (about 6 GB together) for a large gain in names found. A smaller
   machine would keep only Chitragupta.
 - The hardening (sandboxed PDF reading, bomb limits) went beyond the brief; it took time that an

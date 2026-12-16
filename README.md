@@ -193,9 +193,10 @@ tests fail. Each refusal was right, but the memory measured was about 1.1 GB aga
 200 to 300 MB. Those limits were tuned on macOS. The tests now measure only the memory reading
 adds, not the libraries' own size, but I have not checked this on Linux.
 
-On my Mac (48 GB), 16 Dec 2026, on `main`: **3,482 tests passed**, none failed; field accuracy
+On my Mac (48 GB), 16 Dec 2026, on `main`: **3,520 tests passed**, none failed; field accuracy
 97.3% (rules only) on 81 documents; personal-data recall 99.97%; 0 personal values in 12 prompts
-sent. The full results, and why to read them with care (the synthetic documents come from the
+sent; 17 of 20 documents the classifier was never tuned on typed right, and every miss went to a
+stricter level (`samples/unseen/`). The full results, and why to read them with care (the synthetic documents come from the
 generator the rules were written for), are in [SUBMISSION.md](SUBMISSION.md) and
 [evaluation/REPORT.md](evaluation/REPORT.md).
 

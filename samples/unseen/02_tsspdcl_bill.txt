@@ -1,0 +1,47 @@
+                SOUTHERN POWER DISTRIBUTION COMPANY OF TELANGANA LIMITED
+                              (TSSPDCL)
+                     Mint Compound, Hyderabad - 500 063
+
+                          ELECTRICITY BILL (HT/LT)
+
+Service Connection No. (SC No.)  : R3 14 07 28 1126
+Unique Service Number (USC)      : 1048267315
+Category                         : DOMESTIC - CAT I(B)
+Name of the Consumer             : SRI KONDAPALLI VENKATA RAMANA RAO
+Address                          : H.NO 6-3-1109/B/2, FLAT 202,
+                                   SRI LAKSHMI RESIDENCY, SOMAJIGUDA,
+                                   HYDERABAD 500 082
+Section / ERO                    : SOMAJIGUDA / 1407
+Meter Sl. No.                    : 66029318
+Connected Load                   : 3 KW
+Bill Month                       : NOVEMBER 2026
+Bill Date                        : 02/12/2026
+Due Date                         : 17/12/2026
+Reading Date                     : 30/11/2026
+
+  Present Reading    Previous Reading    Consumption (Units)
+      8 9 4 1.0          8 7 3 2.0              209
+
+  Slab-wise Energy Charges
+  ------------------------------------------------------
+  0   -   50 units  @ Rs 1.95  =     97.50
+  51  -  100 units  @ Rs 3.10  =    155.00
+  101 -  200 units  @ Rs 4.80  =    480.00
+  201 -  209 units  @ Rs 7.70  =     69.30
+  ------------------------------------------------------
+  Energy Charges                       801.80
+  Fixed Charges                         50.00
+  Customer Charges                      30.00
+  Electricity Duty                      16.04
+  FPPCA (Fuel & Power Purchase Cost Adj.)  62.90
+  ------------------------------------------------------
+  Current Month Bill (A)               960.74
+  Arrears (B)                            0.00
+  Adjustments (C)                       -1.74
+  TOTAL AMOUNT TO BE PAID (A+B+C)      959.00
+  ------------------------------------------------------
+  Amount payable after due date (with DPS)   : 1,009.00
+
+Pay through TS Southern Power app, T-Wallet, BillDesk, PhonePe, or at any Meeseva/Mee Seva centre.
+Toll Free: 1912 / 100 (Fault)
+Note: Please quote your Service Connection No. for all correspondence.
