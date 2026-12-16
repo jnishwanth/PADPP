@@ -135,6 +135,8 @@ rate_words:
 
 # Words that suggest a document is of a type, with a weight each. The classifier adds up the
 # weights of the words it finds. Every word here must be a whole word or phrase of the text.
+# A negative weight is a word that argues against a type: an encumbrance certificate lists sale
+# deeds, so it holds a deed's words, but it is not a deed (it is read as UNKNOWN, RESTRICTED).
 keywords:
   eb_bill:
     electricity: 3
@@ -165,6 +167,10 @@ keywords:
     "absolute owner": 2
     hereinafter: 1
     bounded: 1
+    "encumbrance certificate": -8
+    "certificate of encumbrance": -8
+    "statement of encumbrance": -8
+    "statement of encumbrances": -8
   public_notice:
     notification: 3
     circular: 3
