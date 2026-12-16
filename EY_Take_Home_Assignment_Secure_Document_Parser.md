@@ -14,12 +14,12 @@
 
 Our platform ingests documents from many sources and turns them into clean, structured data that downstream systems can use. These documents vary widely in format and in sensitivity:
 
-| Category | Examples | Typical Format | Sensitivity |
-|---|---|---|---|
-| **Structured** | Transaction exports, property registers, tariff tables | CSV, JSON, XLSX | Low to High |
-| **Semi-structured** | Electricity Board (EB) bills from any Indian state (e.g. TANGEDCO, BESCOM, MSEDCL, TSSPDCL), utility invoices | Digital PDF, scanned PDF, image | **Confidential** (consumer number, name, address, meter details) |
-| **Unstructured – Confidential** | Sale deeds, rental agreements, gift deeds, encumbrance certificates | Scanned PDF, multi-page images, regional language text | **Highly Confidential** (names, Aadhaar, PAN, addresses, survey numbers, consideration amount, signatures, photographs) |
-| **Unstructured – Public** | Government circulars, published guideline/circle rate notifications, public tariff orders | PDF, HTML | Public |
+| Category                        | Examples                                                                                                      | Typical Format                                         | Sensitivity                                                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| **Structured**                  | Transaction exports, property registers, tariff tables                                                        | CSV, JSON, XLSX                                        | Low to High                                                                                                             |
+| **Semi-structured**             | Electricity Board (EB) bills from any Indian state (e.g. TANGEDCO, BESCOM, MSEDCL, TSSPDCL), utility invoices | Digital PDF, scanned PDF, image                        | **Confidential** (consumer number, name, address, meter details)                                                        |
+| **Unstructured – Confidential** | Sale deeds, rental agreements, gift deeds, encumbrance certificates                                           | Scanned PDF, multi-page images, regional language text | **Highly Confidential** (names, Aadhaar, PAN, addresses, survey numbers, consideration amount, signatures, photographs) |
+| **Unstructured – Public**       | Government circulars, published guideline/circle rate notifications, public tariff orders                     | PDF, HTML                                              | Public                                                                                                                  |
 
 Large Language Models (LLMs) are very good at extracting information from messy, unstructured documents. However, **sending confidential personal data to a third-party LLM is not acceptable** without safeguards. Your system must decide *what* can be sent to an LLM, *in what form*, and *to which model*, and it must be able to prove it.
 
@@ -164,15 +164,15 @@ Provide an authorized endpoint, e.g. `GET /documents/{id}?rehydrate=true`, prote
 
 ## 5. Non-Functional Requirements
 
-| Area | Expectation |
-|---|---|
-| **Security** | Secrets via environment variables; no credentials in the repo; encrypted storage for originals and vault; files deleted after a configurable retention period |
+| Area                     | Expectation                                                                                                                                                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Security**             | Secrets via environment variables; no credentials in the repo; encrypted storage for originals and vault; files deleted after a configurable retention period                                                                       |
 | **Compliance awareness** | Briefly explain how your design aligns with India's Digital Personal Data Protection (DPDP) Act, 2023 principles: purpose limitation, data minimisation, storage limitation, and the restrictions on Aadhaar number storage/display |
-| **Reliability** | Idempotent processing, retries with backoff for LLM/OCR failures, graceful degradation when the LLM is unavailable |
-| **Observability** | Structured logs, basic metrics (documents processed, LLM calls, redaction counts, failures) |
-| **Performance** | State expected throughput and latency for a 5-page scanned document, and where the bottlenecks are |
-| **Extensibility** | Adding a new document type (e.g. property tax receipt) should require minimal changes; show how |
-| **Cost** | Avoid LLM calls when deterministic parsing is enough; estimate per-document LLM cost |
+| **Reliability**          | Idempotent processing, retries with backoff for LLM/OCR failures, graceful degradation when the LLM is unavailable                                                                                                                  |
+| **Observability**        | Structured logs, basic metrics (documents processed, LLM calls, redaction counts, failures)                                                                                                                                         |
+| **Performance**          | State expected throughput and latency for a 5-page scanned document, and where the bottlenecks are                                                                                                                                  |
+| **Extensibility**        | Adding a new document type (e.g. property tax receipt) should require minimal changes; show how                                                                                                                                     |
+| **Cost**                 | Avoid LLM calls when deterministic parsing is enough; estimate per-document LLM cost                                                                                                                                                |
 
 ---
 
@@ -209,14 +209,14 @@ Provide an authorized endpoint, e.g. `GET /documents/{id}?rehydrate=true`, prote
 
 ## 8. Evaluation Criteria
 
-| Area | Weight | What we look for |
-|---|---|---|
-| **Privacy & security design** | 30% | Redaction before LLM, fail-closed gateway, vault design, no PII in logs, injection handling, clear threat model |
-| **Extraction quality** | 20% | Correct fields, handling of layout variations, validation rules, confidence scoring |
-| **Architecture & code quality** | 20% | Separation of concerns, extensibility, readability, error handling, SOLID principles where sensible |
-| **Testing & evaluation** | 15% | Meaningful tests, measurable accuracy, the "no PII to LLM" proof |
-| **Pragmatism & judgment** | 10% | Using LLMs only where they add value, cost awareness, sensible trade-offs and honest limitations |
-| **Documentation & communication** | 5% | Clear README and design doc; ability to explain decisions in the walkthrough |
+| Area                              | Weight | What we look for                                                                                                |
+| --------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------- |
+| **Privacy & security design**     | 30%    | Redaction before LLM, fail-closed gateway, vault design, no PII in logs, injection handling, clear threat model |
+| **Extraction quality**            | 20%    | Correct fields, handling of layout variations, validation rules, confidence scoring                             |
+| **Architecture & code quality**   | 20%    | Separation of concerns, extensibility, readability, error handling, SOLID principles where sensible             |
+| **Testing & evaluation**          | 15%    | Meaningful tests, measurable accuracy, the "no PII to LLM" proof                                                |
+| **Pragmatism & judgment**         | 10%    | Using LLMs only where they add value, cost awareness, sensible trade-offs and honest limitations                |
+| **Documentation & communication** | 5%     | Clear README and design doc; ability to explain decisions in the walkthrough                                    |
 
 ### What distinguishes a strong submission
 
