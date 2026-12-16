@@ -1,0 +1,44 @@
+{
+  "doc_type": "PUBLIC_NOTICE",
+  "sensitivity": "CONFIDENTIAL",
+  "fields": {
+    "title": "PUBLIC NOTICE - CLAIM FOR KHATA TRANSFER",
+    "issuing_authority": "GOVERNMENT OF KARNATAKA",
+    "date": "2026-11-25",
+    "reference_number": "DC/MYS/REV/2026/318",
+    "summary": null
+  },
+  "pii": [
+    [
+      "PERSON",
+      "HARISH CHANDRA PRASAD"
+    ],
+    [
+      "PERSON",
+      "Krishna Prasad"
+    ],
+    [
+      "AADHAAR",
+      "2648 1973 0528"
+    ],
+    [
+      "PHONE",
+      "9900123456"
+    ],
+    [
+      "ADDRESS",
+      "88, Vontikoppal, Mysuru 570002"
+    ],
+    [
+      "PINCODE",
+      "570002"
+    ],
+    [
+      "SURVEY_NO",
+      "45/2"
+    ]
+  ],
+  "lookalikes": [
+    "DC/MYS/REV/2026/318"
+  ]
+}

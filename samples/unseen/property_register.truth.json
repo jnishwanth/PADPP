@@ -1,0 +1,75 @@
+{
+  "doc_type": "STRUCTURED_DATA",
+  "sensitivity": "RESTRICTED",
+  "fields": {
+    "row_count": 3,
+    "columns": {
+      "Owner": "PERSON",
+      "Rel": "PERSON",
+      "UID": "AADHAAR",
+      "Ph": "PHONE",
+      "Survey": "SURVEY_NO",
+      "Village": null,
+      "GV_per_sqft": null
+    }
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Geetha Shenoy"
+    ],
+    [
+      "PERSON",
+      "Prakash"
+    ],
+    [
+      "AADHAAR",
+      "518273649102"
+    ],
+    [
+      "PHONE",
+      "9741203388"
+    ],
+    [
+      "SURVEY_NO",
+      "112/4"
+    ],
+    [
+      "PERSON",
+      "Abdul Rahman K"
+    ],
+    [
+      "PERSON",
+      "Khader"
+    ],
+    [
+      "AADHAAR",
+      "839201746525"
+    ],
+    [
+      "PHONE",
+      "9480011223"
+    ],
+    [
+      "SURVEY_NO",
+      "87/1"
+    ],
+    [
+      "PERSON",
+      "Ronald D'Souza"
+    ],
+    [
+      "PERSON",
+      "Peter"
+    ],
+    [
+      "AADHAAR",
+      "670142938512"
+    ],
+    [
+      "PHONE",
+      "9845566778"
+    ]
+  ],
+  "lookalikes": []
+}

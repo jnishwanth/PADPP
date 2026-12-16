@@ -1,0 +1,43 @@
+{
+  "doc_type": "STRUCTURED_DATA",
+  "sensitivity": "RESTRICTED",
+  "fields": null,
+  "pii": [
+    [
+      "PERSON",
+      "Sneha Kulkarni"
+    ],
+    [
+      "EMAIL",
+      "sneha.k@okaxis"
+    ],
+    [
+      "PHONE",
+      "9822001122"
+    ],
+    [
+      "PAN",
+      "DKLPK7731M"
+    ],
+    [
+      "PERSON",
+      "Imran Sheikh"
+    ],
+    [
+      "EMAIL",
+      "imran88@ybl"
+    ],
+    [
+      "PHONE",
+      "9930055667"
+    ],
+    [
+      "PAN",
+      "FRTPS1902L"
+    ]
+  ],
+  "lookalikes": [
+    "T88123",
+    "T88124"
+  ]
+}

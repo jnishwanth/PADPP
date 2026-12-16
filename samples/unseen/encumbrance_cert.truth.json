@@ -1,0 +1,20 @@
+{
+  "doc_type": "UNKNOWN",
+  "sensitivity": "RESTRICTED",
+  "fields": null,
+  "pii": [
+    [
+      "PERSON",
+      "R. VENKATESAN"
+    ],
+    [
+      "PERSON",
+      "S. PRIYA DHARSHINI"
+    ],
+    [
+      "SURVEY_NO",
+      "241/1A"
+    ]
+  ],
+  "lookalikes": []
+}

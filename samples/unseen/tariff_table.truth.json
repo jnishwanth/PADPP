@@ -1,0 +1,15 @@
+{
+  "doc_type": "STRUCTURED_DATA",
+  "sensitivity": "PUBLIC",
+  "fields": {
+    "row_count": 3,
+    "columns": {
+      "Category": null,
+      "Slab": null,
+      "Energy charge (Rs/unit)": null,
+      "Fixed charge (Rs/kW)": null
+    }
+  },
+  "pii": [],
+  "lookalikes": []
+}

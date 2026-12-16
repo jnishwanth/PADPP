@@ -1,0 +1,24 @@
+{
+  "doc_type": "UNKNOWN",
+  "sensitivity": "CONFIDENTIAL",
+  "fields": null,
+  "pii": [
+    [
+      "PERSON",
+      "ROHIT SHANKAR BHAT"
+    ],
+    [
+      "CONSUMER_NO",
+      "W-JNR-118274"
+    ],
+    [
+      "ADDRESS",
+      "14, 9th Cross, JP Nagar 2nd Phase, Bengaluru 560078"
+    ],
+    [
+      "PINCODE",
+      "560078"
+    ]
+  ],
+  "lookalikes": []
+}

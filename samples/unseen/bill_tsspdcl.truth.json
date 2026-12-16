@@ -1,0 +1,46 @@
+{
+  "doc_type": "EB_BILL",
+  "sensitivity": "CONFIDENTIAL",
+  "fields": {
+    "board_name": "TSSPDCL",
+    "state": "Telangana",
+    "consumer_number": "112093847",
+    "consumer_name": "K. SRAVANI REDDY",
+    "service_address": "H.No 6-3-112/A, Road No 4, KPHB Phase 3, Hyderabad - 500072",
+    "billing_period_start": "2026-10-01",
+    "billing_period_end": "2026-10-31",
+    "bill_date": "2026-11-03",
+    "due_date": "2026-11-17",
+    "units_consumed": 238,
+    "previous_reading": 22150,
+    "current_reading": 22388,
+    "tariff_category": "LT-I(B) Domestic",
+    "fixed_charges": 50.0,
+    "energy_charges": 1118.6,
+    "taxes": 14.28,
+    "total_amount": 1182.88
+  },
+  "pii": [
+    [
+      "PERSON",
+      "K. SRAVANI REDDY"
+    ],
+    [
+      "ADDRESS",
+      "H.No 6-3-112/A, Road No 4, KPHB Phase 3, Hyderabad - 500072"
+    ],
+    [
+      "PINCODE",
+      "500072"
+    ],
+    [
+      "CONSUMER_NO",
+      "112093847"
+    ],
+    [
+      "CONSUMER_NO",
+      "104/2231/0087"
+    ]
+  ],
+  "lookalikes": []
+}
