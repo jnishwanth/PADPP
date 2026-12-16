@@ -9,7 +9,7 @@
                          worker.py (queue in SQLite, retries, time limit)
                                 │
  ┌──────────────────────── pipeline.py ─────────── TRUSTED ZONE ─────────────────────────┐
- │ ingestion    readers/    PDF text (sandboxed process), RapidOCR for scans, DOCX, tables │
+ │ ingestion    readers/    PDF text (sandboxed), RapidOCR for scans and TIFF, DOCX, HTML, tables │
  │ classify     classify/   weighted keywords per type -> type; type + findings -> level   │
  │ extraction   doctypes/   one handler per type: rules, config per board (config/boards/) │
  │ validation   doctypes/   units vs readings, total vs parts, price in words vs figures   │
@@ -22,7 +22,7 @@
                    local model (Splash,          external model
                    Ollama, vLLM)                 (mock by default)
                                         │
-                     answer must appear in the text sent -> merged -> checks run again
+        answer must appear in the text sent (a summary: no ID shape) -> merged -> checks run again
                                         │
                          storage/ (results with tokens, audit of every call)
  client <──GET /documents/{id}──  tokens and masks; ?rehydrate=true (privileged) -> vault
@@ -43,7 +43,7 @@ folder in `doctypes/` with its fields, rules and floor sensitivity, plus keyword
 | Cleaned text, prompts | **No** | Tokens (`<PERSON_1>`), masks or removal per `config/redaction.yaml`; pre-send scan |
 | External LLM | **No** | Cleaned text only; RESTRICTED documents never go there |
 | Local LLM | **No** (cleaned) | Same cleaned text; stays on the machine |
-| Results in the database | Masked only | Tokens and masks: a PAN or phone mask, an Aadhaar's last four digits, dates and boundaries. **Kept until erasure is requested**; no retention period yet |
+| Results in the database | Masked only | Tokens and masks: a PAN or phone mask, an Aadhaar's last four digits, dates and boundaries. A name the detectors find inside a notice's title or authority or a deed's boundary is a token; with no detectors running, a boundary is null. A spreadsheet's personal columns are removed whole. **Kept until erasure is requested**; no retention period yet |
 | Vault | Yes | Sealed with the document's key; Aadhaar kept masked; expires after 30 days |
 | Logs, metrics, audit | **No** | Event names, IDs, counts, prompt hashes; a test scans every log line |
 | Rehydrated reply | Yes | Privileged key only |
@@ -56,11 +56,11 @@ folder in `doctypes/` with its fields, rules and floor sensitivity, plus keyword
 | A missed value reaches the prompt | Final pre-send scan of the whole prompt: every hidden original in any spelling, name parts, ID shapes with odd spacing or OCR letters, unexplained long numbers. Any hit blocks the call (fail closed). |
 | Raw text sent by a coding mistake | The gateway takes only a `CleanText` made by `privacy/`; anything else raises. No network library outside `gateway/`. |
 | Wrong model for the level | `config/policy.yaml`: RESTRICTED goes only to a local model; the local URL must resolve to this machine or a private network; no fallback to another zone. |
-| Prompt injection in a document | Phrase guard blocks the call and warns; the LLM has no tools; the document is marked as data; each answer must appear in the text sent, or it is dropped. |
+| Prompt injection in a document | Phrase guard blocks the call and warns; the LLM has no tools; the document is marked as data; each answer must appear in the text sent, or it is dropped (a notice summary cannot be checked that way, so it is dropped if it holds an ID shape). |
 | A document that prints its own `<PERSON_1>` | Text is neutralised first, so only our tokens are ours. |
 | The LLM invents a value | Grounding check, then `needs_review` on every LLM-filled field. |
 | Logs leak values | Only codes and counts are logged; exception messages never pass on (they may quote the document). |
-| Stolen database or disk | Everything personal is sealed; per-document keys sealed by a master key from the environment. |
+| Stolen database or disk | Everything personal is sealed; per-document keys sealed by a master key from the environment. That holds only if `.env` is kept off that disk; production would use a KMS. |
 | A viewer reads originals | Role check before lookup; rehydrate needs the privileged key. |
 | A hostile file (PDF bomb, huge image) | Size limits, a sandboxed reader with time and memory limits, page limits. |
 | Kept too long | Retention sweep deletes originals and vault entries on time; erasure destroys the key first. |
@@ -69,9 +69,12 @@ Residual risk: a short, unusual ID that no layer recognises and that has fewer t
 pass. So can some unusual spellings of an ID that neither the detectors nor the final scan
 recognise: a PAN with a space between every character ("A B C D E 1 2 3 4 F"), an email written
 with [at] and [dot], an account number printed in two-digit groups, and an Aadhaar or phone number
-written out in words. Every Aadhaar spelling we tried was caught (4-4-4, line breaks, digit by
-digit, Devanagari and full-width digits, OCR letters). Collapsing single-letter spacing before the
-scan is the next fix. Fields filled by an LLM are always flagged for review.
+written out in words. Every Aadhaar spelling we tried was caught by the detector, the safety net
+and the final scan: groups of 4-4-4 or none, line breaks, digit by digit, Devanagari and
+full-width digits, OCR letters, and any dash (hyphen, en dash, Unicode hyphen, minus), soft hyphen
+or zero-width break between the groups (`values/separators.py`; the last three failed before the
+fix of 16 Dec). Collapsing single-letter spacing before the scan is the next fix. Fields filled
+by an LLM are always flagged for review.
 
 ## 4. DPDP Act 2023 and Aadhaar
 
@@ -97,28 +100,33 @@ Measured on Nish's Mac (benchmarks/results/, 15 Dec 2026): RapidOCR 0.66 s per p
 detectors (GLiNER + Chitragupta) 1.33 s per page of text. So a 5-page scanned deed needs roughly
 **10 s of CPU** (5 x 2 s) for OCR and detection, plus a local LLM call if fields are missing.
 **Measured end to end** (evaluation/REPORT.md, 16 Dec 2026, median of 10): the 5-page scanned
-deed takes **10.3 s** (4.2 s reading with OCR, 6.1 s finding personal data); a digital bill
-1.5 s, a scanned bill 2.5 s, a 3-page deed 3.7 s, a notice 0.9 s. The bottlenecks are OCR and
-the NER models; rules, classification and the gateway take milliseconds.
+deed takes **10.3 s** (4.1 s reading with OCR, 6.1 s finding personal data); a digital bill
+1.5 s, a scanned bill 2.4 s, a 3-page deed 3.7 s, a notice 1.4 s (4.3 s with the LLM summary), a
+spreadsheet 5.2 s. The bottlenecks are OCR and the NER models; rules, classification and the
+gateway take milliseconds. One worker does about 6 five-page scans a minute, about 350 an hour
+(more for shorter documents).
 
 1 million documents a month is about 23 a minute on average. At ~10 s each that is about 4 busy
-CPU workers on average; plan for 4-5x at peaks, so ~20 workers. Changes for that scale:
-PostgreSQL for the queue and results (`SELECT ... FOR UPDATE SKIP LOCKED`), object storage for
-originals, keys in a KMS, workers as separate containers scaled on queue depth, GPU for OCR and
-NER if cost allows, and the LLM only for gaps.
+CPU workers on average; plan for 4-5x at peaks, so ~20 workers. **Memory is the other limit:**
+a worker holds about 6 GB of detector models, plus about 1 GB while OCR reads a page (1.05 GB
+measured for an ordinary page), so about 7 GB per worker and about 140 GB for 20. Unless that is
+acceptable, NER and OCR become shared services that many light workers call. Changes for that
+scale: PostgreSQL for the queue and results (`SELECT ... FOR UPDATE SKIP LOCKED`), object storage
+for originals, keys in a KMS, workers as separate containers scaled on queue depth, GPU for OCR
+and NER if cost allows, and the LLM only for gaps.
 
 **Cost:** a complete bill makes no LLM call (a test checks this). A document makes **at most one
-LLM call**, for its missing fields only, and the call sends only the sections that can hold them.
-Measured prompt sizes (red-team pass, 15 Dec 2026): a bill 3,700 to 4,300 characters, a deed 900
-to 1,900, a notice 2,000. That is **about 1,000 to 1,200 input tokens** per call, and a few dozen
-output tokens (a JSON object with the asked fields). So:
+LLM call**, for its missing fields only (or, for a notice, its summary), and the call sends only
+the sections that can hold them. Measured in the evaluation with a local model (REPORT.md): 12
+calls were sent in 81 documents, **511 input tokens and 289 output tokens per call sent**. So:
 
-per-document cost = (share of documents with a gap) x (1,000 to 1,200 x input price + ~50 x output price)
+per-document cost = (share of documents that call) x (511 x input price + 289 x output price)
 
 At an illustrative USD 0.15 per million input tokens and 0.60 per million output, that is about
-USD 0.0002 per document that calls, and nothing for one the rules complete. A local model has no
-fee per token, only the machine. `evaluation/run.py --price-in X --price-out Y` computes the cost
-from the tokens measured in a run.
+USD 0.00025 per document that calls, and nothing for one the rules complete; spread over those 81
+documents, about USD 0.00004 each. Notices call every time (for the summary), so a mix with many
+notices costs more than that average. A local model has no fee per token, only the machine.
+`evaluation/run.py --price-in X --price-out Y` computes the cost from the tokens measured in a run.
 
 ## 6. Trade-offs, and what I would do with more time
 
@@ -132,9 +140,17 @@ from the tokens measured in a run.
   machine would keep only Chitragupta.
 - The hardening (sandboxed PDF reading, bomb limits) went beyond the brief; it took time that an
   end-to-end evaluation and image-level redaction did not get.
-- More time: image redaction of scans, a review queue UI, more board layouts, regional-language
-  OCR (RapidOCR reads Tamil, Telugu, Hindi and Marathi in the benchmark; the language words are a
-  config file).
+- More time: image redaction of scans, a review queue UI, more board layouts.
+- **Regional languages.** Today OCR is English only, and the keyword lists, labels and injection
+  phrases are English, so a document in Tamil or Hindi alone is `UNKNOWN`, hence `RESTRICTED`:
+  nothing is read or sent (safe, checked with fake files). A bilingual bill with English labels
+  works. The plan: detect the script per page; a pinned RapidOCR recognition model per script
+  (it read Tamil, Telugu, Hindi and Marathi in the benchmark, with weak numbers); a
+  `config/languages/<code>.yaml` for labels, keywords, number words and injection phrases;
+  and a check that the name models handle the script (the scan already reads Indic digits and
+  signs).
+- Other kinds today (README): rental agreements and water or gas invoices are `UNKNOWN`, gift
+  deeds `SALE_DEED`, an encumbrance certificate `UNKNOWN`; HTML and multi-page TIFF are read.
 - **Upgrade path, classification:** when the keyword score is low, ask a local model to classify
   the cleaned text (never raw), instead of going straight to UNKNOWN. UNKNOWN stays the answer
   when the model is unsure too.
@@ -151,45 +167,42 @@ no longer counts when names are compared).
 
 - **The tariff hidden inside an address (BESCOM bills).** Both name models tag a three-line
   "address" that crosses the bill's columns and takes in the tariff cell, so the LLM cannot see
-  "LT-1" and the field stays empty when the rules miss it.
+  "LT-1" and the field stays empty when the rules miss it. This is the one expected failure
+  (strict `xfail`) of the suite. Because that test carries the GW-4 tag, `--requirements` shows
+  GW-4 as "NOT CHECKED"; its three checking tests pass.
 - **A meter-reading date read as a date of birth (BESCOM).** Chitragupta sometimes tags the start
   of a reading date ("17-06-") as a date of birth. The rest of the date then looks like an
   unexplained number, and the final scan blocks the call.
 - **A name that runs into the next label.** A name model's person can run over a line break into
   the next label ("<name> Ward"). If that label is also a field's name, the final scan matches it
   in the field list and blocks the call. "Ward" can be a surname, so it is not cut off.
-- **A flaky test.** `test_no_personal_value_in_logs_or_storage_without_the_models[deed_simple]`
-  fails about one run in six. The leak check reads the SQLite file as bytes, and a hex prompt
-  hash ending in "31" next to a random document id starting with "H" reads as the plot number
-  "31-H". A chance match, not a leak.
-- **The integration tests and the proof script.** The integration tests set no models folder, so
-  they cannot be used by `scripts/prove_fix.py` in its separate copy of the repo.
-- **Requirement tests and these limits.** The GW-4, GW-7, OBS-2, COST-1 and EXT-1 tests ask the
-  LLM for a field that the final scan does not block (the BESCOM energy charge, the receipt's
-  tax paid), not for the tariff. The tariff has its own strict `xfail` test, which will fail
-  loudly when the limit is fixed.
+- **Spreadsheets.** A personal column is removed whole, whatever `config/redaction.yaml` says, and
+  cannot be restored with `?rehydrate=true`. Only the first sheet is read (a warning says so).
+  Without the detectors a text cell is blanked.
+- **Tests.** The tests that need the detector models skip, with a reason, without them. The
+  GW-4, GW-7, OBS-2, COST-1 and EXT-1 tests ask the LLM for a field that the final scan does not
+  block (the BESCOM energy charge, the receipt's tax paid), not for the tariff. Models for the
+  tests, and for `scripts/prove_fix.py` in its separate copy of the repo, are found through
+  `PADPP_MODELS_FOLDER`.
 
 ## 8. Rules the code enforces
 
-Six rules hold everywhere in the code. Each is checked by a test or a guard, named here.
+Each rule is checked by a test or a guard, named here.
 
-1. **No real person's document or details** in the repo, a test, a benchmark or a sample. Every
-   document is made by `synthetic/`, and `tests/test_synthetic.py` checks every generated ID
-   against the made-up shapes in `docs/test-data.md` (for example, every phone is 90000 000xx).
+1. **No real person's document or details** in the repo: every document is made by `synthetic/`,
+   and `tests/test_synthetic.py` checks every generated ID against the made-up shapes in
+   `docs/test-data.md`.
 2. **No personal value, file name or exception message** in a log, warning, error reply or temp
-   file. Errors carry codes only. The OBS-1 tests check every log line, and
-   `tests/integration/test_full_sweep.py` checks the log and every stored file.
-3. **No network library in `src/padpp/` outside `src/padpp/gateway/`**, except
-   `src/padpp/setup_models.py`, which fetches the models. Checked by GW-1 in
-   `tests/acceptance/test_gateway.py` and by `tests/test_no_hidden_imports.py`.
-4. **The gateway never gets raw text.** It takes only a `CleanText`, which only `privacy/` can
-   make, and raises `TypeError` for anything else (`tests/gateway/test_gateway.py`).
-5. **`src/padpp/doctypes/` never imports `privacy`, `gateway`, `storage` or `api`**, so a new
-   document type cannot reach personal data or the network by mistake
-   (`tests/test_boundaries.py`).
-6. **No secret and no `.env` in the repo.** `.env` is in `.gitignore`; the SEC-1 tests check
-   that no secret is committed and that the service will not start with a key missing.
+   file; errors carry codes only (OBS-1, `tests/integration/test_full_sweep.py`).
+3. **No network library outside `src/padpp/gateway/`**, except `setup_models.py` (GW-1,
+   `tests/test_no_hidden_imports.py`).
+4. **The gateway never gets raw text:** only a `CleanText`, which only `privacy/` can make; anything
+   else raises `TypeError` (`tests/gateway/test_gateway.py`).
+5. **`doctypes/` never imports `privacy`, `gateway`, `storage` or `api`** (`tests/test_boundaries.py`).
+6. **No secret and no `.env` in the repo** (SEC-1).
 
 The privacy checks overlap on purpose, so one can hide that another is broken. Each check has
-its own test that fails when only that check is removed (`scripts/check_removed_checks.py` does
-this for the reading of scans).
+its own test that fails when only that check is removed (`scripts/prove_checks.py`,
+`prove_checks_task11.py` for cleaning and `prove_checks_task12.py` for the gateway, and
+`scripts/check_removed_checks.py` for the reading of scans; "task11" and "task12" are only the
+build steps that made them).

@@ -12,7 +12,7 @@ def test_english_has_the_words_later_tasks_rely_on():
     assert en.number_words["lakh"] == en.number_words["lakhs"] == en.number_words["lac"] == 100000
     assert en.number_words["crore"] == 10_000_000
     assert en.months["october"] == en.months["oct"] == 10
-    # Task 8 gave the file its bill labels, and Task 18 its notice labels.
+    # The file has labels for the three types that read text by label: bills, deeds and notices.
     assert set(en.labels) == {"eb_bill", "public_notice", "sale_deed"}
 
 

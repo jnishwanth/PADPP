@@ -157,7 +157,7 @@ def test_sniff_does_not_guess(data):
 
 
 def test_pictures_are_unsupported_when_no_ocr_engine_is_set(tools):
-    # Changed in Task 15: with an engine set, a picture is read (tests/readers/test_scans.py).
+    # With an engine set, a picture is read (tests/readers/test_scans.py).
     for data in (b"\x89PNG\r\n\x1a\n" + b"0" * 20, b"\xff\xd8\xff\xe0" + b"0" * 20):
         with pytest.raises(ReadError) as e:
             read_document(data, replace(tools, ocr_engine=None))

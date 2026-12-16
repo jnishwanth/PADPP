@@ -1,4 +1,4 @@
-"""Show that each privacy check of Task 11 (cleaning and sensitivity) has a test that fails when
+"""Show that each privacy check (cleaning and sensitivity) has a test that fails when
 only that check is gone.
 
     uv run python scripts/prove_checks_task11.py                 # all of them

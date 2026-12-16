@@ -161,7 +161,8 @@ def _xlsx_lines(data: bytes, max_unpacked_bytes: int, max_columns: int, extra: d
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         if sum(info.file_size for info in archive.infolist()) > max_unpacked_bytes:
             raise ReadError("damaged_file")
-    # data_only: a formula gives the value Excel last worked out. Only the first sheet is read, and `other_sheets_ignored` says when there were more.
+    # data_only: a formula gives the value Excel last worked out. Only the first sheet is read,
+    # and `other_sheets_ignored` says when there were more.
     book = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     try:
         extra["other_sheets"] = len(book.worksheets) > 1

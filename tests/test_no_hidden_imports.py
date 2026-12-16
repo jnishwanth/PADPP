@@ -1,4 +1,4 @@
-"""GW-1's check, run now on the readers, so a hidden import cannot arrive before Task 12.
+"""GW-1's check, run on the readers too, so a hidden import cannot arrive there.
 
 The check itself is the requirement test's: a network library, another program started, or a
 module imported by a name worked out at run time. Only the gateway and setup_models.py may.

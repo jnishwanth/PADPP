@@ -100,7 +100,7 @@ def test_the_result_is_sorted_and_never_overlaps():
     assert all(a.end < b.start for a, b in itertools.pairwise(found))
 
 
-# ---- The ID checks of Task 5, which overlap one another ----
+# ---- The ID checks, which overlap one another ----
 
 
 @pytest.mark.parametrize(

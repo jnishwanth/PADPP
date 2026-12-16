@@ -69,7 +69,7 @@ def test_the_number_words_come_from_the_language_file(tmp_path, monkeypatch):
 
 
 def test_figures_and_words_give_the_same_amount():
-    # Requirement EDGE-4, which Task 16 checks through the service.
+    # Requirement EDGE-4, which the acceptance tests check through the service.
     from padpp.values.numbers import parse_amount
 
     figures = parse_amount("₹12,34,567.00")

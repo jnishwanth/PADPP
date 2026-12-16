@@ -21,7 +21,7 @@ def values(detector, text: str, language: str = "en") -> list[tuple[Kind, str]]:
     return [(f.kind, text[f.start : f.end]) for f in detector.find(text, language)]
 
 
-# ---- ID shapes: the checks of Task 5, as a layer ----
+# ---- ID shapes: the ID checks, as a layer ----
 
 
 def test_id_shapes_find_a_pan_with_no_label_and_say_how_sure_they_are():

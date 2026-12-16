@@ -46,7 +46,7 @@ def test_the_check_on_document_types_can_fail():
 
 def test_inside_the_gateway_only_a_provider_may_reach_the_network():
     """The checks, the policy and the mock never need the network. A connector to a real model
-    (Task 13) lives in gateway/providers/ and is the only file there that may."""
+    lives in gateway/providers/ and is the only file there that may."""
     found = {}
     for path in sorted((SRC / "gateway").rglob("*.py")):
         name = path.relative_to(SRC / "gateway").as_posix()

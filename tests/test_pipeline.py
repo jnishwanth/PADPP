@@ -143,7 +143,7 @@ def test_running_again_replaces_the_old_vault_entries(services):
         (count,) = conn.execute(
             "SELECT count(*) FROM vault WHERE document_id = ?", (document_id,)
         ).fetchone()
-    # Task 11: the vault holds every value hidden in the text too, not only the three fields'.
+    # The vault holds every value hidden in the text too, not only the three fields'.
     assert count == len(services.vault.load(document_id)) == kept >= 3
 
 
@@ -194,7 +194,7 @@ def test_a_page_with_text_has_no_unread_page_warning(services):
     assert result.trace[0]["unread_pages"] == 0
 
 
-# ---- Task 11: all of the text is cleaned, and the level follows what was found ----
+# ---- Cleaning: all of the text is cleaned, and the level follows what was found ----
 
 
 class Spy:
