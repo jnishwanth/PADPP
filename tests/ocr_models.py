@@ -42,7 +42,29 @@ def needs_ocr(data: bytes) -> bool:
     )
 
 
-def have_detector_models() -> bool:
+def have_detector_models(folder: Path = MODELS) -> bool:
     """Whether the models folder holds a detector model. The folder may hold only the OCR files
     (a machine too small to load the detectors), and then tests that need a detector skip."""
-    return any(path.is_dir() for path in MODELS.glob("*"))
+    return any(path.is_dir() for path in folder.glob("*"))
+
+
+def skip_without_detector_models(folder: Path = MODELS) -> None:
+    """Skip the test, with what to do, when no detector model is downloaded. With any there (even
+    a half-filled folder) it does nothing: that is the failure the tests exist to show."""
+    if not have_detector_models(folder):
+        pytest.skip(
+            f"detector models not downloaded (none in {folder}): "
+            "run `uv run padpp` once (about 4.1 GB)"
+        )
+
+
+def skip_if_no_detector_models(get_finder, folder: Path = MODELS):
+    """`get_finder` of a service, but a test that asks for the finder (as the worker does at the
+    first document it reads) is skipped when no detector model is downloaded. A test that never
+    reaches the finder still runs."""
+
+    def get():
+        skip_without_detector_models(folder)
+        return get_finder()
+
+    return get
