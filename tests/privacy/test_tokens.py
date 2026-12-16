@@ -273,3 +273,52 @@ def test_an_extent_with_no_letters_or_digits_is_compared_as_written():
     b = TokenBook("d1")
     assert b.token_for(Kind.EXTENT, "...") != b.token_for(Kind.EXTENT, "---")
     assert b.token_for(Kind.EXTENT, "...") == b.token_for(Kind.EXTENT, " ... ")
+
+
+# ---- A long list of names stays quick, and gives the same tokens as comparing with every one ----
+
+
+class _CompareWithEvery(TokenBook):
+    """The first version of the book: a new spelling is compared with every token there is."""
+
+    def _person(self, value, parts):
+        from padpp.privacy.tokens import _same_person
+
+        exact = (Kind.PERSON, " ".join(sorted(parts)))
+        if exact in self._by_key:
+            return self._by_key[exact]
+        fits = [
+            token
+            for token, (kind, _, spellings) in self._entries.items()
+            if kind == Kind.PERSON and all(_same_person(parts, s) for s in spellings)
+        ]
+        if len(fits) == 1:
+            token = fits[0]
+            self._entries[token][2].append(parts)
+        else:
+            token = self._new(Kind.PERSON, value, [parts])
+        self._by_key[exact] = token
+        return token
+
+
+def test_the_index_of_names_gives_the_tokens_that_comparing_with_every_one_gives():
+    import random
+
+    rng = random.Random(7)
+    words = ["ravi", "kumar", "asha", "rao", "devi", "k", "r", "a", "s", "murugan", "senthil", "m"]
+    names = [" ".join(rng.choices(words, k=rng.randint(1, 3))) for _ in range(2000)]
+    names += ["", "--", "Dr. K. Murugan", "Murugan K", "S Murugan"]
+    fast, slow = TokenBook("d"), _CompareWithEvery("d")
+    for name in names:
+        assert fast.token_for(Kind.PERSON, name) == slow.token_for(Kind.PERSON, name), name
+    assert fast.originals() == slow.originals()
+
+
+def test_ten_thousand_different_names_take_seconds_not_minutes():
+    import time
+
+    book = TokenBook("d")
+    started = time.monotonic()
+    tokens = [book.token_for(Kind.PERSON, f"Person{n:05d} Kumar{n:05d}") for n in range(10_000)]
+    assert len(set(tokens)) == 10_000
+    assert time.monotonic() - started < 5
