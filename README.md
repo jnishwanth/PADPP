@@ -4,6 +4,28 @@ A service that reads Indian electricity bills, sale deeds, spreadsheets and publ
 returns structured JSON, and **hides personal data before any of it reaches an LLM**. The
 originals are kept encrypted, and only a privileged caller can restore them.
 
+```mermaid
+flowchart LR
+    doc([Document]) --> read[Read] --> kind[Classify] --> rules["Extract<br/>and check"] --> hide["Hide personal<br/>data"]
+    hide --> result[("Result:<br/>tokens and masks")]
+    hide --> vault[("Encrypted<br/>vault")]
+    hide ==>|"cleaned text: missing fields,<br/>a notice's summary"| gate{{"LLM gateway<br/>final scan, fails closed"}}
+    gate --> llm["Local or<br/>external LLM"]
+    llm -->|"answers checked"| result
+    vault -.->|"privileged key only"| back([Originals back])
+
+    classDef inside fill:#fff4e5,stroke:#b26a00,color:#000
+    classDef safe fill:#e3f2e1,stroke:#2e7d32,color:#000
+    classDef outside fill:#fde2e2,stroke:#c0392b,color:#000
+    class read,kind,rules,hide,vault inside
+    class gate,result safe
+    class llm outside
+```
+
+Orange: raw personal data may be there. Green: only tokens and masks. Red: a model, which gets
+only cleaned text (or a public notice as written, once nothing personal is found in it). The full
+diagram is in [DESIGN.md](DESIGN.md).
+
 - Design, threat model, scale and trade-offs: [DESIGN.md](DESIGN.md)
 - Why each choice was made, and what lost: [DECISIONS.md](DECISIONS.md)
 - What was done and not done, the measured results, hours and AI tools: [SUBMISSION.md](SUBMISSION.md)

@@ -4,30 +4,53 @@ Why each choice below was made, and what lost, is in [DECISIONS.md](DECISIONS.md
 
 ## 1. Architecture
 
-```
- client ──POST /documents──> api/ ──> storage/ (original sealed with the document's key)
-                                │
-                                v
-                         worker.py (queue in SQLite, retries, time limit)
-                                │
- ┌──────────────────────── pipeline.py ─────────── TRUSTED ZONE ─────────────────────────┐
- │ ingestion    readers/    PDF text (sandboxed), RapidOCR for scans and TIFF, DOCX, HTML, tables │
- │ classify     classify/   weighted keywords per type -> type; type + findings -> level   │
- │ extraction   doctypes/   one handler per type: rules, config per board (config/boards/) │
- │ validation   doctypes/   units vs readings, total vs parts, price in words vs figures   │
- │ redaction    privacy/    detectors -> tokens / masks / removal -> CleanText; vault      │
- └──────────────────────────────────────┬─────────────────────────────────────────────────┘
-                                        │ CleanText only (a type only privacy/ can make)
-                                 gateway/ policy -> injection guard -> pre-send scan
-                                        │                       └ any doubt: blocked, logged
-                          ┌─────────────┴─────────────┐
-                   local model (Splash,          external model
-                   Ollama, vLLM)                 (mock by default)
-                                        │
-        answer must appear in the text sent (a summary: no ID shape) -> merged -> checks run again
-                                        │
-                         storage/ (results with tokens, audit of every call)
- client <──GET /documents/{id}──  tokens and masks; ?rehydrate=true (privileged) -> vault
+The brief's steps, in the order the code runs them. Validation runs twice: on what the rules read,
+and again after an LLM fills a gap. Only the green door leads out of the trusted zone, and only
+cleaned text passes it.
+
+```mermaid
+flowchart TD
+    client([Client]) -->|"POST /documents"| api["<b>api/</b><br/>key check · kind from the bytes · size limit"]
+    api --> original[("<b>storage/</b><br/>original, sealed with<br/>the document's own key")]
+    api --> worker["<b>worker.py</b><br/>queue in SQLite · retries · time limit"]
+
+    subgraph trusted["TRUSTED ZONE: raw personal data exists only here"]
+        direction TB
+        s1["<b>1 · ingestion</b> · readers/<br/>PDF text in a sandbox · RapidOCR · DOCX · HTML · tables"]
+        s2["<b>2 · classification</b> · classify/<br/>keyword scores → type · UNKNOWN → RESTRICTED<br/>(a local model may suggest a type)"]
+        s3["<b>3 · extraction</b> · doctypes/<br/>rules per type · one YAML file per board"]
+        s4["<b>4 · validation</b> · doctypes/<br/>units vs readings · total vs parts · price in words"]
+        s5["<b>5 · redaction</b> · privacy/<br/>ID rules · context · GLiNER · Chitragupta · safety net<br/>→ tokens, masks or removal → CleanText"]
+        vault[("<b>vault</b><br/>originals, encrypted<br/>per document · 30 days")]
+        s1 --> s2 --> s3 --> s4 --> s5
+        s5 --> vault
+    end
+
+    worker --> s1
+
+    subgraph door["6 · LLM GATEWAY: the only way out"]
+        gate["<b>gateway/</b><br/>policy by level → injection guard → final scan of the prompt<br/>any doubt: blocked, and the block is logged"]
+    end
+
+    s5 ==>|"CleanText only"| gate
+    gate -->|"every level but RESTRICTED"| ext["<b>External model</b><br/>cleaned text · raw only if public"]
+    gate -->|"any level · the only one for RESTRICTED"| loc["<b>Local model</b><br/>Splash · Ollama · vLLM"]
+    gate -.-|"until a model is set up"| mock["mock: sends nothing"]
+
+    ext --> grounded["answers checked: in the text sent<br/>(a summary: no ID shape · a type: from the list)<br/>→ merged → validation runs again"]
+    loc --> grounded
+    grounded --> results[("<b>7 · storage/</b><br/>results with tokens and masks<br/>audit row for every call")]
+    results -->|"GET /documents/{id}"| client
+    vault -.->|"?rehydrate=true · privileged key only"| client
+
+    classDef inside fill:#fff4e5,stroke:#b26a00,color:#000
+    classDef outside fill:#fde2e2,stroke:#c0392b,color:#000
+    classDef safe fill:#e3f2e1,stroke:#2e7d32,color:#000
+    class s1,s2,s3,s4,s5,vault inside
+    class ext outside
+    class gate,grounded,results safe
+    style trusted fill:#fffaf2,stroke:#b26a00
+    style door fill:#f1f8f0,stroke:#2e7d32
 ```
 
 Each box is a package with one job. `doctypes/` cannot import privacy, gateway, storage or api;
