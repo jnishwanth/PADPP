@@ -140,8 +140,8 @@ notices costs more than that average. A local model has no fee per token, only t
 - **A deed hides more than the brief marks sensitive, on purpose.** The price, stamp duty and fee
   are tokens because duty and fee are a fixed share of the price and give it away. The village,
   taluk and district are tokens because, with the survey number, they point to one plot and so to
-  its owner. Area and unit are one kind (`EXTENT`), so "Sq. Ft." is hidden with the number: a
-  side effect, not a choice. The sub-registrar's office is a public office and is shown, even when
+  its owner. The unit is hidden with the area because the brief locks the whole property
+  description, "extent/area with unit". The sub-registrar's office is a public office and is shown, even when
   it carries the taluk's name. A privileged caller gets every value back (`?rehydrate=true`).
 - **Keyword classification** is explainable and never sends raw text, but a new type needs
   keywords. On 20 documents written by an agent that never saw the keywords (`samples/unseen/`)

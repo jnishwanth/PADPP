@@ -55,6 +55,8 @@ the DPDP and Aadhaar rules limit storing it. A PAN is kept whole, so a permitted
 
 **A deed hides more than the brief marks.** Duty and fee are a fixed share of the price, so they
 give it away. Village, taluk and district with a survey number point to one plot and its owner.
+The area's unit is hidden too, because the brief locks the whole property description, "extent/area
+with unit" (the DEED-3 test checks every part).
 
 **One key per document, sealed by a master key; erasure destroys the key first.** Once its key is
 gone, what is left of a document cannot be read, even if a stray copy of its file or vault rows

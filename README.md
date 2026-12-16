@@ -216,7 +216,7 @@ generator the rules were written for), are in [SUBMISSION.md](SUBMISSION.md) and
 
 - Accuracy is measured on synthetic documents and one held-out bill (12 of 17 fields, rules only).
   Addresses are the weakest kind on varied text (63.8% hidden in the detector benchmark).
-- A deed hides more than the brief marks sensitive (price, fees, places, the area's unit), on
+- A deed hides more than the brief marks sensitive (the price and fees, and the places), on
   purpose (DESIGN.md §6).
 - Some unusual ID spellings pass every layer: a PAN with spaces between letters, an email with
   [at] and [dot], an ID in words (DESIGN.md §3). The injection guard is a phrase list, backed by
