@@ -890,6 +890,27 @@ def test_an_act_cited_by_number_and_year_is_not_hidden(text, cited):
     assert hidden(text, PiiFinder([Phrases(cited, kind=Kind.NUMBER)])) == []
 
 
+def test_each_half_of_a_cited_number_and_year_is_not_hidden_when_the_model_splits_them():
+    """The model tagged "16" and "1908" apart where a line broke before the number: still a law,
+    not a personal number. Left hidden, the other 1908 in the notice shows and the last scan blocks it."""
+    text = "the Registration Act, 1908 (Central Act\n 16 of 1908), the Government"
+    number, last = text.index("16"), text.rindex("1908")
+    both = Fixed(
+        "m", Rank.NAME, (Kind.NUMBER, number, number + 2, 0.9), (Kind.NUMBER, last, last + 4, 0.9)
+    )
+    assert hidden(text, PiiFinder([both])) == []
+    last = text.rindex("1908")
+    year = Fixed("m", Rank.NAME, (Kind.NUMBER, last, last + 4, 0.9))
+    assert hidden(text, PiiFinder([year])) == []
+
+
+def test_a_lone_number_before_of_and_a_year_with_no_citation_word_is_still_hidden():
+    text = "Paid 16 of 1908 dues."
+    at = text.index("16")
+    model = Fixed("m", Rank.NAME, (Kind.NUMBER, at, at + 2, 0.9))
+    assert hidden(text, PiiFinder([model])) == ["16"]
+
+
 def test_the_same_shape_with_no_citation_word_before_it_is_hidden():
     text = "Paid 16 of 1908 dues."
     assert hidden(text, PiiFinder([Phrases("16 of 1908", kind=Kind.NUMBER)])) == ["16 of 1908"]

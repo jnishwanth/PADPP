@@ -51,6 +51,22 @@ class BareCodes:
         return []
 
 
+class CitationHalves:
+    """Stands for the name model tagging the number and the year of "Central Act 16 of 1908" apart,
+    as it does when a line breaks before the number."""
+
+    name, rank = "citation-halves", Rank.NAME
+
+    def find(self, text, language):
+        return [
+            Finding(Kind.NUMBER, m.start(1), m.end(1), Source.local_model, 0.8)
+            for m in re.finditer(r"Act\s+(\d+)\s+of\s+(?=\d{4})", text)
+        ] + [
+            Finding(Kind.NUMBER, m.start(1), m.end(1), Source.local_model, 0.8)
+            for m in re.finditer(r"Act\s+\d+\s+of\s+(\d{4})", text)
+        ]
+
+
 @pytest.fixture
 def spies():
     return {"local": Spy("local"), "external": Spy("external")}
@@ -61,7 +77,7 @@ def notice_services(env, clock, spies):
     from padpp.services import build_services
     from padpp.settings import Settings
 
-    detectors = [IdShapes(), ContextDetector(), OfficerNames(), BareCodes()]
+    detectors = [IdShapes(), ContextDetector(), OfficerNames(), BareCodes(), CitationHalves()]
     finder = PiiFinder(detectors, required=[d.name for d in detectors])
     built = build_services(
         Settings.from_env(env), providers=spies, clock=clock, sleep=lambda s: None, finder=finder
@@ -266,9 +282,22 @@ def test_a_reference_a_detector_tags_alone_does_not_stop_an_officers_notice_goin
     process, spies
 ):
     result = process(redraw("notice_circular", 1, WITH_OFFICER))
-    assert result.fields["reference_number"].value == make("notice_circular", 1).truth.fields[
-        "reference_number"
-    ]
+    assert (
+        result.fields["reference_number"].value
+        == make("notice_circular", 1).truth.fields["reference_number"]
+    )
     [prompt] = spies["external"].prompts
     assert llm_step(result)["outcome"] != "blocked_scan"
     assert "Hiremath" not in prompt and "Queries go to" in prompt
+
+
+@pytest.mark.parametrize("seed", [2, 3, 4, 5])
+def test_a_law_cited_by_number_and_year_does_not_keep_a_notice_from_going_out_raw(
+    process, spies, seed
+):
+    sample = make("notice_circular", seed)
+    result = process(sample)
+    [prompt] = spies["external"].prompts
+    assert "Central Act 16 of 1908" in " ".join(prompt.split())
+    assert llm_step(result)["policy"] == "public_raw_text"
+    assert llm_step(result)["outcome"] != "blocked_scan"
