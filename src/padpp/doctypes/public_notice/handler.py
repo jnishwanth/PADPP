@@ -1,8 +1,10 @@
 """The rules for public notices (notifications, circulars, orders).
 
 A notice holds nothing personal by design, so no field here has a kind. What it can hold is the
-name of an officer, and the privacy steps find that in the text, not in these rules. Every field
-is free text (`free_text`): its wording stays, and what the finder found inside it is hidden.
+name of an officer, and the privacy steps find that in the text, not in these rules. The fields
+that can hold a person's words (title, issuing authority, summary) are free text (`free_text`):
+their wording stays, and what the finder found inside them is hidden. A reference number and a
+date are not, since a detector's guess at a bare code would hide a public value.
 The words that label a field come from the language file. Nothing in this file prints a label.
 """
 
@@ -137,7 +139,7 @@ class PublicNotice:
             )
             if pattern and (hit := pattern.search(page.text)):
                 text = " ".join(hit[1].split())
-                return _field(page, text, *hit.span(1))
+                return _field(page, text, *hit.span(1), free_text=name == "title")
         return None
 
     def _labelled_line(self, line: str) -> bool:
@@ -157,7 +159,7 @@ class PublicNotice:
                 if any(shown.casefold().startswith(label.casefold()) for label in starts):
                     start = line.start() + line[0].index(shown)
                     cell = re.split(r"\s{2,}", shown)[0]
-                    return _field(page, cell, start, start + len(cell))
+                    return _field(page, cell, start, start + len(cell), free_text=True)
         return None
 
     def _date(self, pages) -> Field | None:
@@ -174,7 +176,7 @@ class PublicNotice:
         for page in pages:
             if found := _first_paragraph(page.text, self._labelled_line):
                 text = self.cap_summary(page.text[found[0] : found[1]])
-                return _field(page, text, *found)
+                return _field(page, text, *found, free_text=True)
         return None
 
 
@@ -205,7 +207,7 @@ def _first_paragraph(text: str, is_label) -> tuple[int, int] | None:
     return (start, end) if start is not None else None
 
 
-def _field(page: Page, value: object, start: int, end: int) -> Field:
+def _field(page: Page, value: object, start: int, end: int, free_text: bool = False) -> Field:
     source = Source.ocr_rule if page.is_scan else Source.deterministic
     confidence = base_confidence(source, span_confidence(page, start, end))
-    return Field(value, confidence, source, free_text=True)
+    return Field(value, confidence, source, free_text=free_text)
