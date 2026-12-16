@@ -1,8 +1,9 @@
 """The rules for public notices (notifications, circulars, orders).
 
 A notice holds nothing personal by design, so no field here has a kind. What it can hold is the
-name of an officer, and the privacy steps find that in the text, not in these rules. The words
-that label a field come from the language file. Nothing in this file prints a label.
+name of an officer, and the privacy steps find that in the text, not in these rules. Every field
+is free text (`free_text`): its wording stays, and what the finder found inside it is hidden.
+The words that label a field come from the language file. Nothing in this file prints a label.
 """
 
 import re
@@ -206,4 +207,5 @@ def _first_paragraph(text: str, is_label) -> tuple[int, int] | None:
 
 def _field(page: Page, value: object, start: int, end: int) -> Field:
     source = Source.ocr_rule if page.is_scan else Source.deterministic
-    return Field(value, base_confidence(source, span_confidence(page, start, end)), source)
+    confidence = base_confidence(source, span_confidence(page, start, end))
+    return Field(value, confidence, source, free_text=True)
