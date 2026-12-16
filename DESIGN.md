@@ -43,7 +43,7 @@ folder in `doctypes/` with its fields, rules and floor sensitivity, plus keyword
 | Cleaned text, prompts | **No** | Tokens (`<PERSON_1>`), masks or removal per `config/redaction.yaml`; pre-send scan |
 | External LLM | **No** | Cleaned text only; RESTRICTED documents never go there |
 | Local LLM | **No** (cleaned) | Same cleaned text; stays on the machine |
-| Results in the database | Masked only | Tokens and masks: a PAN or phone mask, an Aadhaar's last four digits, dates and boundaries. A name the detectors find inside a notice's title or authority or a deed's boundary is a token; with no detectors running, a boundary is null. A spreadsheet's personal columns are removed whole. **Kept until erasure is requested**; no retention period yet |
+| Results in the database | Masked only | Tokens and masks: a PAN or phone mask, an Aadhaar's last four digits, dates and boundaries. A name the detectors find inside a notice's title or authority or a deed's boundary is a token; with no detectors running, a boundary is null. A spreadsheet's personal cells are tokens or masks, as for any field. **Kept until erasure is requested**; no retention period yet |
 | Vault | Yes | Sealed with the document's key; Aadhaar kept masked; expires after 30 days |
 | Logs, metrics, audit | **No** | Event names, IDs, counts, prompt hashes; a test scans every log line |
 | Rehydrated reply | Yes | Privileged key only |
@@ -176,9 +176,10 @@ no longer counts when names are compared).
 - **A name that runs into the next label.** A name model's person can run over a line break into
   the next label ("<name> Ward"). If that label is also a field's name, the final scan matches it
   in the field list and blocks the call. "Ward" can be a surname, so it is not cut off.
-- **Spreadsheets.** A personal column is removed whole, whatever `config/redaction.yaml` says, and
-  cannot be restored with `?rehydrate=true`. Only the first sheet is read (a warning says so).
-  Without the detectors a text cell is blanked.
+- **Spreadsheets.** A personal column's cells follow `config/redaction.yaml` for their kind and the
+  level, as a bill's fields do, and the originals are in the vault, so `?rehydrate=true` restores
+  them (an Aadhaar as its last four digits). Only the first sheet is read (a warning says so).
+  Without the detectors a text cell is blanked; a personal column is still a token or a mask.
 - **Tests.** The tests that need the detector models skip, with a reason, without them. The
   GW-4, GW-7, OBS-2, COST-1 and EXT-1 tests ask the LLM for a field that the final scan does not
   block (the BESCOM energy charge, the receipt's tax paid), not for the tariff. Models for the
