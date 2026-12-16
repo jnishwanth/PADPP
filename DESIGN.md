@@ -1,5 +1,7 @@
 # PADPP design
 
+Why each choice below was made, and what lost, is in [DECISIONS.md](DECISIONS.md).
+
 ## 1. Architecture
 
 ```

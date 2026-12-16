@@ -5,6 +5,7 @@ returns structured JSON, and **hides personal data before any of it reaches an L
 originals are kept encrypted, and only a privileged caller can restore them.
 
 - Design, threat model, scale and trade-offs: [DESIGN.md](DESIGN.md)
+- Why each choice was made, and what lost: [DECISIONS.md](DECISIONS.md)
 - What was done and not done, the measured results, hours and AI tools: [SUBMISSION.md](SUBMISSION.md)
 - Every requirement and the test that proves it: [docs/requirements.md](docs/requirements.md)
 
