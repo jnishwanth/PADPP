@@ -1,0 +1,47 @@
+{
+  "doc_type": "EB_BILL",
+  "sensitivity": "CONFIDENTIAL",
+  "fields": {
+    "board_name": "MSEDCL",
+    "state": "Maharashtra",
+    "consumer_number": "170019283746",
+    "consumer_name": "ADITYA VINAYAK GOKHALE",
+    "service_address": "B-402, SHUBHAM APARTMENTS, KARVE ROAD, KOTHRUD, PUNE 411038",
+    "billing_period_start": "2026-10-15",
+    "billing_period_end": "2026-11-14",
+    "bill_date": "2026-11-18",
+    "due_date": "2026-12-02",
+    "units_consumed": 267,
+    "previous_reading": 8412,
+    "current_reading": 8679,
+    "tariff_category": "90 LT I Res 1-Phase",
+    "fixed_charges": 128.0,
+    "energy_charges": 1734.15,
+    "taxes": 312.38,
+    "other_charges": 347.1,
+    "total_amount": 2522.0
+  },
+  "pii": [
+    [
+      "PERSON",
+      "ADITYA VINAYAK GOKHALE"
+    ],
+    [
+      "ADDRESS",
+      "B-402, SHUBHAM APARTMENTS, KARVE ROAD, KOTHRUD, PUNE 411038"
+    ],
+    [
+      "PINCODE",
+      "411038"
+    ],
+    [
+      "CONSUMER_NO",
+      "170019283746"
+    ],
+    [
+      "METER_NO",
+      "MH0442817"
+    ]
+  ],
+  "lookalikes": []
+}

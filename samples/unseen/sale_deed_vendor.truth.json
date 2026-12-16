@@ -1,0 +1,121 @@
+{
+  "doc_type": "SALE_DEED",
+  "sensitivity": "RESTRICTED",
+  "fields": {
+    "document_number": "9921/2026",
+    "registration_date": "2026-12-02",
+    "sub_registrar_office": "Yelahanka",
+    "sale_consideration": "4500000",
+    "consideration_in_words": 4400000,
+    "stamp_duty": "247500",
+    "registration_fee": "45000",
+    "sellers.0.name": "NAGARAJ GOWDA",
+    "sellers.0.relation": "S/o",
+    "sellers.0.relative_name": "Ramegowda",
+    "sellers.0.age": 54,
+    "sellers.0.address": "No. 61, Sahakarnagar, Bengaluru 560092",
+    "sellers.0.aadhaar": "3159 7420 8636",
+    "buyers.0.name": "FARHANA BEGUM",
+    "buyers.0.relation": "W/o",
+    "buyers.0.relative_name": "Imran Pasha",
+    "buyers.0.age": 37,
+    "buyers.0.address": "19, Hegde Nagar, Bengaluru 560077",
+    "buyers.0.aadhaar": "7642 0318 5974",
+    "buyers.0.pan": "CXZPB8812D",
+    "property.survey_number": "77/3",
+    "property.plot_number": "112",
+    "property.area": "2400",
+    "property.area_unit": "square feet",
+    "property.village": "Jakkur",
+    "property.taluk": "Bengaluru North",
+    "boundaries.north": "Site No. 111",
+    "boundaries.south": "30 feet road",
+    "boundaries.east": "Site No. 125",
+    "boundaries.west": "private property",
+    "witnesses.0": "MANJUNATH S",
+    "witnesses.1": "ROOPA K"
+  },
+  "pii": [
+    [
+      "PERSON",
+      "NAGARAJ GOWDA"
+    ],
+    [
+      "PERSON",
+      "Ramegowda"
+    ],
+    [
+      "ADDRESS",
+      "No. 61, Sahakarnagar, Bengaluru 560092"
+    ],
+    [
+      "PINCODE",
+      "560092"
+    ],
+    [
+      "AADHAAR",
+      "3159 7420 8636"
+    ],
+    [
+      "PERSON",
+      "FARHANA BEGUM"
+    ],
+    [
+      "PERSON",
+      "Imran Pasha"
+    ],
+    [
+      "ADDRESS",
+      "19, Hegde Nagar, Bengaluru 560077"
+    ],
+    [
+      "PINCODE",
+      "560077"
+    ],
+    [
+      "PAN",
+      "CXZPB8812D"
+    ],
+    [
+      "AADHAAR",
+      "7642 0318 5974"
+    ],
+    [
+      "AMOUNT",
+      "45,00,000"
+    ],
+    [
+      "AMOUNT",
+      "Forty Four Lakhs"
+    ],
+    [
+      "AMOUNT",
+      "2,47,500"
+    ],
+    [
+      "AMOUNT",
+      "45,000"
+    ],
+    [
+      "SURVEY_NO",
+      "77/3"
+    ],
+    [
+      "PLACE",
+      "Jakkur"
+    ],
+    [
+      "EXTENT",
+      "2400 square feet"
+    ],
+    [
+      "PERSON",
+      "MANJUNATH S"
+    ],
+    [
+      "PERSON",
+      "ROOPA K"
+    ]
+  ],
+  "lookalikes": []
+}

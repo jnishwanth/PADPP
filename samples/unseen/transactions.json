@@ -1,0 +1,26 @@
+{
+ "export": "upi_settlements",
+ "generated": "2026-12-01",
+ "items": [
+  {
+   "txn_id": "T88123",
+   "amount": 1250.0,
+   "payer": {
+    "name": "Sneha Kulkarni",
+    "vpa": "sneha.k@okaxis",
+    "phone": "9822001122",
+    "pan": "DKLPK7731M"
+   }
+  },
+  {
+   "txn_id": "T88124",
+   "amount": 480.5,
+   "payer": {
+    "name": "Imran Sheikh",
+    "vpa": "imran88@ybl",
+    "phone": "9930055667",
+    "pan": "FRTPS1902L"
+   }
+  }
+ ]
+}

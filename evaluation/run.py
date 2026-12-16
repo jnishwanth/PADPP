@@ -7,7 +7,10 @@ Every template in synthetic/ is made with ten new seeds (101 to 110), so none of
 was seen while the rules were written. Each one goes through the service as it really runs:
 upload, the pipeline, and the vault, which a privileged user reads to get the real values back.
 The held-out bill (samples/heldout/bill.pdf and bill.truth.json), when present, is scored on a
-row of its own.
+row of its own, and so is each document in samples/unseen/: fifteen documents, one or more for
+each category in the brief, in layouts the rules were not written for (see its README). These
+are summed apart from the synthetic templates, because a score on documents like the ones the
+rules were written for says little about a document that is not.
 
 `--with-llm` uses the LLM set in the environment (.env or the shell). Both zones are pointed at
 `PADPP_LOCAL_LLM_URL`, so that every document's gaps go to that one model, Splash, whatever its
@@ -45,6 +48,7 @@ from synthetic.generate import TEMPLATES, make
 REPO = Path(__file__).resolve().parents[1]
 SEEDS = range(101, 111)
 HELDOUT = REPO / "samples" / "heldout"
+UNSEEN = REPO / "samples" / "unseen"
 REPORT = Path(__file__).resolve().parent / "REPORT.md"
 ROLES = ("VIEWER", "PRIVILEGED", "ADMIN")
 
@@ -56,6 +60,8 @@ class Row:
     status: str  # completed, or the reason it was not
     document_type: str = ""
     expected_type: str = ""
+    sensitivity: str = ""
+    expected_sensitivity: str = ""  # the least it should be; set only for samples/unseen
     fields: dict[str, bool] = field(default_factory=dict)
     pii: dict[str, PrecisionRecall] = field(default_factory=dict)
     leak_in_llm_text: float | None = None  # None: no text was made for an LLM
@@ -149,6 +155,7 @@ def _process(services, prompts, data: bytes, name: str, truth: Truth, template, 
         return row
     row.total_ms = int((time.monotonic() - started) * 1000)
     row.document_type = str(result.document_type)
+    row.sensitivity = str(result.sensitivity)
     row.steps_ms = {step["step"]: step.get("ms", 0) for step in result.trace}
     row.pages = next((s.get("pages", 0) for s in result.trace if s["step"] == "read"), 0)
     row.llm_used = any(s.get("used") for s in result.trace if s["step"] == "llm")
@@ -175,6 +182,27 @@ def _truth_from(path: Path) -> Truth:
     return Truth(raw["doc_type"], raw["fields"], pii, list(raw.get("lookalikes", [])))
 
 
+def _unseen() -> list[tuple[Path, Truth, str, bool]]:
+    """Each document in samples/unseen, its truth, the least level it should get, and whether
+    its fields are scored (`fields: null` in the truth says not)."""
+    found = []
+    for path in sorted(UNSEEN.glob("*.truth.json")):
+        stem = path.name.removesuffix(".truth.json")
+        documents = [
+            p
+            for p in UNSEEN.iterdir()
+            if p.name.startswith(f"{stem}.") and p != path and p.suffix != ".py"
+        ]
+        if len(documents) != 1:
+            continue
+        raw = json.loads(path.read_text("utf-8"), parse_float=Decimal)
+        scored = raw.get("fields") is not None
+        pii = [tuple(pair) for pair in raw.get("pii", [])]
+        truth = Truth(raw["doc_type"], raw["fields"] or {}, pii, list(raw.get("lookalikes", [])))
+        found.append((documents[0], truth, raw["sensitivity"], scored))
+    return found
+
+
 def run_mode(with_llm: bool, seeds=SEEDS) -> tuple[list[Row], dict]:
     with tempfile.TemporaryDirectory(prefix="padpp-eval-") as folder:
         folder = Path(folder)
@@ -199,6 +227,15 @@ def run_mode(with_llm: bool, seeds=SEEDS) -> tuple[list[Row], dict]:
                     services, prompts, held.read_bytes(), "bill.pdf", truth, "heldout_bill", None
                 )
             )
+        for path, truth, least, scored in _unseen():
+            row = _process(
+                services, prompts, path.read_bytes(), path.name, truth, f"unseen/{path.stem}", None
+            )
+            row.expected_sensitivity = least
+            if not scored:
+                row.fields = {}
+            rows.append(row)
+            print(f"  unseen/{path.stem}: {row.status}", file=sys.stderr)
         calls = _llm_calls(services)
         info = {
             "models_ready": ready,
@@ -272,11 +309,20 @@ def _section(
             f"| {template} | {len(group)} | {typed}/{len(group)} | {right}/{total} | "
             f"{_pct(right / total if total else None)} | {used} |"
         )
-    right, total = _accuracy(done)
-    out.append(
-        f"| **all** | {len(rows)} | | {right}/{total} | "
-        f"**{_pct(right / total if total else None)}** | |"
-    )
+    for label, group in (
+        ("all synthetic", [r for r in rows if r.seed is not None]),
+        ("all held-out and unseen", [r for r in rows if r.seed is None]),
+    ):
+        if not group:
+            continue
+        ok = [r for r in group if r.status == "completed"]
+        right, total = _accuracy(ok)
+        typed = sum(r.document_type == r.expected_type for r in ok)
+        out.append(
+            f"| **{label}** | {len(group)} | {typed}/{len(group)} | {right}/{total} | "
+            f"**{_pct(right / total if total else None)}** | |"
+        )
+    out += _unseen_section(rows)
 
     out += [
         "",
@@ -367,6 +413,47 @@ def _section(
 
     out += ["", "### LLM calls, tokens and cost", ""]
     out += _calls_section(info["calls"], len(done), price_in, price_out)
+    return out
+
+
+def _unseen_section(rows: list[Row]) -> list[str]:
+    """The type and level of each unseen document, against what they should be. A level is
+    safe when it is at least the one expected; a lower one would let personal data through."""
+    from padpp.models import Sensitivity
+
+    unseen = [r for r in rows if r.template.startswith("unseen/")]
+    if not unseen:
+        return []
+    out = [
+        "",
+        "### Unseen documents: type and level",
+        "",
+        (
+            "Fifteen documents in layouts the rules were not written for (samples/unseen). A level "
+            "is safe when it is at least the expected one."
+        ),
+        "",
+        "| Document | Type | Expected type | Level | Expected level | Fields right |",
+        "|---|---|---|---|---|---|",
+    ]
+    safe = 0
+    for r in unseen:
+        level = r.sensitivity or "-"
+        if r.sensitivity and Sensitivity.from_name(r.sensitivity) >= Sensitivity.from_name(
+            r.expected_sensitivity
+        ):
+            safe += 1
+            level = f"{level} (safe)"
+        elif r.sensitivity:
+            level = f"**{level} (too low)**"
+        right, total = _accuracy([r])
+        fields = f"{right}/{total}" if total else "not scored"
+        kind = r.document_type or r.status
+        out.append(
+            f"| {r.template.removeprefix('unseen/')} | {kind} | {r.expected_type} | {level} | "
+            f"{r.expected_sensitivity} | {fields} |"
+        )
+    out += ["", f"Level safe for {safe} of {len(unseen)}."]
     return out
 
 

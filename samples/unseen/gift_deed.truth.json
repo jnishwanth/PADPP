@@ -1,0 +1,48 @@
+{
+  "doc_type": "UNKNOWN",
+  "sensitivity": "RESTRICTED",
+  "fields": null,
+  "pii": [
+    [
+      "PERSON",
+      "P. MURUGESAN"
+    ],
+    [
+      "PERSON",
+      "Palanisamy"
+    ],
+    [
+      "ADDRESS",
+      "3/45 Gandhi Street, Mathigiri, Hosur 635110"
+    ],
+    [
+      "PINCODE",
+      "635110"
+    ],
+    [
+      "AADHAAR",
+      "5820 3914 7360"
+    ],
+    [
+      "PAN",
+      "AKLPM2290Q"
+    ],
+    [
+      "PERSON",
+      "M. KAVITHA"
+    ],
+    [
+      "SURVEY_NO",
+      "118/2B"
+    ],
+    [
+      "PERSON",
+      "R. SELVARAJ"
+    ],
+    [
+      "PERSON",
+      "G. DEEPA"
+    ]
+  ],
+  "lookalikes": []
+}

@@ -1,0 +1,45 @@
+{
+  "doc_type": "EB_BILL",
+  "sensitivity": "CONFIDENTIAL",
+  "fields": {
+    "board_name": "KSEB",
+    "state": "Kerala",
+    "consumer_number": "1145678901234",
+    "consumer_name": "MARIAMMA THOMAS",
+    "service_address": "TC 25/1180, PLAMOODU, PATTOM, TVM 695004",
+    "billing_period_start": "2026-09-10",
+    "billing_period_end": "2026-11-09",
+    "bill_date": "2026-11-12",
+    "due_date": "2026-11-22",
+    "units_consumed": 468,
+    "previous_reading": 15634,
+    "current_reading": 16102,
+    "tariff_category": "LT-1A Domestic",
+    "fixed_charges": 220.0,
+    "energy_charges": 2340.5,
+    "taxes": 234.05,
+    "other_charges": 12.0,
+    "total_amount": 2806.55
+  },
+  "pii": [
+    [
+      "PERSON",
+      "MARIAMMA THOMAS"
+    ],
+    [
+      "ADDRESS",
+      "TC 25/1180, PLAMOODU, PATTOM, TVM 695004"
+    ],
+    [
+      "PINCODE",
+      "695004"
+    ],
+    [
+      "CONSUMER_NO",
+      "1145678901234"
+    ]
+  ],
+  "lookalikes": [
+    "KS/2026/884213"
+  ]
+}
