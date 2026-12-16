@@ -15,12 +15,12 @@ from tests.helpers import assert_no_pii
 from tests.plugin import REPO, read_requirements, status_of, tagged_tests
 
 ROWS = read_requirements(REPO / "docs/requirements.md")
-NEEDS_A_TEST = {r.id for r in ROWS if r.task.isdigit() and not r.id.startswith("DOC-")}
+NEEDS_A_TEST = {r.id for r in ROWS if not r.bonus and not r.id.startswith("DOC-")}
 
 
 @pytest.fixture(scope="module")
 def tagged():
-    """Every test in tests/acceptance, with its requirement IDs and the task it waits for."""
+    """Every test in tests/acceptance, with its requirement IDs."""
     return tagged_tests(REPO / "tests/acceptance")
 
 
@@ -33,9 +33,9 @@ def truth_with(pii: list[tuple[str, str]]) -> Truth:
 
 def test_the_list_is_read_whole():
     assert len(ROWS) == len({r.id for r in ROWS}) == 61
-    assert {r.id for r in ROWS if not r.task.isdigit()} == {"PII-6"}  # a bonus, with no test yet
+    assert {r.id for r in ROWS if r.bonus} == {"PII-6"}  # a bonus, with no test
     leak = next(r for r in ROWS if r.id == "LEAK-1")  # its row is in bold
-    assert (leak.requirement, leak.task) == ("No sensitive value reaches an LLM", "18")
+    assert leak.requirement == "No sensitive value reaches an LLM"
 
 
 def test_every_requirement_has_a_test(tagged):
@@ -44,13 +44,6 @@ def test_every_requirement_has_a_test(tagged):
 
 def test_every_requirement_test_says_what_it_proves(tagged):
     assert [t.nodeid for t in tagged if not t.requirement_ids] == []
-
-
-def test_no_test_is_left_pending_past_its_task(tagged):
-    """The list names the last task a requirement needs, so a mark may be earlier, never later."""
-    last_task = {r.id: int(r.task) for r in ROWS if r.task.isdigit()}
-    late = [t for t in tagged if t.task and any(t.task > last_task[i] for i in t.requirement_ids)]
-    assert late == []
 
 
 # ---- The leak check ----
@@ -74,17 +67,21 @@ BILL = next(r for r in ROWS if r.id == "BILL-1")
     "outcomes,want",
     [
         (["passed", "passed"], "met"),
-        (["passed", "pending Task 9"], "pending Task 9"),
-        (["pending Task 9", "pending Task 14", "passed"], "pending Task 14"),
+        (["passed", "xfail"], "KNOWN LIMIT"),
         (["passed", "skipped"], "NOT CHECKED"),
-        (["skipped", "pending Task 9"], "NOT CHECKED"),
+        (["skipped", "xfail"], "NOT CHECKED"),
         (["passed", "not run"], "NOT CHECKED"),
-        (["passed", "failed", "pending Task 9", "skipped"], "FAILING"),
+        (["passed", "failed", "xfail", "skipped"], "FAILING"),
         ([], "NO TEST"),
     ],
 )
 def test_only_passing_tests_make_a_requirement_met(outcomes, want):
     assert status_of(BILL, outcomes) == want
+
+
+def test_a_bonus_with_no_test_is_said_to_be_not_built():
+    row = next(r for r in ROWS if r.id == "PII-6")
+    assert status_of(row, []) == "bonus, not built"
 
 
 def test_a_requirement_proved_by_a_document_is_never_called_met():
@@ -93,21 +90,22 @@ def test_a_requirement_proved_by_a_document_is_never_called_met():
 
 
 TOY_LIST = """
-| ID | Requirement | What the test checks | Task |
-|---|---|---|---|
-| **AAA-1** | **All pass** | x | 1 |
-| BBB-1 | One is skipped | x | 1 |
-| CCC-1 | One is pending | x | 2 |
-| DDD-1 | One is in a file that was not run | x | 1 |
-| EEE-1 | Set-up breaks | x | 1 |
-| FFF-1 | Passes with the mark still on | x | 2 |
-| GGG-1 | Skips itself half way | x | 1 |
-| HHH-1 | Clean-up breaks | x | 1 |
-| III-1 | Marked pending with another reason | x | 1 |
+| ID | Requirement | What the test checks |
+|---|---|---|
+| **AAA-1** | **All pass** | x |
+| BBB-1 | One is skipped | x |
+| CCC-1 | One is a known limit (strict xfail) | x |
+| DDD-1 | One is in a file that was not run | x |
+| EEE-1 | Set-up breaks | x |
+| FFF-1 | Passes with a strict xfail mark still on | x |
+| GGG-1 | Skips itself half way | x |
+| HHH-1 | Clean-up breaks | x |
+| III-1 | A known limit with a plain xfail mark | x |
+| JJJ-1 | Gives up by itself with pytest.xfail() | x |
 """
 TOY_TESTS = """
 import pytest
-from tests.plugin import pending, req
+from tests.plugin import req
 
 @pytest.fixture
 def broken(): raise RuntimeError
@@ -124,12 +122,12 @@ def test_b(): pass
 @pytest.mark.skip(reason="no")
 def test_c(): pass
 @req("CCC-1")
-@pytest.mark.parametrize("n", [1, pytest.param(2, marks=pending("Task 2"))])
+@pytest.mark.parametrize("n", [1, pytest.param(2, marks=pytest.mark.xfail(strict=True))])
 def test_d(n): assert n == 1
 @req("EEE-1")
 def test_e(broken): pass
 @req("FFF-1")
-@pending("Task 2")
+@pytest.mark.xfail(strict=True)
 def test_f(): pass
 @req("GGG-1")
 def test_g(): pytest.skip("no")
@@ -137,7 +135,9 @@ def test_g(): pytest.skip("no")
 def test_h(broken_after): pass
 @req("III-1")
 @pytest.mark.xfail(reason="later")
-def test_i(): pass
+def test_i(): assert False
+@req("JJJ-1")
+def test_j(): pytest.xfail("gave up")
 """
 
 
@@ -161,7 +161,7 @@ def toy_report(tmp_path, *options: str) -> tuple[dict[str, str], str]:
         text=True,
         check=False,
     )
-    printed = dict(re.findall(r"^([A-Z]{3}-1) +(\S+(?: \S+)*)", done.stdout, re.MULTILINE))
+    printed = dict(re.findall(r"^([A-Z]{3}-1) +(\S+(?: \S+)*?)  ", done.stdout, re.MULTILINE))
     return printed, done.stdout + done.stderr
 
 
@@ -170,19 +170,20 @@ def test_the_printed_report(tmp_path):
     assert printed == {
         "AAA-1": "met",
         "BBB-1": "NOT CHECKED",
-        "CCC-1": "pending Task 2",
+        "CCC-1": "KNOWN LIMIT",
         "DDD-1": "NOT CHECKED",
         "EEE-1": "FAILING",
         "FFF-1": "FAILING",
         "GGG-1": "NOT CHECKED",
         "HHH-1": "FAILING",
-        "III-1": "NOT CHECKED",
+        "III-1": "KNOWN LIMIT",
+        "JJJ-1": "NOT CHECKED",
     }, said
 
 
-def test_a_test_that_passes_while_marked_pending_is_never_met_even_without_the_mark(tmp_path):
-    """`--runxfail` switches the marks off, so a pending test that passes is recorded as passed."""
+def test_a_known_limit_that_passes_is_never_met_even_without_the_mark(tmp_path):
+    """`--runxfail` switches the marks off, so a marked test that passes is recorded as passed."""
     printed, said = toy_report(tmp_path, "--runxfail")
     assert printed["AAA-1"] == "met", said
-    assert printed["FFF-1"] == "FAILING", said  # passes, but is still marked pending
-    assert printed["III-1"] == "FAILING", said  # the same, with a reason that isn't "Task N"
+    assert printed["FFF-1"] == "FAILING", said  # passes, but is still marked strict xfail
+    assert printed["CCC-1"] == "FAILING", said  # its marked case now runs, and fails

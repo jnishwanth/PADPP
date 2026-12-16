@@ -122,7 +122,7 @@ Some bugs were found and fixed late, each with a test:
   as people. Nothing leaked, but nothing was sent either. I fixed this, and proved each fix by undoing it and seeing its test fail
   again. Those words are no longer taken as names. A deed's land area is now hidden. A notice's
   office address and an Act's number ("16 of 1908") are not. A model's ID that runs across two
-  spreadsheet cells is cut at the cell edge. Details are in docs/build-log.md.
+  spreadsheet cells is cut at the cell edge.
 - After the tag: see "After the submission tag" above.
 
 ## What is not done

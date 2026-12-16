@@ -47,8 +47,8 @@ default-groups = ["dev", "synthetic"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# "." finds synthetic/. scripts/ is not a package; listing it lets tests import prove_fix.
-pythonpath = [".", "scripts"]
+# "." finds synthetic/ and evaluation/.
+pythonpath = ["."]
 addopts = ["--strict-markers", "--strict-config"]
 filterwarnings = ["error"]
 

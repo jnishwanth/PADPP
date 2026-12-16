@@ -17,18 +17,18 @@ from tests.helpers import (
     redraw,
     table_as,
 )
-from tests.plugin import pending, req
+from tests.plugin import req
 
-# Each kind of file the brief names, the task that can read it, and a sample of it.
+# Each kind of file the brief names, and a sample of it.
 FILES = {
-    "digital PDF": (9, lambda: make("bill_bescom", 1)),
-    "scanned PDF": (15, lambda: make("bill_tangedco_scan", 1)),
-    "PNG": (15, lambda: as_image(make("bill_tangedco_scan", 1), "PNG")),
-    "JPG": (15, lambda: as_image(make("bill_tangedco_scan", 1), "JPEG")),
-    "DOCX": (9, lambda: as_docx(digital("bill_bescom", 1))),
-    "CSV": (9, lambda: table_as(make("table_customers", 1), "csv")),
-    "XLSX": (9, lambda: make("table_customers", 1)),
-    "JSON": (9, lambda: table_as(make("table_customers", 1), "json")),
+    "digital PDF": lambda: make("bill_bescom", 1),
+    "scanned PDF": lambda: make("bill_tangedco_scan", 1),
+    "PNG": lambda: as_image(make("bill_tangedco_scan", 1), "PNG"),
+    "JPG": lambda: as_image(make("bill_tangedco_scan", 1), "JPEG"),
+    "DOCX": lambda: as_docx(digital("bill_bescom", 1)),
+    "CSV": lambda: table_as(make("table_customers", 1), "csv"),
+    "XLSX": lambda: make("table_customers", 1),
+    "JSON": lambda: table_as(make("table_customers", 1), "json"),
 }
 
 
@@ -53,15 +53,9 @@ MEETING = unrelated(
 
 
 @req("ING-1")
-@pytest.mark.parametrize(
-    "kind",
-    [
-        pytest.param(kind, marks=pending(f"Task {task}") if task > 15 else ())
-        for kind, (task, _) in FILES.items()
-    ],
-)
+@pytest.mark.parametrize("kind", list(FILES))
 def test_every_kind_of_file_is_accepted_and_finishes(service, kind):
-    sample = FILES[kind][1]()
+    sample = FILES[kind]()
     # Sent with no file ending, so the service has to tell the kind of file from what is in it.
     body = service.upload(sample, name="upload")
     assert body["status"] == "completed", body

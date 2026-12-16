@@ -195,8 +195,7 @@ no longer counts when names are compared).
 - **Tests.** The tests that need the detector models skip, with a reason, without them. The
   GW-4, GW-7, OBS-2, COST-1 and EXT-1 tests ask the LLM for a field that the final scan does not
   block (the BESCOM energy charge, the receipt's tax paid), not for the tariff. Models for the
-  tests, and for `scripts/prove_fix.py` in its separate copy of the repo, are found through
-  `PADPP_MODELS_FOLDER`.
+  tests are found through `PADPP_MODELS_FOLDER`.
 
 ## 8. Rules the code enforces
 
@@ -214,8 +213,5 @@ Each rule is checked by a test or a guard, named here.
 5. **`doctypes/` never imports `privacy`, `gateway`, `storage` or `api`** (`tests/test_boundaries.py`).
 6. **No secret and no `.env` in the repo** (SEC-1).
 
-The privacy checks overlap on purpose, so one can hide that another is broken. Each check has
-its own test that fails when only that check is removed (`scripts/prove_checks.py`,
-`prove_checks_task11.py` for cleaning and `prove_checks_task12.py` for the gateway, and
-`scripts/check_removed_checks.py` for the reading of scans; "task11" and "task12" are only the
-build steps that made them).
+The privacy checks overlap on purpose, so one can hide that another is broken. While building,
+I proved each check by removing only that check and seeing its own test fail.

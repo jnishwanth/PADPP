@@ -4,8 +4,8 @@ Added after the first run, at the owner's request: Presidio is modular and easy 
 was measured with more of its own parts turned on. Credit card (with its Luhn check), email,
 phone, IBAN, IP address, URL, and the Indian vehicle registration, voter ID and passport.
 
-Not here: Presidio's own Aadhaar and PAN recognizers (our own ID rules do those, as the plan
-says), its date and person recognizers (they need spaCy, which is its own candidate), and its
+Not here: Presidio's own Aadhaar and PAN recognizers (the service's own ID rules do those, with
+checksums), its date and person recognizers (they need spaCy, which is its own candidate), and its
 crypto, MAC and UUID recognizers, which find nothing in a bill or a deed.
 
 They need no NLP artifacts: each is a pattern, and a few have a checksum. So they are called
