@@ -118,3 +118,27 @@ def test_a_token_the_vault_no_longer_has_stays_as_it_is():
 def test_rehydrated_json_has_no_private_token():
     real = rehydrate(make_result(), {"<PERSON_1>": "Murugan Selvaraj"})
     assert "token" not in real.to_json()["extracted_fields"]["consumer_name"]
+
+
+def test_the_tokens_of_a_tables_cells_are_private_and_rehydrate_puts_the_originals_back():
+    rows = Shown(
+        [["<PERSON_1>", 1], [None, 2]],
+        0.9,
+        "deterministic",
+        False,
+        None,
+        ((0, ("<PERSON_1>", None)),),
+    )
+    result = Result("d1", DocType.STRUCTURED_DATA, Sensitivity.RESTRICTED, {"rows": rows})
+    assert "cells" not in result.to_json()["extracted_fields"]["rows"]
+    stored = result.to_json(private=True)
+    assert stored["extracted_fields"]["rows"]["cells"] == [
+        {"column": 0, "tokens": ["<PERSON_1>", None]}
+    ]
+    again = Result.from_json(stored)
+    assert again.fields["rows"].cells == rows.cells
+    restored = rehydrate(again, {"<PERSON_1>": "Ravi Kumar"})
+    assert restored.fields["rows"].value == [["Ravi Kumar", 1], [None, 2]]
+    # A token the vault has lost is left as it is, and the result passed in is not changed.
+    assert rehydrate(again, {}).fields["rows"].value == [["<PERSON_1>", 1], [None, 2]]
+    assert again.fields["rows"].value == [["<PERSON_1>", 1], [None, 2]]
