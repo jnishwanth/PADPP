@@ -728,13 +728,15 @@ def test_a_minus_glued_to_its_digits_keeps_its_sign():
 
 
 def test_a_heading_with_nothing_under_it_is_not_trusted_because_it_is_alone():
-    got = extract([(50, "Consumer Name"), (250, "Category")], [(50, "RAVI KUMAR")])
+    # "Remarks" is no label, so the layout is unclear (it was "Category" until that became one).
+    got = extract([(50, "Consumer Name"), (250, "Remarks")], [(50, "RAVI KUMAR")])
     settled(got["consumer_name"], "RAVI KUMAR")
     assert got["consumer_name"].value != "Category" or got["consumer_name"].needs_review
 
 
 def test_the_cell_under_the_label_is_preferred_to_one_with_nothing_under_it():
-    got = extract([(50, "Consumer Name"), (250, "Category")], [(50, "RAVI KUMAR")])
+    # "Remarks" is no label, so the layout is unclear (it was "Category" until that became one).
+    got = extract([(50, "Consumer Name"), (250, "Remarks")], [(50, "RAVI KUMAR")])
     assert got["consumer_name"].value == "RAVI KUMAR" and got["consumer_name"].needs_review
 
 

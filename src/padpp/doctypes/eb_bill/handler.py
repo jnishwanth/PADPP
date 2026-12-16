@@ -26,6 +26,15 @@ _ANY_LETTER = r".*[^\W\d_].*"
 # What a name line looks like when the name stands alone under a label: no digit, no comma.
 _NAME = re.compile(r"[^\d,]*[^\W\d_][^\d,]*")
 
+# Words that name a tariff class on Indian bills: low or high tension, and the kind of supply.
+_TARIFF_WORDS = (
+    "lt|ht|lmv|hmv|eht|ehv|domestic|residential|commercial|industrial|agricultural|agriculture|bulk"
+)
+TARIFF_SHAPE = (
+    rf"(?i)(?=.*(?:\d|\b(?:{_TARIFF_WORDS})\b))"
+    r"[A-Za-z0-9][\w\-/().,&]*(?: [\w\-/().,&]+){0,5}"
+)
+
 FIELDS = (
     FieldSpec("board_name", "text", required=False),
     FieldSpec("state", "text", required=False),
@@ -39,7 +48,10 @@ FIELDS = (
     FieldSpec("units_consumed", "int"),
     FieldSpec("previous_reading", "int"),
     FieldSpec("current_reading", "int"),
-    FieldSpec("tariff_category", "text", shape=r"[\w\-/]*\d[\w\-/]*"),
+    # A code ("LT-1", "LA1A") or words ("LT I Residential", "Domestic (Rural)"), up to six of them.
+    # It must carry a digit or a word of the tariff vocabulary, so a neighbouring heading such as
+    # "Sanctioned load" is never taken for it.
+    FieldSpec("tariff_category", "text", shape=TARIFF_SHAPE),
     FieldSpec("fixed_charges", "amount"),
     FieldSpec("energy_charges", "amount"),
     FieldSpec("taxes", "amount"),
