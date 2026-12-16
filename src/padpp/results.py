@@ -2,6 +2,8 @@
 
 A stored result holds tokens and masks, never an original. Each field also keeps a private
 `token`, so a user who may see real values can get them from the vault. Nobody else is sent it.
+A spreadsheet's `rows` field has many cells and so keeps `cells`: for each personal column, the
+token of each of its cells, in row order. Private in the same way.
 """
 
 import re
@@ -40,6 +42,8 @@ class Shown:
     source: str
     needs_review: bool
     token: str | None = None
+    # (column number, the token of each row's cell or None) for a table's personal columns.
+    cells: tuple[tuple[int, tuple[str | None, ...]], ...] = ()
 
     def to_json(self, private: bool) -> dict:
         body = {
@@ -50,6 +54,8 @@ class Shown:
         }
         if private and self.token is not None:
             body["token"] = self.token
+        if private and self.cells:
+            body["cells"] = [{"column": n, "tokens": list(t)} for n, t in self.cells]
         return body
 
 
@@ -94,6 +100,7 @@ class Result:
                     leaf["source"],
                     leaf["needs_review"],
                     leaf.get("token"),
+                    tuple((c["column"], tuple(c["tokens"])) for c in leaf.get("cells", ())),
                 )
                 for name, leaf in _flatten(body["extracted_fields"]).items()
             },
@@ -123,6 +130,13 @@ def rehydrate(result: Result, originals: dict[str, str]) -> Result:
 
 
 def _restored(shown: Shown, originals: dict[str, str]) -> Shown:
+    if shown.cells and isinstance(shown.value, list):
+        grid = [list(row) for row in shown.value]
+        for column, tokens in shown.cells:
+            for row, token in zip(grid, tokens, strict=True):
+                if token in originals:
+                    row[column] = originals[token]
+        return replace(shown, value=grid)
     if shown.token is not None:
         return replace(shown, value=originals[shown.token]) if shown.token in originals else shown
     if isinstance(shown.value, str) and "<" in shown.value:

@@ -6,7 +6,9 @@ back to the cell it is in. Two steps use that:
 
 - `hide_found_columns`: a column whose cells the finder found to be, whole, personal data (a
   column of names under the heading "ref1") is personal, and is emptied.
-- `hide_in_table`: whatever else the finder found in a cell is replaced there.
+- `hide_in_table`: each cell of a personal column becomes what the rules for its kind say (a
+  token, a mask or nothing), exactly as a bill's field does, and its original goes to the
+  vault through the document's TokenBook. Whatever else the finder found in a cell is replaced there.
 
 A name model reads the table's text as one text and can read two cells as one ID:
 "1027<tab>2450.00" (Units, Amount Due) as an Aadhaar. So a model's ID that runs over the edge of
@@ -140,7 +142,10 @@ def hide_in_table(
 ) -> dict[str, Shown]:
     """`shown` with the headings and cells cleaned. `text` is the document's text and `offset`
     is where the table starts in it. Fields the rules did not fill are left as they are, and a
-    cell the rules emptied stays empty. When the search was not complete, no text cell is shown."""
+    cell the rules emptied stays empty. A cell of a personal column comes from the table itself,
+    since the rules hold none of it, and follows `rules` for the column's kind. The tokens of
+    those cells are kept in the `cells` of `rows`, for the vault. When the search was not complete,
+    no text cell is shown, except in a personal column, which is a token or a mask anyway."""
     check(searched, text)
     columns, rows = shown.get("columns"), shown.get("rows")
     if columns is None or rows is None or columns.value is None or rows.value is None:
@@ -151,7 +156,16 @@ def hide_in_table(
 
     text = neutralise(text)
     found = _Found(_by_cell(searched.findings, table, offset))
+    personal = {n: Kind(c["kind"]) for n, c in enumerate(columns.value) if c.get("kind")}
+    tokens = {n: [None] * len(table.rows) for n in personal}
     for row, column, start, end in table.cell_spans(offset):
+        if row and column in personal:
+            original = table.rows[row - 1][column]
+            if original:
+                kind = personal[column]
+                tokens[column][row - 1] = token = book.token_for(kind, original)
+                grid[row][column] = _by_rule(kind, original, token, rules, level)
+            continue
         if grid[row][column] is None:
             continue
         pieces, at = [], start
@@ -173,13 +187,21 @@ def hide_in_table(
         # A detector is missing, so a name or an address in free text would go unseen. Only the
         # columns that read as numbers, amounts or dates are shown, and the rest are blanked.
         for number, column in enumerate(listed):
-            if column["value_type"] == "text":
+            if column["value_type"] == "text" and number not in personal:
                 for row in grid[1:]:
                     row[number] = None
     return shown | {
         "columns": replace(columns, value=listed),
-        "rows": replace(rows, value=grid[1:]),
+        "rows": replace(
+            rows, value=grid[1:], cells=tuple((n, tuple(t)) for n, t in tokens.items())
+        ),
     }
+
+
+def _by_rule(kind: Kind, value: str, token: str, rules: RedactionRules, level) -> str | None:
+    """A whole cell as the rules for its kind and level show it."""
+    how = rules.rule(kind, level).output
+    return {"token": token, "mask": rules.mask(kind, value), "remove": None}[how]
 
 
 def _shown(finding: Finding, text: str, book: TokenBook, rules: RedactionRules, level) -> str:

@@ -42,6 +42,10 @@ def _same_person(a: list[str], b: list[str]) -> bool:
     return _pair_up(a, b, [False] * len(b), False) or _pair_up(b, a, [False] * len(a), False)
 
 
+def _first_letters(parts: list[str]) -> str:
+    return "".join(sorted(part[0] for part in parts))
+
+
 def _opens_into(initial: str, word: str) -> bool:
     return len(initial) == 1 and word.startswith(initial)
 
@@ -118,6 +122,13 @@ class TokenBook:
         # token -> (kind, first spelling seen, every spelling seen as its comparable form)
         self._entries: dict[str, tuple[Kind, str, list[list[str]]]] = {}
         self._by_key: dict[tuple[Kind, str], str] = {}
+        # Where to look for the person a new spelling may be. Two spellings of one person pair
+        # up word by word, and a word is equal to the other or opens into it, so both have the
+        # same first letters; and at least one full word is the same. So the tokens that can fit
+        # are those with a spelling of the same first letters that has one of the new words.
+        self._seen_with: dict[tuple[str, str], dict[str, None]] = {}
+        # Person tokens that have no spelling to compare: every spelling fits them.
+        self._wordless: dict[str, None] = {}
 
     def token_for(self, kind: Kind, value: str) -> str:
         if kind == Kind.PERSON:
@@ -128,6 +139,8 @@ class TokenBook:
         if key in self._by_key:
             return self._by_key[key]
         token = self._new(kind, value, [])
+        if kind == Kind.PERSON:
+            self._wordless[token] = None
         self._by_key[key] = token
         return token
 
@@ -147,18 +160,26 @@ class TokenBook:
         # A token fits only if the new spelling fits every spelling already under it, so
         # "Kumar M" cannot join "K M" once "Karthik M" is there too. Two fits means we can't
         # tell which person it is: a new token.
+        letters = _first_letters(parts)
+        near = dict.fromkeys(self._wordless)
+        for word in {w for w in parts if len(w) > 1}:
+            near |= self._seen_with.get((letters, word), {})
         fits = [
-            token
-            for token, (kind, _, spellings) in self._entries.items()
-            if kind == Kind.PERSON and all(_same_person(parts, s) for s in spellings)
+            token for token in near if all(_same_person(parts, s) for s in self._entries[token][2])
         ]
         if len(fits) == 1:
             token = fits[0]
             self._entries[token][2].append(parts)
         else:
             token = self._new(Kind.PERSON, value, [parts])
+        self._remember(token, parts)
         self._by_key[exact] = token
         return token
+
+    def _remember(self, token: str, parts: list[str]) -> None:
+        letters = _first_letters(parts)
+        for word in {w for w in parts if len(w) > 1}:
+            self._seen_with.setdefault((letters, word), {})[token] = None
 
     def _new(self, kind: Kind, value: str, spellings: list[list[str]]) -> str:
         number = self._counts.get(kind, 0) + 1

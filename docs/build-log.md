@@ -1605,3 +1605,24 @@ the output and several formats and claims that did not match. The fixes are in
   cost per call, regional languages, limits), requirements, test-data, the detector decision, stale
   "Task N" wording in comments. Not changed: SUBMISSION.md, which describes the tag; its stale
   statements are listed for the owner in a separate file of proposed edits.
+
+## Spreadsheet personal columns follow redaction.yaml and the vault (16 Dec 2026)
+
+The brief (4.3) says personal columns get "the same redaction policy", and 4.6 says
+`?rehydrate=true` returns the originals from the vault. Until now a personal column was always
+emptied, so redaction.yaml was ignored for tables and the values could not be restored.
+
+- `hide_in_table` now makes each cell of a personal column from the table itself: a token (the
+  same person is the same token in every cell and field, from the document's TokenBook), a mask or
+  nothing, as redaction.yaml says for the column's kind and the document's level. The originals
+  reach the vault with the other tokens in `vault.save`, so the Aadhaar guard is the same: only
+  the last four digits are kept. The handler still leaves personal cells empty, so no original
+  passes through the fields.
+- The token of each cell is kept in a private `cells` list on the `rows` field (a mask holds no
+  token to look up), sent only to a privileged user's rehydrate.
+- A 10,000-row sheet of different names took 90 s, because the token book compared each new name
+  with every earlier token. It now looks only at tokens with the same first letters and a shared
+  word (the same answers, checked against the old comparison).
+- Two existing tests asserted that personal cells are empty (`test_structured.py`: the cells of the
+  sample, and the sheet the finder cannot search). They now assert a token, a mask or null, because
+  the rule they stated ("always removed") is the behaviour the brief did not ask for.

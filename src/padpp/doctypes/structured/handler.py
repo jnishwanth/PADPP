@@ -1,8 +1,10 @@
 """The rules for spreadsheets: the type of each column, and which columns hold personal data.
 
 A column is personal when its heading says so (the words are in config/languages/) or when at
-least half of its filled cells are, whole, the shape of an ID. When it is personal, every cell
-of it is hidden. Nothing here asks an LLM, and nothing needs to.
+least half of its filled cells are, whole, the shape of an ID. When it is personal, the rules
+here leave every cell of it empty: the cells are made from the table itself by
+`privacy/tables.py`, which shows each as a token, a mask or nothing, as config/redaction.yaml says
+for its kind, and sends the original to the vault. Nothing here asks an LLM, and nothing needs to.
 """
 
 import re
@@ -136,7 +138,8 @@ class StructuredData:
         if table is None:
             return {spec.name: Field(None, 0.0, Source.deterministic) for spec in self.fields}
         columns = describe_columns(table, self.languages)
-        # A personal column is empty: its values are never shown, not even masked.
+        # A personal column is empty here, so no original passes through the fields. hide_in_table
+        # fills it from the table, as the rules for its kind say.
         rows = [
             [
                 None if column.kind else _cell(cell, column.value_type)

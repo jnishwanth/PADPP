@@ -152,7 +152,7 @@ def test_a_spreadsheet_is_structured_data_with_its_columns_and_rows(services):
     assert result.trace[-1]["used"] is False
 
 
-def test_personal_columns_are_empty_and_the_rest_of_each_row_is_kept(services):
+def test_personal_cells_are_tokens_or_masks_and_the_rest_of_each_row_is_kept(services):
     sample = table_as(make("table_customers", 1), "xlsx")
     fields = seen(run(services, sample.data))
     names = [c["name"] for c in fields["columns"]["value"]]
@@ -160,7 +160,9 @@ def test_personal_columns_are_empty_and_the_rest_of_each_row_is_kept(services):
     for name, kind in sample.truth.fields["columns"].items():
         cells = [row[names.index(name)] for row in rows]
         if kind:
-            assert cells == [None] * len(rows), name
+            # Whatever redaction.yaml says for the kind: a token, a mask or nothing, never the value.
+            assert all(c is None or c.startswith(("<", "X")) for c in cells), name
+            assert any(cells), name
     units = [row[names.index("Units")] for row in rows]
     assert all(type(u) is int for u in units)
     body = json.dumps(fields)
@@ -233,7 +235,8 @@ def test_a_spreadsheet_that_the_finder_cannot_search_still_hides_personal_column
     assert [w.code for w in result.warnings] == ["pii_detection_unavailable"]
     assert result.clean_text is None
     assert "Aadhaar" in json.dumps(seen(result)["columns"])
-    assert all(row[2] is None for row in seen(result)["rows"]["value"])
+    # A column that is personal as a whole needs no detector: its cells follow redaction.yaml.
+    assert all(row[2].startswith("XXXX-XXXX-") for row in seen(result)["rows"]["value"])
 
 
 def test_without_a_full_search_no_free_text_is_shown(services, fake_finder):

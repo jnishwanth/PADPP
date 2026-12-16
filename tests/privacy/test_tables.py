@@ -235,3 +235,56 @@ def test_a_models_name_across_two_cells_still_hides_both_parts():
     table = Table(["a", "b"], [["Ravi", "Kumar"]])
     out, _ = hidden(table, [model_finding(Kind.PERSON, *across(table, (1, 0), (1, 1)))])
     assert out["rows"].value == [["<PERSON_1>", "<PERSON_1>"]]
+
+
+# ---- a personal column ----
+
+
+def personal_columns(table: Table, **kinds: Kind):
+    """`hidden`, with the named columns marked personal and their cells emptied, as the rules
+    and `hide_found_columns` leave them."""
+    fields = fields_of(table)
+    listed = [
+        dict(c, kind=str(kinds[c["name"]]) if c["name"] in kinds else None)
+        for c in fields["columns"].value
+    ]
+    rows = [
+        [None if c["kind"] else cell for cell, c in zip(r, listed, strict=True)]
+        for r in fields["rows"].value
+    ]
+    text = table.text()
+    shown = {
+        "columns": Shown(listed, 0.9, "deterministic", False),
+        "rows": Shown(rows, 0.9, "deterministic", False),
+    }
+    rules = RedactionRules.load(CONFIG / "redaction.yaml")
+    book = TokenBook("d1")
+    return shown, text, book, rules
+
+
+def test_a_personal_columns_cells_follow_the_rules_for_their_kind_and_reach_the_book():
+    table = Table(["who", "id", "n"], [["Ravi Kumar", "4821 7736 1094", "1"], ["", "", "2"]])
+    shown, text, book, rules = personal_columns(table, who=Kind.PERSON, id=Kind.AADHAAR)
+    out = hide_in_table(
+        table,
+        text,
+        0,
+        shown,
+        search(Finder(lambda _: []), text),
+        book,
+        rules,
+        Sensitivity.CONFIDENTIAL,
+    )
+    assert out["rows"].value == [["<PERSON_1>", "XXXX-XXXX-1094", "1"], [None, None, "2"]]
+    assert out["rows"].cells == ((0, ("<PERSON_1>", None)), (1, ("<AADHAAR_1>", None)))
+    assert book.originals()["<AADHAAR_1>"] == (Kind.AADHAAR, "4821 7736 1094")
+
+
+def test_a_personal_column_is_not_blanked_when_a_detector_is_missing():
+    table = Table(["who", "note"], [["Ravi Kumar", "call Zed"]])
+    shown, text, book, rules = personal_columns(table, who=Kind.PERSON)
+    finder = Finder(lambda _: [])
+    finder.ready = False  # the search is then not complete
+    searched = search(finder, text)
+    out = hide_in_table(table, text, 0, shown, searched, book, rules, Sensitivity.CONFIDENTIAL)
+    assert out["rows"].value == [["<PERSON_1>", None]]

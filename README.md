@@ -242,9 +242,10 @@ were bugs in the tests themselves, and the flaky storage check is fixed.
   benchmark). A scanned deed's buyer addresses are wrong in 8 of 10 documents.
 - The local LLM path ran, but on 12 documents only, 10 of them notice summaries; its effect on
   accuracy elsewhere is small and not well measured.
-- A personal column of a spreadsheet is removed (empty), whatever `config/redaction.yaml` says
-  for that kind, and `?rehydrate=true` cannot bring it back. A spreadsheet's other cells keep
-  their words only when the detectors ran; without them text cells are blanked.
+- A personal column of a spreadsheet follows `config/redaction.yaml` for its kind (a token, a
+  mask or nothing), and `?rehydrate=true` brings the cells back from the vault (an Aadhaar only as
+  its last four digits). A spreadsheet's other cells keep their words only when the detectors ran;
+  without them text cells are blanked.
 - A spreadsheet reads its first sheet only; a JSON file must be a list of records or one record.
 - Rental agreements, utility invoices other than electricity, and regional-language-only text
   are `UNKNOWN` and read no fields. A scanned page is read with English OCR only. The injection
