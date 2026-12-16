@@ -51,7 +51,7 @@ def why_no_detector_models(folder: Path = MODELS) -> str:
     if fast_run():
         return "skipped by --fast: this test loads the detector models"
     return (
-        f"detector models not downloaded (none in {folder}): run `uv run padpp` once (about 4.1 GB)"
+        f"detector models not downloaded (none in {folder}): run `uv run padpp` once (about 3.8 GB)"
     )
 
 

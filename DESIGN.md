@@ -178,8 +178,8 @@ no longer counts when names are compared).
 - **The tariff hidden inside an address (BESCOM bills).** Both name models tag a three-line
   "address" that crosses the bill's columns and takes in the tariff cell, so the LLM cannot see
   "LT-1" and the field stays empty when the rules miss it. This is the one expected failure
-  (strict `xfail`) of the suite. Because that test carries the GW-4 tag, `--requirements` shows
-  GW-4 as "NOT CHECKED"; its three checking tests pass.
+  (strict `xfail`) of the requirement tests. Because that test carries the GW-4 tag,
+  `--requirements` shows GW-4 as "KNOWN LIMIT"; its three checking tests pass.
 - **A meter-reading date read as a date of birth (BESCOM).** Chitragupta sometimes tags the start
   of a reading date ("17-06-") as a date of birth. The rest of the date then looks like an
   unexplained number, and the final scan blocks the call.

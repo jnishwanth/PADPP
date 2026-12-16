@@ -30,7 +30,7 @@ uv run padpp
 
 The first start:
 - makes a `.env` with random keys (it is in `.gitignore`; never commit it);
-- **downloads about 4.1 GB of models into `models/`, once.** It needs to reach
+- **downloads about 3.8 GB of models into `models/`, once.** It needs to reach
   **huggingface.co** (GLiNER and Chitragupta) and **modelscope.cn** (the RapidOCR files). The log
   prints a `model_fetch_started` line and then a `model_ready` line for each model. If a download
   fails, `model_fetch_failed` names the model, the site and the kind of error;
@@ -179,38 +179,36 @@ is the spy test `tests/integration/test_no_pii_reaches_llm.py`.
 ## Tests and evaluation
 
 ```sh
-uv run pytest -q                    # everything
-uv run pytest --requirements -q     # and a table of each requirement in docs/requirements.md
-uv run python -m evaluation.run --with-llm   # rewrites the committed evaluation/REPORT.md
+uv run pytest --fast -n 8           # about 1.5 minutes: skips the tests that load the NER models
+uv run pytest                       # everything, with the models: about 16 minutes
+uv run pytest --requirements        # the full run, then each line of docs/requirements.md and its status
+uv run python -m evaluation.run --with-llm   # accuracy, PII recall, leaks, speed: rewrites evaluation/REPORT.md
 ```
 
-Many tests need the models. Run `uv run padpp` once to fetch them, then stop it before the
-tests: with the models loaded twice, a small machine runs out of memory. Without the detector
-models, the tests that need them **skip** with a reason, and a skipped requirement is never
-counted as met. `PADPP_MODELS_FOLDER` points the tests at another models folder.
+`--fast` skips every test that loads the detector models, each with the reason. A skipped test
+never counts towards a requirement, so `--requirements` needs the full run. The full run needs
+the models (run `uv run padpp` once, then stop it: two copies of the models will not fit on a
+small machine). `PADPP_MODELS_FOLDER` points the tests at another models folder.
 
-**Linux:** a reviewer on Linux (4 cores, 15 GB, CUDA build of torch) saw 14 PDF-bomb and sandbox
-tests fail. Each refusal was right, but the memory measured was about 1.1 GB against limits of
-200 to 300 MB. Those limits were tuned on macOS. The tests now measure only the memory reading
-adds, not the libraries' own size, but I have not checked this on Linux.
+**Linux:** the PDF-bomb and sandbox tests used to count the libraries' own memory, which is much
+larger with a CUDA build of torch, so 14 of them failed on one reviewer's Linux machine although
+every refusal was right. They now measure only what reading adds. I have not run them on Linux.
 
-On my Mac (48 GB), 16 Dec 2026, on `main`: **3,520 tests passed**, none failed; field accuracy
-97.3% (rules only) on 81 documents; personal-data recall 99.97%; 0 personal values in 12 prompts
-sent; 17 of 20 documents the classifier was never tuned on typed right, and every miss went to a
-stricter level (`samples/unseen/`). The full results, and why to read them with care (the synthetic documents come from the
-generator the rules were written for), are in [SUBMISSION.md](SUBMISSION.md) and
+The measured results (tests, field accuracy, PII recall and precision, leaks, speed, documents
+nobody tuned on) and how to read them with care are in [SUBMISSION.md](SUBMISSION.md) and
 [evaluation/REPORT.md](evaluation/REPORT.md).
 
 ## Assumptions
 
 - Two bill layouts (BESCOM, TANGEDCO). Another board is a file in `config/boards/`.
 - English documents. Another language is a file in `config/languages/`. A document only in a
-  regional language is `UNKNOWN` and `RESTRICTED`: nothing is read, nothing is sent.
+  regional language is `UNKNOWN` and `RESTRICTED`: nothing is read, and no external model sees it.
 - A deed is always RESTRICTED: only a local model may see it, and only cleaned.
 - A public notice may go out as written only after the detectors find nothing personal in it.
 - Documents the keyword scores don't recognise (rental agreements, water or gas invoices, an
-  encumbrance certificate) are `UNKNOWN` and `RESTRICTED`, with no fields. Nothing is guessed.
-  A gift deed is read as a sale deed.
+  encumbrance certificate) are `UNKNOWN` and `RESTRICTED`, with no fields. When a local model is
+  set up it may suggest a type from cleaned text; the document stays `RESTRICTED` and every field
+  is flagged for review (DECISIONS.md). A gift deed is read as a sale deed.
 
 ## Known limitations
 

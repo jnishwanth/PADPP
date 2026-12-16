@@ -80,7 +80,7 @@ The design chose Presidio with GLiNER on trust. An earlier, smaller test (about 
   - its weights are in safetensors, a format that holds only numbers and cannot run code;
   - it is loaded with remote code switched off, and only from our own models folder;
   - its licence is Apache-2.0.
-- **Memory and download.** About 6 GB of memory while running. On first start it downloads about 4.1 GB: Chitragupta 2.1 GB, GLiNER 1.6 GB and spaCy 0.4 GB. A small laptop may struggle.
+- **Memory and download.** About 6 GB of memory while running. On first start it downloads about 3.8 GB: Chitragupta 2.1 GB, GLiNER 1.6 GB and the OCR models (30 MB). spaCy, which lost, is not downloaded. A small laptop may struggle.
 - **More innocent words hidden.** 4.18%, against 2.71% for the lightest Presidio mix. This is the safe side, but an LLM gets less context.
 - **Swapping back is one line** in `config/tools.yaml`, if a later test says so.
 - **Other layers still stand.** Known values, label words, the final scan in the gateway, and deeds kept local all catch what one model misses.

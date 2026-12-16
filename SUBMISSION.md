@@ -24,13 +24,14 @@ at a real model, and how to watch what the gateway sends with a demo LLM and the
 
 I measured these on my Mac (48 GB), with the models, on 16 Dec 2026.
 
-- **Tests:** with the models, 3,520 passed, 0 failed, 1 skipped and 4 expected failures (the BESCOM
-  tariff limit, DESIGN.md §7, and the three unseen-classification misses below). Without the detector models, no test fails; the tests that need
-  them skip with a reason.
+- **Tests:** with the models, 3,405 passed, 0 failed, 1 skipped and 4 expected failures (the BESCOM
+  tariff limit, DESIGN.md §7, and the three unseen-classification misses below), in 16.5 minutes.
+  `--fast` (no NER models) runs in about 1.5 minutes on 8 workers; the tests that need the models
+  skip with a reason.
 - **Requirements:** 53 of 61 are met with the models. The other eight: DOC-1 to DOC-6 are met by
   documents (checked by review, not by a test); image redaction (PII-6, a bonus) is not built;
-  GW-4 shows "NOT CHECKED" only because the strict-xfail test of the BESCOM tariff limit carries
-  its tag. GW-4's three checking tests pass.
+  GW-4 shows "KNOWN LIMIT" because the strict-xfail test of the BESCOM tariff limit carries its
+  tag. GW-4's three checking tests pass.
 - **Field accuracy:** 97.3% with rules only (1,817 of 1,867 fields) and 97.4% with Qwen (1,819 of
   1,867), over 81 documents: 80 synthetic ones (seeds 101 to 110 of 8 templates, 97.6%, 1,805 of
   1,850) and the held-out bill. The document type was right in 81 of 81. The weakest was the
@@ -85,6 +86,14 @@ the results above are for `main`. The changes, in full in `git log submission..m
 - **For a reviewer:** the first start logs each model download and what a missing model turns
   off; `PADPP_DEMO_LLM=1` shows the prompts the gateway sends; the PDF-bomb tests measure only
   the memory reading adds; README cut down and "confidence" explained.
+- **Classification measured on documents nobody tuned on:** 20 written by an agent that never saw
+  the code (`samples/unseen/`), 17 typed right, every miss stricter.
+- **A local model may type an `UNKNOWN` document**, from cleaned text only; it stays `RESTRICTED`
+  (DECISIONS.md).
+- **Clean-up:** the build log, the scripts that re-ran each fix's proof, and the plan's task
+  numbers are gone from the repo (git history keeps them). The choices and their evidence are in
+  DECISIONS.md. `uv run pytest --fast -n 8` runs the suite without the NER models in about 1.5
+  minutes.
 
 ## What is done
 
