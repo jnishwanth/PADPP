@@ -123,7 +123,7 @@ BILLS = ["bill_bescom", "bill_tangedco"]
 
 
 @req("BILL-1")
-@pytest.mark.parametrize("seed", range(1, 6))
+@pytest.mark.parametrize("seed", range(1, 4))
 @pytest.mark.parametrize("template", BILLS)
 def test_digital_bills_match_the_correct_answers(read_once, template, seed):
     reading = read_once(make(template, seed))

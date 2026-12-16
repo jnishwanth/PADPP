@@ -33,8 +33,12 @@ Without the models (no network), the service still runs, but marks every documen
 There is no Docker file; the brief allows "a single documented command".
 
 **Platforms:**
-- **Tested** only on macOS (Apple Silicon).
-- **Linux** should work the same way, but has not been tried. Everything installs as Python packages through uv, with no system programs such as Tesseract or poppler. On Linux, `pyproject.toml` takes the CPU-only build of torch.
+- **macOS (Apple Silicon):** tested, with the models.
+- **Linux:** the tests were run on Linux x86 without the models (16 Dec 2026). Everything passes
+  except 14 memory checks on hostile PDFs: each file is refused, but reading it peaks at about
+  1.3 GB against the tests' limit of 200 to 300 MB. Everything installs as Python packages through
+  uv, with no system programs such as Tesseract or poppler. On Linux, `pyproject.toml` takes the
+  CPU-only build of torch.
 - **Windows** is not supported: the worker's time limit uses a Unix signal. WSL2 should work as Linux does.
 - **No LLM is needed:** a local model (I used Splash, a local LLM server for Apple silicon) or
   any other model is optional. Without one, the mock is used.
@@ -167,13 +171,13 @@ missing. So are the acceptance and integration tests that send a document throug
 service: they **skip** (not fail) until the detector models are downloaded, and the skip reason
 says to run `uv run padpp` once (about 4.1 GB). A skipped requirement is never counted as met.
 The full suite with the models needs about 6 to 7 GB of RAM. `PADPP_MODELS_FOLDER` points the
-tests at another models folder. Results, all measured on my Mac (48 GB) on 16 Dec 2026, on
-the final commit (`main`, after the tag `submission`):
+tests at another models folder. Results measured on my Mac (48 GB) on 16 Dec 2026, after the tag
+`submission`, unless the row says otherwise:
 
 | What | Result | Where |
 |---|---|---|
-| Test suite, with the models | **3,343 passed**, 0 failed, 1 skipped, 1 expected failure (`xfail`: the BESCOM tariff limit, DESIGN.md section 7). Measured as 3,472 before the 129 tests of the build-time proof scripts were removed with those scripts; all 129 passed | `uv run pytest -q` |
-| Test suite, without the detector models (OCR models only) | **3,041 passed**, 0 failed, 304 skipped (3,170 before the same 129 tests were removed). Every test that needs a detector model skips, with its reason | `PADPP_MODELS_FOLDER=<folder with only the OCR files> uv run pytest -q` |
+| Test suite on Linux x86, without any models (16 Dec 2026, this commit) | **2,464 passed**, 299 skipped, 14 failed. Every test that needs a model skips, with its reason. The 14 failures are the memory ceilings of the hostile-PDF tests (see Platforms); each file is still refused | `uv run pytest -q` |
+| Test suite with the models (my Mac, 16 Dec 2026) | 3,472 passed, 0 failed, 1 skipped, 1 expected failure (`xfail`: the BESCOM tariff limit, DESIGN.md section 7), before the tests were trimmed (the build-time proof scripts and repeated cases of the fake-document generator); not yet run again | `uv run pytest -q` |
 | Requirements met by tests | **53 of 61** with the models. The other 8: DOC-1 to DOC-6 (documents, checked by review, not by a test), PII-6 (image redaction, a bonus, not built) and GW-4, which the table shows as "NOT CHECKED" only because the strict-`xfail` tariff test carries the GW-4 tag; GW-4's own three tests pass | `uv run pytest --requirements -q`, docs/requirements.md |
 | Field accuracy, seeds 101-110 (80 synthetic documents) and the held-out bill | **97.3%** with rules only (1,817 of 1,867 fields), **97.4%** with Qwen on Splash (1,819 of 1,867). The 80 synthetic documents alone: 97.6% (1,805 of 1,850), identical in both runs. Type right in 81 of 81 | evaluation/REPORT.md |
 | The held-out bill (a layout the rules never saw, made by an independent agent, `samples/heldout/`) | **12 of 17** fields with rules only, **14 of 17** with the LLM | evaluation/REPORT.md |

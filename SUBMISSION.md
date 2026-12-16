@@ -25,9 +25,10 @@ at a real model. Tests: `uv run pytest --requirements -q`. Evaluation:
 Measured on my Mac (48 GB), with the models, on 16 Dec 2026. The full table is in README.md
 ("Tests and evaluation"), and the details in evaluation/REPORT.md.
 
-- **Tests:** with the models, 3,343 passed, 0 failed, 1 skipped and 1 expected failure (the
-  BESCOM tariff limit, DESIGN.md section 7). Without the detector models no test fails; the tests
-  that need them skip with a reason. 53 of the 61 requirements in docs/requirements.md are met by
+- **Tests:** with the models, 3,472 passed, 0 failed, 1 skipped and 1 expected failure (the
+  BESCOM tariff limit, DESIGN.md section 7), measured before the tests were trimmed. On Linux
+  without any models, after the trim: 2,464 passed, 299 skipped (they need a model) and 14 failed,
+  all memory ceilings of hostile-PDF tests (README.md, Platforms). 53 of the 61 requirements in docs/requirements.md are met by
   tests; README.md says why the other eight are not.
 - **Field accuracy:** 97.3% with rules only and 97.4% with a local LLM, over 80 synthetic
   documents and one held-out bill. The synthetic documents come from the generator the rules were

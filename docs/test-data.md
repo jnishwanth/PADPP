@@ -57,7 +57,7 @@ All were read on 14 and 15 Dec 2026. The source files are not copied into this r
 
 This has limits. We looked only at the first page of results, and fame changes. Common Indian names will always match some private person, and that can't be avoided. What keeps the documents fake is that the name comes with an invented address and with ID numbers that can't be real.
 
-`tests/test_synthetic.py` checks these rules on every template for seeds 1 to 10. It also searches each page for anything shaped like an ID that the answers leave out.
+`tests/test_synthetic.py` checks these rules on every template for seeds 1 and 2. It also searches each page for anything shaped like an ID that the answers leave out.
 
 ## Real documents
 

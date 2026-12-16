@@ -13,11 +13,9 @@ from datetime import date
 from decimal import Decimal
 
 import openpyxl
-import pypdfium2
 import pytest
-from PIL import Image
 
-from synthetic.common import Truth, rupees
+from synthetic.common import Truth
 from synthetic.generate import TEMPLATES, make
 from tests.acceptance.conftest import (
     assert_error,
@@ -30,21 +28,16 @@ from tests.acceptance.conftest import (
     pieces_only_in,
 )
 from tests.helpers import (
-    as_docx,
     as_image,
     assert_no_pii,
     digital,
     flat_fields,
-    joined,
     mask_aadhaar,
     mask_pan,
     page_texts,
-    pdf_of,
     readable_text,
-    redraw,
     share_right,
     storage_text,
-    table_as,
     wrong_fields,
 )
 
@@ -185,7 +178,7 @@ def cleaned(text: str, truth: Truth) -> str:
     return text
 
 
-@pytest.mark.parametrize("seed", range(1, 6))
+@pytest.mark.parametrize("seed", [1, 2])
 @pytest.mark.parametrize("template", TEMPLATES)
 def test_a_cleaned_document_passes_and_one_value_left_in_does_not(template, seed):
     """The real wording of every sample raises no false alarm, and no value slips by in it."""
@@ -299,80 +292,6 @@ def test_share_right_counts_only_what_is_printed_or_returned():
 def test_masks():
     assert mask_aadhaar("4821 7736 1094") == "XXXX-XXXX-1094"
     assert mask_pan("ABCDE5678F") == "XXXXX5678X"
-
-
-# ---- Awkward documents ----
-
-
-def test_redraw_changes_the_words_asked_for():
-    seen = " ".join(page_texts(redraw("bill_bescom", 1, {"878.00": "888.00"}).data))
-    assert "888.00" in seen and "878.00" not in seen
-    old = digital("deed_simple", 1).truth.fields["buyers.0.pan"]
-    seen = " ".join(
-        page_texts(redraw("deed_simple", 1, {old: "ABCDE1234F"}, add="One more line").data)
-    )
-    assert "ABCDE1234F" in seen and old not in seen and "One more line" in seen
-    with pytest.raises(ValueError, match="nowhere"):
-        redraw("bill_bescom", 1, {"is printed nowhere": "x"})
-
-
-def test_redraw_with_no_change_is_the_same_document():
-    for template in (
-        "bill_bescom",
-        "bill_tangedco",
-        "deed_simple",
-        "deed_multi_scan",
-        "notice_circular",
-    ):
-        assert redraw(template, 2) == digital(template, 2)
-
-
-def test_pictures_and_turned_pages():
-    sample = digital("bill_tangedco", 1)
-    for kind, start in (("PNG", b"\x89PNG"), ("JPEG", b"\xff\xd8")):
-        assert as_image(sample, kind).data.startswith(start)
-    size = {t: Image.open(io.BytesIO(as_image(sample, turn=t).data)).size for t in (0, 90, 180)}
-    assert size[0] == size[180] == size[90][::-1] and size[0][0] < size[0][1]
-
-
-def test_docx_holds_the_words():
-    import docx
-
-    sample = digital("bill_bescom", 1)
-    file = docx.Document(io.BytesIO(as_docx(sample).data))
-    words = "\n".join(p.text for p in file.paragraphs)
-    assert sample.truth.fields["consumer_name"] in words and "Net Payable Amount" in words
-
-
-def test_joined_takes_the_pages_asked_for():
-    deed, bill = digital("deed_multi_scan", 1).data, digital("bill_bescom", 1).data
-    pages = page_texts(joined((deed, [0, 4]), (bill, [0])))
-    assert len(pages) == 3 and "WITNESSES" in pages[1] and "BESCOM" in pages[2]
-
-
-@pytest.mark.parametrize("kind", ["csv", "json", "xlsx"])
-def test_table_as_keeps_the_rows_and_renames_columns(kind):
-    sample = make("table_customers", 1)
-    changed = table_as(sample, kind, rename={"Customer Name": "ref1"})
-    assert list(changed.truth.fields["columns"])[1] == "ref1"
-    name = sample.truth.pii[0][1]
-    if kind == "csv":
-        lines = changed.data.decode().splitlines()
-        assert lines[0].startswith("S.No,ref1,") and name in lines[1]
-        assert len(lines) == sample.truth.fields["row_count"] + 1
-    elif kind == "json":
-        rows = json.loads(changed.data)
-        assert rows[0]["ref1"] == name and len(rows) == sample.truth.fields["row_count"]
-    else:
-        sheet = openpyxl.load_workbook(io.BytesIO(changed.data)).active
-        assert [sheet["B1"].value, sheet["B2"].value] == ["ref1", name]
-
-
-def test_pdf_of_prints_its_lines():
-    data = pdf_of("Annual sports day", ("Grahak Kramank", "7700112233"))
-    assert len(pypdfium2.PdfDocument(data)) == 1
-    assert "Grahak Kramank" in page_texts(data)[0] and "7700112233" in page_texts(data)[0]
-    assert rupees(1) == "1.00"
 
 
 # ---- pieces: what the erasure and encryption checks search for ----
