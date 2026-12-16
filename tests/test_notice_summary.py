@@ -220,3 +220,30 @@ def test_no_personal_value_reaches_an_llm_from_a_notice(process, spies):
     assert spies["external"].prompts
     for prompt in spies["external"].prompts:
         assert_no_pii(prompt, sample.truth)
+
+
+def test_a_named_officer_in_the_title_or_the_authority_is_hidden_in_the_result(process):
+    """The fields of a notice are free text: what the finder finds inside them is a token, but
+    the rest of their wording stays."""
+    printed = make("notice_circular", 1).truth.fields["title"]
+    sample = redraw(
+        "notice_circular",
+        1,
+        {
+            printed: f"Transfer of Sri. {OFFICER}, Deputy Registrar",
+            "GOVERNMENT OF KARNATAKA": f"GOVERNMENT OF KARNATAKA, {OFFICER}",
+        },
+    )
+    result = process(sample)
+    assert result.sensitivity == Sensitivity.INTERNAL
+    title, authority = result.fields["title"].value, result.fields["issuing_authority"].value
+    assert "Hiremath" not in json.dumps(result.to_json())
+    assert title.startswith("Transfer of ") and "<PERSON_" in title and "Deputy Registrar" in title
+    assert authority.startswith("GOVERNMENT OF KARNATAKA") and "<PERSON_" in authority
+
+
+def test_a_notice_with_no_finding_shows_its_title_and_authority_as_printed(process):
+    sample = make("notice_circular", 1)
+    result = process(sample)
+    assert result.fields["title"].value == sample.truth.fields["title"]
+    assert result.fields["issuing_authority"].value == sample.truth.fields["issuing_authority"]

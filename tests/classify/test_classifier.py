@@ -73,3 +73,28 @@ def test_a_phrase_counts_as_a_whole_word_in_any_case(read_text):
 def test_a_type_added_to_the_list_is_found(read_text):
     handlers = {DocType.PUBLIC_NOTICE: Handler(DocType.PUBLIC_NOTICE, {"circular": MIN_SCORE})}
     assert classify(read_text("A circular"), handlers).doc_type == DocType.PUBLIC_NOTICE
+
+
+EC_TEXT = """GOVERNMENT OF TAMIL NADU - REGISTRATION DEPARTMENT
+ENCUMBRANCE CERTIFICATE (Form 15)
+Sub Registrar Office: Annur        EC No. EC/90311/2026
+Period searched: 01-01-2010 to 31-10-2026
+Property: Survey No. 9412/3, Kanuvai Village, Coimbatore North Taluk
+Sl  Date        Nature          Executant              Claimant                Doc No.
+1   12-05-2014  Sale Deed       Muthusamy Kandasamy     Ramasamy Gounder        90120/2014
+Consideration: Rs. 6,50,000/- (2014)
+"""
+
+
+def test_an_encumbrance_certificate_is_not_a_sale_deed(read_text):
+    """It lists sale deeds, so the words of a deed are in it, but it is not one: a deed's reader
+    would give it confident, wrong header values. Unknown is the safe answer (RESTRICTED)."""
+    assert classify(read_text(EC_TEXT)).doc_type == DocType.UNKNOWN
+    statement = EC_TEXT.replace("ENCUMBRANCE CERTIFICATE (Form 15)", "STATEMENT OF ENCUMBRANCES")
+    assert classify(read_text(statement)).doc_type == DocType.UNKNOWN
+
+
+def test_a_sale_deed_that_mentions_an_encumbrance_certificate_is_still_a_sale_deed(read, read_text):
+    deed = read(make("deed_simple", 1)).text
+    text = deed + "\nThe Encumbrance Certificate for the property is attached."
+    assert classify(read_text(text)).doc_type == DocType.SALE_DEED

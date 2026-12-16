@@ -442,11 +442,31 @@ def test_a_boundary_keeps_its_words_and_hides_the_names_and_numbers_inside(servi
         assert real.fields[f"boundaries.{side}"].value == sample.truth.fields[f"boundaries.{side}"]
 
 
-def test_a_boundary_is_marked_for_review_when_a_detector_was_missing(services, fake_finder):
+def test_a_boundary_is_blank_and_marked_for_review_when_a_detector_was_missing(
+    services, fake_finder
+):
+    """Without the name model a neighbour with no title word before the name would be missed, so
+    at CONFIDENTIAL and above the whole text of a boundary is withheld, as a table's text is."""
     fake_finder.ready = False
-    result = Pipeline(services).process(submit(services, make("deed_simple", 1)))
-    assert result.fields["boundaries.north"].needs_review
+    sample = redraw("deed_simple", 1, {"Vacant land left for a park": "land of Murugesan"})
+    result = Pipeline(services).process(submit(services, sample))
+    assert result.sensitivity == Sensitivity.RESTRICTED
+    for side in ("north", "south", "east", "west"):
+        field = result.fields[f"boundaries.{side}"]
+        assert field.value is None and field.needs_review
+    assert "Murugesan" not in json.dumps(result.to_json())
+    assert [w.code for w in result.warnings] == ["pii_detection_unavailable"]
     assert result.clean_text is None
+
+
+def test_a_notices_text_is_still_shown_when_a_detector_was_missing(services, fake_finder):
+    """A notice is PUBLIC (nothing was found in it), so its words stay, for a person to check."""
+    fake_finder.ready = False
+    sample = make("notice_circular", 1)
+    result = Pipeline(services).process(submit(services, sample))
+    assert result.sensitivity == Sensitivity.PUBLIC
+    assert result.fields["title"].value == sample.truth.fields["title"]
+    assert result.fields["title"].needs_review
 
 
 def test_hidden_instructions_in_a_deed_are_flagged_and_the_rules_still_read_it(services):
