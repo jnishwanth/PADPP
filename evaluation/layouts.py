@@ -3,8 +3,8 @@
     uv run python -m evaluation.layouts
 
 Rules only, with the detector models, in a data folder of its own. Bills 01 to 05 are dev: each
-wrong field is named, so a fix can be found. Bills 06 to 10 and the held-out bill are test: only
-their totals are printed, so nobody tunes on them (samples/layouts/README.md).
+wrong field is named, so a fix can be found. Bills 06 to 10 are test and the held-out bill is
+held out: only their totals are printed, so nobody tunes on them (samples/layouts/README.md).
 """
 
 import tempfile
@@ -21,15 +21,19 @@ def main() -> None:
         (pdf, pdf.with_name(pdf.stem + ".truth.json")) for pdf in sorted(LAYOUTS.glob("*.pdf"))
     ]
     bills.append((HELDOUT / "bill.pdf", HELDOUT / "bill.truth.json"))
-    totals = {"dev": [0, 0], "test": [0, 0]}
-    lines = {"dev": [], "test": []}
+    groups = ("dev", "test", "held-out")
+    totals = {group: [0, 0] for group in groups}
+    lines = {group: [] for group in groups}
     with tempfile.TemporaryDirectory() as folder:
         services, prompts = _service(_environment(Path(folder), with_llm=False))
         for pdf, truth in bills:
             row = _process(
                 services, prompts, pdf.read_bytes(), pdf.name, _truth_from(truth), pdf.stem, None
             )
-            group = "dev" if pdf.parent == LAYOUTS and pdf.name[:2] in DEV else "test"
+            if pdf.parent != LAYOUTS:
+                group = "held-out"
+            else:
+                group = "dev" if pdf.name[:2] in DEV else "test"
             right, total = sum(row.fields.values()), len(row.fields)
             totals[group][0] += right
             totals[group][1] += total
@@ -37,7 +41,7 @@ def main() -> None:
             if group == "dev":
                 line += "  wrong: " + ", ".join(f for f, ok in row.fields.items() if not ok)
             lines[group].append(line)
-    for group in ("dev", "test"):
+    for group in groups:
         right, total = totals[group]
         print(f"{group}: {right}/{total}")
         print("\n".join(lines[group]))

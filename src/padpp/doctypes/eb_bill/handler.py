@@ -517,12 +517,13 @@ def _printed_board(page: Page) -> _Found | None:
 
 
 def _printed_state(page: Page, states: frozenset[str], address: str | None) -> _Found | None:
-    """The first state or union territory named in the letterhead, or else in the service
-    address. The list of states is fixed, so a new board needs no new words."""
+    """The first state or union territory named in the service address, or else in the
+    letterhead. The address comes first: the supply is there, and a letterhead may give a head
+    office in another state. The list of states is fixed, so a new board needs no new words."""
     header = "\n".join(page.text.split("\n")[:HEADER_LINES])
     # Longest first, so that "West Bengal" is found as itself.
     names = sorted(states, key=len, reverse=True)
-    for where, text in (("header", header), ("address", address or "")):
+    for where, text in (("address", address or ""), ("header", header)):
         hits = [
             (found.start(), -len(name), name, found)
             for name in names
