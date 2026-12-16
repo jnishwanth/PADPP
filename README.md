@@ -9,9 +9,9 @@ flowchart LR
     doc([Document]) --> read[Read] --> kind[Classify] --> rules["Extract<br/>and check"] --> hide["Hide personal<br/>data"]
     hide --> result[("Result:<br/>tokens and masks")]
     hide --> vault[("Encrypted<br/>vault")]
-    hide ==>|"cleaned text, only<br/>for fields still missing"| gate{{"LLM gateway<br/>final scan, fails closed"}}
+    hide ==>|"cleaned text: missing fields,<br/>a notice's summary"| gate{{"LLM gateway<br/>final scan, fails closed"}}
     gate --> llm["Local or<br/>external LLM"]
-    llm -->|"answers checked<br/>against the text"| result
+    llm -->|"answers checked"| result
     vault -.->|"privileged key only"| back([Originals back])
 
     classDef inside fill:#fff4e5,stroke:#b26a00,color:#000

@@ -33,10 +33,11 @@ flowchart TD
     end
 
     s5 ==>|"CleanText only"| gate
-    gate -->|"every level but RESTRICTED"| ext["<b>External model</b><br/>cleaned text · raw only if public<br/>(a mock by default)"]
+    gate -->|"every level but RESTRICTED"| ext["<b>External model</b><br/>cleaned text · raw only if public"]
     gate -->|"any level · the only one for RESTRICTED"| loc["<b>Local model</b><br/>Splash · Ollama · vLLM"]
+    gate -.-|"until a model is set up"| mock["mock: sends nothing"]
 
-    ext --> grounded["answer must be in the text sent<br/>→ merged → validation runs again"]
+    ext --> grounded["answers checked: in the text sent<br/>(a summary: no ID shape · a type: from the list)<br/>→ merged → validation runs again"]
     loc --> grounded
     grounded --> results[("<b>7 · storage/</b><br/>results with tokens and masks<br/>audit row for every call")]
     results -->|"GET /documents/{id}"| client
