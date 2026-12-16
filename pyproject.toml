@@ -34,7 +34,11 @@ requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = [
+    "pytest",
+    "pytest-xdist>=3.9.0",
+    "ruff",
+]
 # For the fake document generator and its tests. The service must not rely on this group.
 synthetic = ["numpy", "pillow", "pypdfium2", "python-stdnum", "reportlab", "xlsxwriter"]
 # The PDF reader and OCR candidates that lost, so the service needs none of them. (RapidOCR won

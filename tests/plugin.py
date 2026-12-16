@@ -7,6 +7,7 @@ A test marked `xfail` under a requirement is a known limit: the requirement is n
 `uv run pytest --requirements` runs the tests, then prints every requirement and its status.
 """
 
+import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ import pytest
 
 REPO = Path(__file__).parents[1]
 LIST = "docs/requirements.md"
+FAST = "PADPP_FAST_TESTS"
 TESTS = "tests/acceptance"
 
 
@@ -149,9 +151,17 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--requirements", action="store_true", help=f"then print the status of each line of {LIST}"
     )
+    parser.addoption(
+        "--fast",
+        action="store_true",
+        help="treat the detector models as absent: the tests that load them skip, with a reason",
+    )
 
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "req(*ids): the requirements this test proves")
+    if config.getoption("fast"):
+        # Read by tests/ocr_models.py, and passed on to any pytest a test starts.
+        os.environ[FAST] = "1"
     if config.getoption("requirements"):
         config.pluginmanager.register(RequirementReport(config.rootpath))
