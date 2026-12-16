@@ -137,3 +137,13 @@ def test_a_board_or_state_still_missing_is_asked_of_the_llm():
 
     fields = EB.extract(doc([(50, "Consumer No"), (250, "0000284519")]))
     assert {"board_name", "state"} <= set(gaps(fields, EB))
+
+
+def test_the_service_address_names_the_state_before_the_letterhead():
+    """A letterhead may give the head office, in another state; the supply is where the service
+    address is."""
+    got = read(
+        [(50, "Some Power Distribution Company Limited, Head Office: Mumbai, Maharashtra")],
+        [(50, "Service Address"), (250, "Plot 4, Sector 21, Gandhinagar, Gujarat - 382021")],
+    )
+    assert got["state"] == "Gujarat"

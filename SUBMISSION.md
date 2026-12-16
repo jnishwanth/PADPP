@@ -24,7 +24,7 @@ at a real model, and how to watch what the gateway sends with a demo LLM and the
 
 I measured these on my Mac (48 GB), with the models, on 16 Dec 2026.
 
-- **Tests:** with the models, 3,404 passed, 0 failed, 1 skipped and 4 expected failures (the BESCOM
+- **Tests:** with the models, 3,431 passed, 0 failed, 1 skipped and 4 expected failures (the BESCOM
   tariff limit, DESIGN.md §7, and the three unseen-classification misses below), in 16 minutes.
   `--fast` (no NER models) runs in about 1.5 minutes on 8 workers; the tests that need the models
   skip with a reason.
@@ -42,8 +42,8 @@ I measured these on my Mac (48 GB), with the models, on 16 Dec 2026.
   rules only (below).
 - **Bills in layouts the rules never saw** (`samples/layouts/`, ten boards, made by an agent that
   never saw the code, split into dev and test before they existed). Rules only, same scorer before
-  and after: the test set went from 56 to **72 of 102 fields (55% to 71%)**, the held-out bill from
-  12 to 14 of 17; fixes came from the dev bills only. REPORT.md predates this.
+  and after: the five test bills went from 44 to **58 of 85 fields (52% to 68%)**, the held-out
+  bill from 12 to 14 of 17; fixes came from the dev bills only. REPORT.md predates this.
 - **Classifying documents it was never tuned on:** 17 of 20 (`samples/unseen/`, written by an
   agent that saw only the brief, never the code or the keyword lists). Bills from six other
   boards: 4 of 6. Sale deeds in four state styles and a gift deed: 5 of 5. Rental agreement,
@@ -144,8 +144,8 @@ Some bugs were found and fixed late, each with a test:
 
 - A benchmark of the local LLM (Splash) filling gaps. It was asked 12 times, mostly for notice
   summaries, so its effect on harder documents is still unmeasured.
-- A with-LLM measure on the new layouts (`samples/layouts/`). The rules alone get 71% of their
-  fields; the LLM is asked for the rest but was not run on them.
+- A with-LLM measure on the new layouts (`samples/layouts/`). The rules alone get 68% of the test
+  bills' fields; the LLM is asked for the rest but was not run on them.
 - Fixes for the known limits below.
 - Image-level redaction of scans (a bonus).
 - Docker. The service runs with one command, `uv run padpp`.

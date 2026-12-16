@@ -12,17 +12,19 @@ a second amount payable after the due date).
 **Dev and test.** Before any of them existed, the split was fixed: `01` to `05` are **dev**, `06`
 to `10` are **test**. Fixes were made only by looking at why dev bills missed fields, and only
 general ones (a label any board could print, a layout rule). Test bills and the held-out bill
-(`samples/heldout/`) were measured once before and once after, and never diagnosed.
+(`samples/heldout/`) were measured before and after, and never diagnosed. They were measured a
+second time after one more change found by code review (the state is now read from the service
+address before the letterhead); the numbers did not move.
 
 **Run it:** `uv run python -m evaluation.layouts` (needs the models; rules only). It prints every
-field for the dev bills and only totals for the test bills.
+field for the dev bills and only totals for the test bills and the held-out bill.
 
 **Results** (rules only, the same scorer before and after):
 
 | Set | Before | After |
 |---|---|---|
 | Dev, 01-05 | 49 of 85 | 82 of 85 |
-| Test, 06-10 | 56 of 102 (55%) | 72 of 102 (71%) |
+| Test, 06-10 | 44 of 85 (52%) | 58 of 85 (68%) |
 | Held-out bill | 12 of 17 | 14 of 17 |
 
 `make_bills.py` made the PDFs and answer files. It uses fonts that come with macOS.

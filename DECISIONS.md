@@ -173,16 +173,21 @@ documents (`samples/unseen/`) were written by separate agents that never saw the
 
 **Dev and test bills, split before they existed.** Ten bills in new layouts (`samples/layouts/`):
 fixes came only from why the five dev bills missed fields, and only general ones; the five test
-bills and the held-out bill were measured once before and once after. On the test set the rules
-went from 55% to 71% of fields; on the dev set, which the fixes were found on, from 58% to 96%.
-That gap is the honest size of what tuning on examples is worth.
+bills and the held-out bill were measured before and after, never diagnosed. On the test bills
+the rules went from 52% to 68% of fields (the held-out bill from 12 to 14 of 17); on the dev
+bills, which the fixes were found on, from 58% to 96%. That gap is the honest size of what tuning
+on examples is worth.
 
 **A board with no board file still gets its name and state, or the LLM is asked.** The short name
 printed in brackets after the board's full name counts when its letters are initials of that name
 ("Maharashtra State Electricity Distribution Co. Ltd. (MSEDCL)"), which keeps out words such as
 "(ORIGINAL)". The state is the first one named in the letterhead or the service address, from
 the fixed list of states and union territories. Neither is a list of boards, so a new board needs
-no new words. When neither rule finds them, they are gaps the local model is asked to fill.
+no new words. The state is read from the service address before the letterhead, because a
+letterhead may give a head office in another state. When neither rule finds them, they are gaps
+the local model is asked to fill, and if still missing they are listed under
+`required_field_missing`: optional to the rules, but the brief lists both among a bill's minimum
+fields.
 
 ## Rules the code enforces
 
