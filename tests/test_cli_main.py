@@ -190,3 +190,21 @@ def test_models_that_cannot_be_fetched_are_logged_and_the_service_still_starts(
     [lost] = [e for e in events if e["event"] == "models_unavailable"]
     assert lost["level"] == "warning" and lost["error"] == "ModelsUnavailable"
     assert "started" in [e["event"] for e in events]
+
+
+def test_each_missing_model_is_logged_with_what_it_turns_off(start_in, monkeypatch, capsys):
+    """A first run without the network must say what will not work, not only that a fetch failed."""
+
+    def down(folder):
+        raise cli.ModelsUnavailable("could not fetch", missing=("gliner-pii-large-v1.0", "ocr"))
+
+    monkeypatch.setattr(cli, "ensure_models", down)
+    monkeypatch.setattr(cli, "start_worker", lambda settings: FakeWorker())
+    monkeypatch.setattr(cli.uvicorn, "run", lambda *a, **k: None)
+    assert cli.main() == 0
+    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    missing = {e["model"]: e["effect"] for e in events if e["event"] == "model_missing"}
+    assert missing == {
+        "gliner-pii-large-v1.0": "no_pii_detection_so_nothing_is_sent_to_an_llm",
+        "ocr": "scans_and_images_fail_with_ocr_unavailable",
+    }

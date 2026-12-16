@@ -28,10 +28,23 @@ from padpp.settings import (
     Settings,
     SettingsError,
 )
-from padpp.setup_models import ModelsUnavailable, ensure_models
+from padpp.setup_models import (
+    CHITRAGUPTA_FOLDER,
+    GLINER_FOLDER,
+    OCR_LOG_NAME,
+    ModelsUnavailable,
+    ensure_models,
+)
 from padpp.worker import run_worker
 
 STARTUP_FAILED = 2
+# What the service cannot do without each model, said in the log at startup.
+_NO_DETECTION = "no_pii_detection_so_nothing_is_sent_to_an_llm"
+MISSING_EFFECT = {
+    GLINER_FOLDER: _NO_DETECTION,
+    CHITRAGUPTA_FOLDER: _NO_DETECTION,
+    OCR_LOG_NAME: "scans_and_images_fail_with_ocr_unavailable",
+}
 
 
 def read_dotenv(path: Path) -> dict[str, str]:
@@ -108,6 +121,8 @@ def main() -> int:
     except ModelsUnavailable as error:
         # The service goes on: without the detector models, no document goes to an LLM.
         log_event("models_unavailable", "warning", error=type(error).__name__)
+        for name in error.missing:
+            log_event("model_missing", "warning", model=name, effect=MISSING_EFFECT[name])
 
     try:
         services = build_services(settings)

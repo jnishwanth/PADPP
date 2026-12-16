@@ -76,6 +76,8 @@ LOG_FIELDS = {
     "count",
     "kind",
     "port",
+    "source",
+    "effect",
 }
 # What `uv run` itself may say before the service starts. Nothing of ours looks like this.
 UV_OWN = re.compile(
