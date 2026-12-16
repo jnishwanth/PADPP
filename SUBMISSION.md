@@ -24,8 +24,8 @@ at a real model, and how to watch what the gateway sends with a demo LLM and the
 
 I measured these on my Mac (48 GB), with the models, on 16 Dec 2026.
 
-- **Tests:** with the models, 3,405 passed, 0 failed, 1 skipped and 4 expected failures (the BESCOM
-  tariff limit, DESIGN.md §7, and the three unseen-classification misses below), in 16.5 minutes.
+- **Tests:** with the models, 3,404 passed, 0 failed, 1 skipped and 4 expected failures (the BESCOM
+  tariff limit, DESIGN.md §7, and the three unseen-classification misses below), in 16 minutes.
   `--fast` (no NER models) runs in about 1.5 minutes on 8 workers; the tests that need the models
   skip with a reason.
 - **Requirements:** 53 of 61 are met with the models. The other eight: DOC-1 to DOC-6 are met by
