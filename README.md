@@ -128,8 +128,9 @@ uv run python -m evaluation.run --with-llm   # accuracy, PII recall, leaks, spee
 Many tests need the models in `models/`. Run `uv run padpp` once first to fetch them (stop it
 before running the tests: with the models loaded twice, a small machine runs out of memory). Tests
 that load a detector or OCR model directly are **skipped** with a reason when the model is
-missing. The acceptance and integration tests that send a document through the whole service
-**fail** without the detector models, because the service then sends nothing to an LLM by design.
+missing. So are the acceptance and integration tests that send a document through the whole
+service: they **skip** (not fail) until the detector models are downloaded, and the skip reason
+says to run `uv run padpp` once (about 4.1 GB). A skipped requirement is never counted as met.
 The full suite with the models needs about 6 to 7 GB of RAM. Results, all measured on Nish's Mac
 (48 GB) on 16 Dec 2026, on the submission commit:
 

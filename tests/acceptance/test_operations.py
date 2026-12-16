@@ -42,7 +42,7 @@ from tests.helpers import (
     redraw,
     wrong_fields,
 )
-from tests.ocr_models import have_detector_models
+from tests.ocr_models import have_detector_models, skip_without_detector_models
 from tests.plugin import REPO, req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
@@ -712,6 +712,7 @@ def with_property_tax(folder: Path) -> Path:
 
 
 def run_the_copy(tmp_path: Path, forget: bool) -> dict:
+    skip_without_detector_models()  # the copy reads a document, in another process
     src = with_property_tax(tmp_path)
     done = subprocess.run(
         [

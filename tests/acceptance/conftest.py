@@ -74,7 +74,13 @@ from pathlib import Path
 import pytest
 
 from synthetic.generate import Sample
-from tests.ocr_models import MODELS, needs_ocr, skip_without_ocr_models
+from tests.ocr_models import (
+    MODELS,
+    needs_ocr,
+    skip_if_no_detector_models,
+    skip_without_detector_models,
+    skip_without_ocr_models,
+)
 from tests.plugin import REPO
 
 ROLES = ("viewer", "privileged", "admin")
@@ -200,6 +206,9 @@ class Service:
                 providers=providers if self.spies else None,
                 clock=self.clock,
                 sleep=self._sleep,
+            )
+            services.get_finder = skip_if_no_detector_models(
+                services.get_finder, services.settings.models_folder
             )
             # Errors come back as replies, as a user would see them, not as Python errors.
             http = TestClient(create_app(services), raise_server_exceptions=False)
@@ -625,6 +634,11 @@ def read_once(tmp_path_factory):
 
     def read(sample: Sample) -> Reading:
         if sample.data not in done:
+            # Every document goes through the finder. Skip before sending it: a skip half way
+            # would leave the upload behind, and the next test's upload of it would not be new.
+            if needs_ocr(sample.data):
+                skip_without_ocr_models()
+            skip_without_detector_models(shared.services.settings.models_folder)
             document_id = shared.send(sample)
             shared.work(document_id)
             done[sample.data] = Reading(

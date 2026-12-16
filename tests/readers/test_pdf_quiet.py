@@ -6,6 +6,8 @@ import sys
 
 import pytest
 
+from tests.ocr_models import MODELS, needs_ocr, skip_without_ocr_models
+from tests.readers import crafted
 from tests.readers.conftest import CONFIG
 from tests.readers.test_document import pdf_with_pages
 
@@ -20,7 +22,7 @@ from padpp.readers.document import load_tools, read_document
 from tests.readers import crafted
 
 def main():
-    tools = load_tools(Path(sys.argv[2]))
+    tools = load_tools(Path(sys.argv[2]), models_folder=Path(sys.argv[3]))
     data = crafted.warning_pdf()
     if sys.argv[1] == "direct":
         tools.pdf_reader.read_words(data)
@@ -35,8 +37,10 @@ if __name__ == "__main__":
 
 @pytest.mark.parametrize("path", ["direct", "full"])
 def test_a_library_warning_that_quotes_the_document_is_never_printed(path):
+    if path == "full" and needs_ocr(crafted.warning_pdf()):
+        skip_without_ocr_models()  # the page has no text of its own, so reading it takes OCR
     run = subprocess.run(
-        [sys.executable, "-c", _QUIET, path, str(CONFIG)],
+        [sys.executable, "-c", _QUIET, path, str(CONFIG), str(MODELS)],
         capture_output=True,
         check=True,
         timeout=30,
