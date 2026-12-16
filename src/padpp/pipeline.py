@@ -16,6 +16,7 @@ nothing else. The error's own message may quote the document.
 import time
 from collections import Counter
 from contextlib import contextmanager
+from dataclasses import replace
 
 from padpp.classify.classifier import classify
 from padpp.confidence import after_checks, gaps
@@ -38,6 +39,7 @@ from padpp.readers.document import read_document
 from padpp.results import Result, Shown, json_value
 from padpp.services import Services
 from padpp.storage.files import OriginalGone
+from padpp.suggest import suggest_type
 from padpp.summary import write_summary
 
 
@@ -80,7 +82,11 @@ class Pipeline:
             classified = classify(doc, services.handlers)
             record["document_type"] = str(classified.doc_type)
             record["confidence"] = classified.confidence
-        found_type = classified.doc_type
+            found_type, suggested = classified.doc_type, False
+            if found_type == DocType.UNKNOWN:
+                # The keywords could not type it: the local model may suggest a type (suggest.py).
+                found_type = suggest_type(services, document_id, doc, record)
+                suggested = found_type != DocType.UNKNOWN
         if found_type == DocType.UNKNOWN:
             # No rules, no cleaning: nothing is read, and nothing will be sent to an LLM.
             return Result(
@@ -127,6 +133,9 @@ class Pipeline:
                 handler.base_sensitivity,
                 decide_sensitivity(found_type, kinds, handler.base_sensitivity),
             )
+            if suggested:
+                # A type the model chose never loosens the level: it stays the strictest.
+                level = Sensitivity.RESTRICTED
             words = services.settings.config_folder / "languages"
             try:
                 titles = get_language(language, words).titles
@@ -210,6 +219,10 @@ class Pipeline:
                         )
 
         missing = [name for name in gaps(checked, handler) if checked[name].value is None]
+        if suggested:
+            # Read by the rules of a type a model chose: a person looks at every field.
+            shown = {name: replace(field, needs_review=True) for name, field in shown.items()}
+            problems.append(Issue("type_from_local_model", ()))
         warnings = [*not_read, *issues, *problems]
         errors = [Issue("required_field_missing", tuple(missing))] if missing else []
         return Result(document_id, found_type, level, shown, warnings, errors, trace, clean_text)

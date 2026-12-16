@@ -47,6 +47,14 @@ def classify(doc: RawDocument, handlers: Mapping[DocType, object] | None = None)
     return Classification(best, round(confidence, 2))
 
 
+def evidence(doc: RawDocument, doc_type: DocType, handlers: Mapping[DocType, object]) -> int:
+    """The keyword score of one type for this document: how much its own words point to it."""
+    handler = handlers.get(doc_type)
+    if handler is None:
+        return 0
+    return _score(" ".join(doc.text.casefold().split()), handler.keywords)
+
+
 def _score(text: str, keywords: Mapping[str, int]) -> int:
     return sum(weight for phrase, weight in keywords.items() if _found(text, phrase))
 

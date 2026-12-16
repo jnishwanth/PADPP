@@ -70,13 +70,21 @@ redacted text. Keywords are local, explainable (the scores show why), repeatable
 needs a score of at least 6, and 1.5 times the runner-up. *Evidence:* 17 of 20 documents the
 keywords were never tuned on (`samples/unseen/`).
 
-**When unsure, `UNKNOWN`, and `UNKNOWN` is `RESTRICTED`.** No fields are read and nothing is sent.
-A wrong guess can only make a document stricter, never looser. In the unseen set, every miss went
-stricter, and no private document was typed public.
+**When unsure, `UNKNOWN`, and `UNKNOWN` is `RESTRICTED`.** No fields are read. A wrong guess can
+only make a document stricter, never looser. In the unseen set, every miss went stricter, and no
+private document was typed public.
+
+**For an `UNKNOWN` document, a local model may suggest a type (`src/padpp/suggest.py`).** The brief
+allows a small local model to classify. It is asked only when a local model is set up, only with
+cleaned text, only when every detector ran, and never for a document with hidden instructions.
+Its answer must be one of three types, and the keywords must have found at least one word of that
+type. With the default mock, or no local model, nothing is sent, as before.
 
 **A model never sets the level.** `UNKNOWN` is already the strictest, so a model could only lower
-it, and a document can carry instructions meant to talk it down. The planned upgrade lets a local
-model *suggest a type* on cleaned text; the level still comes from rules.
+it, and a document can carry instructions meant to talk it down. A document typed by the model
+stays `RESTRICTED`, gets the warning `type_from_local_model`, and every field is flagged for
+review. *Evidence:* `tests/integration/test_type_suggestion.py`; each guard was removed in turn,
+and its test failed.
 
 ## Extracting
 

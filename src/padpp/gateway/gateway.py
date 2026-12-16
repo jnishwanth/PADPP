@@ -12,7 +12,8 @@
    provider that cannot be reached is tried again after a growing wait: three tries in all, then
    invalid_reply or unavailable. Never another zone instead.
 6. Each answer must be in the text that was sent, or it is dropped. A summary cannot be checked
-   that way, so it is dropped if it holds anything shaped like an ID.
+   that way, so it is dropped if it holds anything shaped like an ID. A type (the classify task)
+   must be one of the fixed list, exactly.
 
 Every try, and every block, is recorded by the audit. When the outcome is not ok, the caller
 keeps the rules' results: the service still answers, with less filled in.
@@ -32,7 +33,7 @@ from padpp.gateway.audit import Audit, Call
 from padpp.gateway.grounding import is_grounded
 from padpp.gateway.injection import looks_like_instructions
 from padpp.gateway.policy import ZONES, Decision, Policy
-from padpp.gateway.prompts import build_prompt, schema_for
+from padpp.gateway.prompts import TYPES, build_prompt, schema_for
 from padpp.gateway.providers.base import LlmProvider
 from padpp.gateway.scan import id_shape_hits, scan_prompt
 from padpp.models import Sensitivity
@@ -62,7 +63,7 @@ class GapRequest:
     sensitivity: Sensitivity
     fields: tuple[FieldSpec, ...]
     text: CleanText
-    task: Literal["fill", "summary"] = "fill"
+    task: Literal["fill", "summary", "classify"] = "fill"
 
 
 @dataclass(frozen=True)
@@ -106,8 +107,8 @@ class LlmGateway:
         text = request.text
         if not (isinstance(text, CleanText) and is_genuine(text)):
             raise TypeError("the gateway takes only clean text made by privacy/")
-        if request.task not in ("fill", "summary") or not request.fields:
-            raise ValueError("a request needs a task of fill or summary, and fields")
+        if request.task not in ("fill", "summary", "classify") or not request.fields:
+            raise ValueError("a request needs a task of fill, summary or classify, and fields")
         started = time.monotonic()
         decision = self._policy.decide(request.sensitivity, text.confirmed_public, self._providers)
         if decision.zone is None:
@@ -193,6 +194,9 @@ def _read(reply: object, fields: tuple[FieldSpec, ...]) -> dict[str, str] | None
 def _checked(value: str, request: GapRequest) -> bool:
     if request.task == "summary":
         return not id_shape_hits(value)
+    if request.task == "classify":
+        # A type is never in the text, so it is checked against the list instead.
+        return value in TYPES
     return is_grounded(value, request.text)
 
 

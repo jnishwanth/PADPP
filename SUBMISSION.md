@@ -161,8 +161,9 @@ Some bugs were found and fixed late, each with a test:
 - On a notice written in other wordings, the reference number or issuing authority can be missed.
 - The injection guard is a list of phrases. Other guards back it up: the LLM has no tools, the
   document is marked as data, and each answer must be found in the text sent.
-- Classification is by keywords. A document it is unsure of is UNKNOWN, and UNKNOWN is never sent
-  to an LLM.
+- Classification is by keywords. A document they cannot type is UNKNOWN and RESTRICTED. When a
+  local model is set up it may suggest a type, from cleaned text only; the document stays
+  RESTRICTED. No external model ever sees an UNKNOWN document.
 - SQLite and local files are fine for one machine. DESIGN.md says what changes for scale.
 
 ## What I would do next
@@ -171,8 +172,8 @@ Some bugs were found and fixed late, each with a test:
 - Make several more bills with someone who has not seen the code (one is in samples/heldout/), and
   benchmark the local LLM on the gaps it is asked to fill.
 - Collapse single-letter spacing before the final scan, and set a retention period for results.
-- When the keyword score is low, ask a local model to classify the cleaned text, instead of going
-  straight to UNKNOWN.
+- Measure the local model's type suggestion (built, tested with stand-in models) with a real local
+  model on the unseen documents in `samples/unseen/`.
 - Replace the injection phrase list with a small trained classifier that runs locally.
 - Image redaction of scans, and more bill layouts.
 

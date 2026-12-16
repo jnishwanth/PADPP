@@ -146,10 +146,9 @@ notices costs more than that average. A local model has no fee per token, only t
 - **Keyword classification** is explainable and never sends raw text, but a new type needs
   keywords. On 20 documents written by an agent that never saw the keywords (`samples/unseen/`)
   it typed 17 right. The 3 misses all went stricter: a garbled scan and a terse SMS bill went to
-  `UNKNOWN`, and a tariff order was read as a bill. The brief would allow a local model to
-  classify. I kept a stricter rule, that no model, local or external, sees raw text. So a model
-  classifier would need cleaning to run before classification. With more time: a small local
-  classifier on cleaned text, asked only when the keyword score is low.
+  `UNKNOWN`, and a tariff order was read as a bill. For an `UNKNOWN` document a local model, when
+  one is set up, may suggest a type from cleaned text; the document stays `RESTRICTED` and every
+  field is flagged for review (DECISIONS.md).
 - **Two NER models** cost memory (about 6 GB together) for a large gain in names found. A smaller
   machine would keep only Chitragupta.
 - The hardening (sandboxed PDF reading, bomb limits) went beyond the brief; it took time that an
@@ -165,9 +164,6 @@ notices costs more than that average. A local model has no fee per token, only t
   signs).
 - Other kinds today (README): rental agreements and water or gas invoices are `UNKNOWN`, gift
   deeds `SALE_DEED`, an encumbrance certificate `UNKNOWN`; HTML and multi-page TIFF are read.
-- **Upgrade path, classification:** when the keyword score is low, ask a local model to classify
-  the cleaned text (never raw), instead of going straight to UNKNOWN. UNKNOWN stays the answer
-  when the model is unsure too.
 - **Upgrade path, injection:** replace the phrase list with a small trained classifier for
   hidden instructions, run locally on the cleaned text. The other guards (no tools, data marks,
   grounding) stay.
