@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from tests.plugin import REPO
+from tests.plugin import FAST, REPO
 
 CASES = [
     "tests/readers/test_scans.py::test_turned_pages_are_read",
@@ -23,7 +23,9 @@ CASES = [
 
 @pytest.mark.parametrize("case", CASES)
 def test_a_test_that_needs_the_ocr_models_is_skipped_when_they_are_missing(case, tmp_path):
-    env = {**os.environ, "PADPP_MODELS_FOLDER": str(tmp_path / "no-models")}
+    # Without the --fast flag of an outer run: this is about models that are really missing.
+    env = {k: v for k, v in os.environ.items() if k != FAST}
+    env["PADPP_MODELS_FOLDER"] = str(tmp_path / "no-models")
     run = subprocess.run(
         [sys.executable, "-m", "pytest", case, "-q", "-rs", "-p", "no:cacheprovider"],
         cwd=REPO,
@@ -46,7 +48,9 @@ DETECTOR_CASES = [
 
 @pytest.mark.parametrize("case", DETECTOR_CASES)
 def test_a_test_that_needs_the_detector_models_is_skipped_with_what_to_do(case, tmp_path):
-    env = {**os.environ, "PADPP_MODELS_FOLDER": str(tmp_path / "no-models")}
+    # Without the --fast flag of an outer run: this is about models that are really missing.
+    env = {k: v for k, v in os.environ.items() if k != FAST}
+    env["PADPP_MODELS_FOLDER"] = str(tmp_path / "no-models")
     run = subprocess.run(
         [sys.executable, "-m", "pytest", case, "-q", "-rs", "-p", "no:cacheprovider"],
         cwd=REPO,

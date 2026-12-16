@@ -42,7 +42,11 @@ from tests.helpers import (
     redraw,
     wrong_fields,
 )
-from tests.ocr_models import have_detector_models, skip_without_detector_models
+from tests.ocr_models import (
+    have_detector_models,
+    skip_without_detector_models,
+    why_no_detector_models,
+)
 from tests.plugin import REPO, req
 
 TOKEN = re.compile(r"<[A-Z_]+_\d+>")
@@ -119,7 +123,7 @@ class Started:
 
     def __init__(self, folder: Path):
         if find_spec("padpp.setup_models") and not have_detector_models():
-            pytest.skip(f"the models are not in {MODELS}. Run `uv run padpp` once to fetch them.")
+            pytest.skip(why_no_detector_models())
         self.folder = folder
         self.url = f"http://127.0.0.1:{free_port()}"
         env = {k: v for k, v in os.environ.items() if not k.startswith(("PADPP_", "VIRTUAL_ENV"))}

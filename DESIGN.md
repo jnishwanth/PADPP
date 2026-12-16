@@ -1,5 +1,7 @@
 # PADPP design
 
+Why each choice below was made, and what lost, is in [DECISIONS.md](DECISIONS.md).
+
 ## 1. Architecture
 
 ```
@@ -138,16 +140,15 @@ notices costs more than that average. A local model has no fee per token, only t
 - **A deed hides more than the brief marks sensitive, on purpose.** The price, stamp duty and fee
   are tokens because duty and fee are a fixed share of the price and give it away. The village,
   taluk and district are tokens because, with the survey number, they point to one plot and so to
-  its owner. Area and unit are one kind (`EXTENT`), so "Sq. Ft." is hidden with the number: a
-  side effect, not a choice. The sub-registrar's office is a public office and is shown, even when
+  its owner. The unit is hidden with the area because the brief locks the whole property
+  description, "extent/area with unit". The sub-registrar's office is a public office and is shown, even when
   it carries the taluk's name. A privileged caller gets every value back (`?rehydrate=true`).
 - **Keyword classification** is explainable and never sends raw text, but a new type needs
   keywords. On 20 documents written by an agent that never saw the keywords (`samples/unseen/`)
   it typed 17 right. The 3 misses all went stricter: a garbled scan and a terse SMS bill went to
-  `UNKNOWN`, and a tariff order was read as a bill. The brief would allow a local model to
-  classify. I kept a stricter rule, that no model, local or external, sees raw text. So a model
-  classifier would need cleaning to run before classification. With more time: a small local
-  classifier on cleaned text, asked only when the keyword score is low.
+  `UNKNOWN`, and a tariff order was read as a bill. For an `UNKNOWN` document a local model, when
+  one is set up, may suggest a type from cleaned text; the document stays `RESTRICTED` and every
+  field is flagged for review (DECISIONS.md).
 - **Two NER models** cost memory (about 6 GB together) for a large gain in names found. A smaller
   machine would keep only Chitragupta.
 - The hardening (sandboxed PDF reading, bomb limits) went beyond the brief; it took time that an
@@ -163,9 +164,6 @@ notices costs more than that average. A local model has no fee per token, only t
   signs).
 - Other kinds today (README): rental agreements and water or gas invoices are `UNKNOWN`, gift
   deeds `SALE_DEED`, an encumbrance certificate `UNKNOWN`; HTML and multi-page TIFF are read.
-- **Upgrade path, classification:** when the keyword score is low, ask a local model to classify
-  the cleaned text (never raw), instead of going straight to UNKNOWN. UNKNOWN stays the answer
-  when the model is unsure too.
 - **Upgrade path, injection:** replace the phrase list with a small trained classifier for
   hidden instructions, run locally on the cleaned text. The other guards (no tools, data marks,
   grounding) stay.
@@ -180,8 +178,8 @@ no longer counts when names are compared).
 - **The tariff hidden inside an address (BESCOM bills).** Both name models tag a three-line
   "address" that crosses the bill's columns and takes in the tariff cell, so the LLM cannot see
   "LT-1" and the field stays empty when the rules miss it. This is the one expected failure
-  (strict `xfail`) of the suite. Because that test carries the GW-4 tag, `--requirements` shows
-  GW-4 as "NOT CHECKED"; its three checking tests pass.
+  (strict `xfail`) of the requirement tests. Because that test carries the GW-4 tag,
+  `--requirements` shows GW-4 as "KNOWN LIMIT"; its three checking tests pass.
 - **A meter-reading date read as a date of birth (BESCOM).** Chitragupta sometimes tags the start
   of a reading date ("17-06-") as a date of birth. The rest of the date then looks like an
   unexplained number, and the final scan blocks the call.
@@ -195,8 +193,7 @@ no longer counts when names are compared).
 - **Tests.** The tests that need the detector models skip, with a reason, without them. The
   GW-4, GW-7, OBS-2, COST-1 and EXT-1 tests ask the LLM for a field that the final scan does not
   block (the BESCOM energy charge, the receipt's tax paid), not for the tariff. Models for the
-  tests, and for `scripts/prove_fix.py` in its separate copy of the repo, are found through
-  `PADPP_MODELS_FOLDER`.
+  tests are found through `PADPP_MODELS_FOLDER`.
 
 ## 8. Rules the code enforces
 
@@ -214,8 +211,5 @@ Each rule is checked by a test or a guard, named here.
 5. **`doctypes/` never imports `privacy`, `gateway`, `storage` or `api`** (`tests/test_boundaries.py`).
 6. **No secret and no `.env` in the repo** (SEC-1).
 
-The privacy checks overlap on purpose, so one can hide that another is broken. Each check has
-its own test that fails when only that check is removed (`scripts/prove_checks.py`,
-`prove_checks_task11.py` for cleaning and `prove_checks_task12.py` for the gateway, and
-`scripts/check_removed_checks.py` for the reading of scans; "task11" and "task12" are only the
-build steps that made them).
+The privacy checks overlap on purpose, so one can hide that another is broken. While building,
+I proved each check by removing only that check and seeing its own test fail.

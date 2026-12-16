@@ -19,7 +19,6 @@ from unittest.mock import patch
 
 import openpyxl
 import pypdfium2
-import pytest
 from PIL import Image
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen.canvas import Canvas
@@ -29,22 +28,13 @@ from synthetic import bill_bescom, bill_tangedco, deeds, notices
 from synthetic.bills import BODY
 from synthetic.common import Truth, text
 from synthetic.generate import TEMPLATES, Sample, draw
-from tests.plugin import pending
 
 # ---- Which samples can be read, and when ----
 
-# The task that teaches the service to read each sample. When it is done, delete the line.
-NOT_READ_YET = {}
 
-
-def each_sample(built_in: int = 0) -> list:
-    """Every sample, for a test of something Task `built_in` adds. Each one is pending until
-    both that and the reading of the sample are built."""
-    params = []
-    for template in TEMPLATES:
-        task = max(built_in, NOT_READ_YET.get(template, 0))
-        params.append(pytest.param(template, marks=[pending(f"Task {task}")] if task else []))
-    return params
+def each_sample() -> list[str]:
+    """Every sample template, for a test that runs on all of them."""
+    return list(TEMPLATES)
 
 
 # ---- Was the document really processed? ----

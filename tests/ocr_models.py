@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from padpp.readers.ocr_models import OCR_MODELS
-from tests.plugin import REPO
+from tests.plugin import FAST, REPO
 
 MODELS = Path(os.environ.get("PADPP_MODELS_FOLDER", REPO / "models"))
 _PICTURES = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"II*\x00", b"MM\x00*")
@@ -42,20 +42,30 @@ def needs_ocr(data: bytes) -> bool:
     )
 
 
+def fast_run() -> bool:
+    """`pytest --fast`: the detector models count as absent, so the slow tests that load them skip."""
+    return os.environ.get(FAST) == "1"
+
+
+def why_no_detector_models(folder: Path = MODELS) -> str:
+    if fast_run():
+        return "skipped by --fast: this test loads the detector models"
+    return (
+        f"detector models not downloaded (none in {folder}): run `uv run padpp` once (about 3.8 GB)"
+    )
+
+
 def have_detector_models(folder: Path = MODELS) -> bool:
     """Whether the models folder holds a detector model. The folder may hold only the OCR files
     (a machine too small to load the detectors), and then tests that need a detector skip."""
-    return any(path.is_dir() for path in folder.glob("*"))
+    return not fast_run() and any(path.is_dir() for path in folder.glob("*"))
 
 
 def skip_without_detector_models(folder: Path = MODELS) -> None:
     """Skip the test, with what to do, when no detector model is downloaded. With any there (even
     a half-filled folder) it does nothing: that is the failure the tests exist to show."""
     if not have_detector_models(folder):
-        pytest.skip(
-            f"detector models not downloaded (none in {folder}): "
-            "run `uv run padpp` once (about 4.1 GB)"
-        )
+        pytest.skip(why_no_detector_models(folder))
 
 
 def skip_if_no_detector_models(get_finder, folder: Path = MODELS):

@@ -1,4 +1,4 @@
-"""Loads our pytest plugin, which adds @req, @pending and --requirements.
+"""Loads the pytest plugin, which adds @req and --requirements.
 
 Also the storage fixtures that tests/privacy and tests/storage share: a database in a temp
 folder, a key ring on it, and the real redaction rules from config/.

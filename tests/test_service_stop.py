@@ -34,5 +34,7 @@ def test_stopping_the_service_leaves_nothing_but_json_on_either_stream(started, 
         try:
             json.loads(line)
         except ValueError:
-            pytest.fail(f"a line that isn't JSON: {line[:100]!r}")
+            # The whole stream, so a rare traceback shows where it came from.
+            whole = started.stderr.read_text(errors="replace")[-3000:]
+            pytest.fail(f"a line that isn't JSON: {line[:100]!r}\n--- the stream ---\n{whole}")
     assert "Traceback" not in started.stderr.read_text(errors="replace")

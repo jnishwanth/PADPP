@@ -1,11 +1,13 @@
 """Ties each requirement test to its line in docs/requirements.md, and reports what is done.
 
     @req("BILL-1")        this test proves requirement BILL-1
-    @pending("Task 9")    not built yet: the test must fail, and Task 9 removes this mark
+
+A test marked `xfail` under a requirement is a known limit: the requirement is not called met.
 
 `uv run pytest --requirements` runs the tests, then prints every requirement and its status.
 """
 
+import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass
@@ -15,16 +17,12 @@ import pytest
 
 REPO = Path(__file__).parents[1]
 LIST = "docs/requirements.md"
+FAST = "PADPP_FAST_TESTS"
 TESTS = "tests/acceptance"
 
 
 def req(*requirement_ids: str) -> pytest.MarkDecorator:
     return pytest.mark.req(*requirement_ids)
-
-
-def pending(task: str) -> pytest.MarkDecorator:
-    """Strict: if the test passes with this mark still on, the suite breaks."""
-    return pytest.mark.xfail(strict=True, reason=task)
 
 
 # ---- Reading the list and the tests ----
@@ -35,7 +33,11 @@ class Requirement:
     id: str
     requirement: str
     proof: str  # what the test checks, or the document that proves it
-    task: str  # the last task it needs, or "Bonus"
+
+    @property
+    def bonus(self) -> bool:
+        """An optional item of the brief, which may have no test."""
+        return "(stretch)" in self.requirement or "(bonus)" in self.requirement
 
 
 def read_requirements(path: Path) -> list[Requirement]:
@@ -51,8 +53,7 @@ def read_requirements(path: Path) -> list[Requirement]:
 class TaggedTest:
     nodeid: str
     requirement_ids: tuple[str, ...]
-    task: int | None  # the task it is pending for
-    marked: bool = False  # carries an xfail mark, even one whose reason isn't "Task N"
+    marked: bool = False  # carries an xfail mark
 
 
 def tagged_tests(folder: Path, root: Path = REPO) -> list[TaggedTest]:
@@ -75,11 +76,7 @@ def tagged_tests(folder: Path, root: Path = REPO) -> list[TaggedTest]:
 
 def _tagged(item: pytest.Item) -> TaggedTest:
     ids = dict.fromkeys(i for mark in item.iter_markers("req") for i in mark.args)
-    marks = list(item.iter_markers("xfail"))
-    # A mark whose reason isn't "Task N" has no task, so the report can't call the test met.
-    reasons = [re.fullmatch(r"Task (\d+)", str(mark.kwargs.get("reason", ""))) for mark in marks]
-    tasks = [int(found[1]) for found in reasons if found]
-    return TaggedTest(item.nodeid, tuple(ids), max(tasks, default=None), bool(marks))
+    return TaggedTest(item.nodeid, tuple(ids), any(item.iter_markers("xfail")))
 
 
 # ---- The report ----
@@ -91,8 +88,8 @@ def status_of(row: Requirement, outcomes: list[str]) -> str:
         document = row.proof.strip("`")
         written = (REPO / document).exists()
         return f"by document {document}" + ("" if written else " (not written yet)")
-    if not row.task.isdigit():
-        return f"{row.task.lower()}, not started" if not outcomes else _status(outcomes)
+    if row.bonus and not outcomes:
+        return "bonus, not built"
     return _status(outcomes)
 
 
@@ -103,8 +100,7 @@ def _status(outcomes: list[str]) -> str:
         return "FAILING"
     if {"skipped", "not run"} & set(outcomes):
         return "NOT CHECKED"
-    tasks = [int(o.removeprefix("pending Task ")) for o in outcomes if o.startswith("pending")]
-    return f"pending Task {max(tasks)}" if tasks else "met"
+    return "KNOWN LIMIT" if "xfail" in outcomes else "met"
 
 
 class RequirementReport:
@@ -120,8 +116,7 @@ class RequirementReport:
         if report.failed or before == "failed":
             self.ended[report.nodeid] = "failed"
         elif hasattr(report, "wasxfail"):
-            # Covers pytest.xfail() called inside a test as well as the @pending mark.
-            self.ended[report.nodeid] = "pending"
+            self.ended[report.nodeid] = "xfail"
         elif report.skipped:
             self.ended[report.nodeid] = "skipped"
         elif report.when == "call":
@@ -132,12 +127,12 @@ class RequirementReport:
         outcomes = defaultdict(list)
         for test in tagged_tests(self.root / TESTS, self.root):
             ended = self.ended.get(test.nodeid, "not run")
-            if ended == "pending":
-                # A test that gives up by itself, with no @pending mark, has not been checked.
-                ended = f"pending Task {test.task}" if test.task else "skipped"
+            if ended == "xfail" and not test.marked:
+                # A test that gives up by itself (pytest.xfail()), with no mark, was not checked.
+                ended = "skipped"
             elif ended == "passed" and test.marked:
-                # `--runxfail` switches the marks off. A test still marked pending that passes is
-                # as much a break as when the suite stops it (strict xfail), so never "met".
+                # `--runxfail` switches the marks off. A known limit that passes then is as much a
+                # break as when strict xfail stops it, so never "met".
                 ended = "failed"
             for requirement in test.requirement_ids:
                 outcomes[requirement].append(ended)
@@ -156,9 +151,17 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--requirements", action="store_true", help=f"then print the status of each line of {LIST}"
     )
+    parser.addoption(
+        "--fast",
+        action="store_true",
+        help="treat the detector models as absent: the tests that load them skip, with a reason",
+    )
 
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "req(*ids): the requirements this test proves")
+    if config.getoption("fast"):
+        # Read by tests/ocr_models.py, and passed on to any pytest a test starts.
+        os.environ[FAST] = "1"
     if config.getoption("requirements"):
         config.pluginmanager.register(RequirementReport(config.rootpath))
