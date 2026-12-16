@@ -91,6 +91,10 @@ class _Found:
 
 
 class EbBill:
+    # Optional to the rules, but asked of an LLM when a bill from an unknown board does not name
+    # them in a way the rules can read.
+    asked_when_missing = frozenset({"board_name", "state"})
+
     doc_type = DocType.EB_BILL
     base_sensitivity = Sensitivity.CONFIDENTIAL
     fields = FIELDS
@@ -186,6 +190,12 @@ class EbBill:
             found["consumer_name"] = self._name(pages, board)
         if "service_address" not in never:
             found["service_address"] = self._address(pages, board)
+        if board is None and pages:
+            # No board file: the bill's own header may still name the board and its state.
+            found["board_name"] = _printed_board(pages[0])
+            address = found["service_address"]
+            states = self._language(pages[0].language).states
+            found["state"] = _printed_state(pages[0], states, address and str(address.value))
         return {spec.name: _field(spec, found[spec.name]) for spec in FIELDS}
 
     def not_charged(self, fields: dict[str, Field]) -> frozenset[str]:
@@ -480,6 +490,54 @@ class _DateRange:
             return None
         start, end = parse_date(parts[0], self._code), parse_date(parts[1], self._code)
         return (start, end) if start and end else None
+
+
+# The letterhead: where a board prints its name, its short name and its state.
+HEADER_LINES = 6
+# A short name in brackets, as boards print it after their full name: "(MSEDCL)", "( KSEB )".
+_BRACKETED = re.compile(r"\(\s*([A-Z][A-Z-]{2,9})\s*\)")
+
+
+def _printed_board(page: Page) -> _Found | None:
+    """The short name in brackets in the letterhead, when its letters are, in order, initials of
+    the words before it on its line or the line above: "Maharashtra State Electricity
+    Distribution Co. Ltd. (MSEDCL)". The initials keep out words such as "(ORIGINAL)"."""
+    lines = page.text.split("\n")
+    offset = 0
+    for number, line in enumerate(lines[:HEADER_LINES]):
+        for match in _BRACKETED.finditer(line):
+            before = (lines[number - 1] if number else "") + " " + line[: match.start()]
+            initials = iter(word[0].casefold() for word in re.findall(r"[A-Za-z]\S*", before))
+            short = match[1].replace("-", "").casefold()
+            if all(any(letter == first for first in initials) for letter in short):
+                start, end = offset + match.start(1), offset + match.end(1)
+                return _Found(match[1], span_confidence(page, start, end), page.is_scan)
+        offset += len(line) + 1
+    return None
+
+
+def _printed_state(page: Page, states: frozenset[str], address: str | None) -> _Found | None:
+    """The first state or union territory named in the letterhead, or else in the service
+    address. The list of states is fixed, so a new board needs no new words."""
+    header = "\n".join(page.text.split("\n")[:HEADER_LINES])
+    # Longest first, so that "West Bengal" is found as itself.
+    names = sorted(states, key=len, reverse=True)
+    for where, text in (("header", header), ("address", address or "")):
+        hits = [
+            (found.start(), -len(name), name, found)
+            for name in names
+            if (found := re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE))
+        ]
+        if hits:
+            _, _, name, found = min(hits)
+            confidence = span_confidence(page, *found.span()) if where == "header" else 1.0
+            return _Found(_title(name), confidence, page.is_scan)
+    return None
+
+
+def _title(state: str) -> str:
+    """The language file keeps names in lower case: "jammu and kashmir" -> "Jammu and Kashmir"."""
+    return " ".join(w if w in ("and", "of") else w.capitalize() for w in state.split())
 
 
 def _words_of(text: str) -> tuple[str, ...]:

@@ -100,3 +100,40 @@ def test_category_is_a_tariff_label_and_so_never_an_address():  # dev 02, dev 05
     )
     assert got["tariff_category"] == "LT-I (A) Domestic"
     assert got["service_address"] != "Category"
+
+
+# ---- A board with no board file: its name and state from the bill's own header ----
+
+
+def test_the_short_name_in_brackets_after_the_full_name_is_the_board():  # dev 01
+    got = read(
+        [(50, "Maharashtra State Electricity Distribution Co. Ltd.")],
+        [(50, "(MSEDCL) - Government of Maharashtra Undertaking")],
+    )
+    assert (got["board_name"], got["state"]) == ("MSEDCL", "Maharashtra")
+
+
+def test_the_short_name_on_the_same_line_counts_too():  # dev 03, dev 04
+    got = read([(50, "KERALA STATE ELECTRICITY BOARD LIMITED  (KSEB)")])
+    assert (got["board_name"], got["state"]) == ("KSEB", "Kerala")
+
+
+def test_a_word_in_brackets_that_is_not_the_names_initials_is_no_board():
+    got = read([(50, "BILL FOR ELECTRICITY SUPPLY ( ORIGINAL )")], [(50, "(LT) Domestic")])
+    assert got["board_name"] is None
+
+
+def test_the_state_may_come_from_the_service_address():
+    got = read(
+        [(50, "Some Power Distribution Company Limited")],
+        [(50, "Service Address"), (250, "12 MG Road, Raipur, Chhattisgarh - 492001")],
+    )
+    assert got["state"] == "Chhattisgarh"
+
+
+def test_a_board_or_state_still_missing_is_asked_of_the_llm():
+    from padpp.confidence import gaps
+    from tests.doctypes.test_bill_layouts import EB, doc
+
+    fields = EB.extract(doc([(50, "Consumer No"), (250, "0000284519")]))
+    assert {"board_name", "state"} <= set(gaps(fields, EB))

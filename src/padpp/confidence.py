@@ -53,10 +53,12 @@ def gaps(fields: dict[str, Field], handler) -> list[str]:
     isn't there only invites an invented number.
     """
     never = getattr(handler, "not_charged", lambda _fields: frozenset())(fields)
+    # Fields that are optional to the rules but worth an LLM's look when still missing.
+    asked = getattr(handler, "asked_when_missing", frozenset())
     return [
         spec.name
         for spec in handler.fields
-        if spec.required
+        if (spec.required or spec.name in asked)
         and spec.name not in never
         and (
             (field := fields.get(spec.name)) is None
