@@ -25,15 +25,15 @@ models, 6.2% of personal values were missed in 160 texts. GLiNER alone missed 19
 33.7%, and Presidio's own recognizers with GLiNER 19.1%. The cost is about 6 GB of memory, which is
 why a smaller machine could keep only Chitragupta. *Evidence:* `docs/decisions/2026-12-15-pii-detectors.md`.
 
-**No Presidio: the finder runs its detectors itself.** Once spaCy and Presidio's own recognizers lost
-the benchmark, Presidio ran with no language model and none of its recognizers: it only passed calls
-through. Worse, it drops a result that another of the same type and a higher score contains, which
-goes against "hide anything any layer finds", so the code had to disguise each detector's results to
-stop it. A plain loop over the detectors replaced it. *Evidence:* on the benchmark's 160 texts
-(320 calls, with and without known values) the findings were identical, all 16,737 of them; finding
-took 812 s instead of 829 s, importing the finder 0.03 s instead of 1.8 s, peak memory 4.60 GB
-instead of 4.66 GB, and spaCy, thinc, blis and phonenumbers left the service's install. Presidio
-stays in the `benchmarks` dependency group, so the old benchmark can be run again.
+**No Presidio: the finder runs its detectors itself.** Once spaCy and Presidio's own recognizers
+lost the benchmark, Presidio ran with no language model and none of its recognizers: it only passed
+calls through. Worse, it drops a result that another of the same type, with an equal or higher
+score, contains, which goes against "hide anything any layer finds", so the code had to disguise
+each detector's results to stop it. A plain loop over the detectors replaced it. *Evidence:* on the
+benchmark's 160 texts (320 calls, with and without known values) the findings were identical, all
+16,737 of them; finding took 812 s instead of 829 s, importing the finder 0.03 s instead of 1.8 s,
+peak memory 4.60 GB instead of 4.66 GB, and spaCy, thinc, blis and phonenumbers left the service's
+install. Presidio stays in the `benchmarks` dependency group, so the old benchmark can be run again.
 
 **Storage: SQLite and encrypted files, with the job queue in a table.** One machine needs no
 Redis or PostgreSQL, and the whole service starts with one command. DESIGN.md §5 says what changes
@@ -66,7 +66,9 @@ the DPDP and Aadhaar rules limit storing it. A PAN is kept whole, so a permitted
 **A deed hides more than the brief marks.** Duty and fee are a fixed share of the price, so they
 give it away. Village, taluk and district with a survey number point to one plot and its owner.
 The area's unit is hidden too, because the brief locks the whole property description, "extent/area
-with unit" (the DEED-3 test checks every part).
+with unit" (the DEED-3 test checks every part). The sub-registrar's office is shown, even when it
+carries the taluk's name: it is a public office, and the brief lists it with the document's
+registration details, not with the locked property description.
 
 **One key per document, sealed by a master key; erasure destroys the key first.** Once its key is
 gone, what is left of a document cannot be read, even if a stray copy of its file or vault rows
