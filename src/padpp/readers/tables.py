@@ -1,5 +1,5 @@
 """CSV, Excel and JSON become a Table of text. No LLM, and no guessing: a file that is not a
-table is refused with a code.
+table is refused with a code. (A JSON list of objects is a row each; one object is one row.)
 
 Every number is read as exact digits. Excel keeps a long ID as a number (and shows it as
 4.82177361094E+11), and a float would round it.
@@ -141,6 +141,8 @@ def _csv_lines(data: bytes):
 def _json_lines(data: bytes):
     # Decimal, so that 4.82177361094E+11 keeps its digits.
     rows = json.loads(data.decode("utf-8-sig"), parse_float=Decimal)
+    if isinstance(rows, dict):
+        rows = [rows]  # a single object is a table of one row
     if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
         raise ReadError("unsupported_type")
     if not rows:

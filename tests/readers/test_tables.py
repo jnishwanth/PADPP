@@ -43,6 +43,15 @@ def test_json_numbers_keep_every_digit():
     assert [row[0] for row in read_table(data, "json").rows] == ["482177361094", "482177361094"]
 
 
+def test_a_json_object_is_a_table_of_one_row():
+    """The upload accepts a file that starts with `{`, so the reader must be able to read it. A
+    list inside it stays one cell, as it does in a list of objects."""
+    data = b'{"export": "made-up", "count": 2, "records": [{"name": "A", "pan": "BQXDK4821M"}]}'
+    table = read_table(data, "json")
+    assert table.columns == ["export", "count", "records"]
+    assert table.rows == [["made-up", "2", '[{"name": "A", "pan": "BQXDK4821M"}]']]
+
+
 def test_dates_are_day_first_text():
     from datetime import datetime
 
@@ -82,7 +91,7 @@ def test_rows_beyond_the_limit_are_dropped_and_flagged():
     [
         (b"a,b\n", "csv", "empty_document"),
         (b"[]", "json", "empty_document"),
-        (b'{"a": 1}', "json", "unsupported_type"),
+        (b"{}", "json", "empty_document"),
         (b"[1, 2]", "json", "unsupported_type"),
         (b"not a workbook", "xlsx", "damaged_file"),
     ],

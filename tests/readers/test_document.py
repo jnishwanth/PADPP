@@ -232,9 +232,10 @@ def test_the_text_is_the_pages_one_after_the_other(tools):
 
 
 def test_json_is_still_json(tools):
-    # Guards the order of the checks: a file of braces must not reach the PDF reader.
+    # Guards the order of the checks: a JSON file must not reach the PDF reader. A list of numbers
+    # is JSON but no table (an object is a table of one row).
     with pytest.raises(ReadError) as e:
-        read_document(json.dumps({"a": 1}).encode(), tools)
+        read_document(json.dumps([1, 2]).encode(), tools)
     assert str(e.value) == "unsupported_type"
 
 

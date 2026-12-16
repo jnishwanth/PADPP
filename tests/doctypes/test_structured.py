@@ -246,6 +246,15 @@ def test_without_a_full_search_no_free_text_is_shown(services, fake_finder):
     assert "Zed" not in json.dumps(result.to_json())
 
 
+def test_a_json_object_is_processed_as_a_table_of_one_row(services):
+    body = b'{"export": "made-up", "records": [{"name": "Revathi Sundaram", "pan": "BQXDK4821M"}]}'
+    result = run(services, body)
+    assert result.document_type == DocType.STRUCTURED_DATA
+    assert [w.code for w in result.warnings] == []
+    assert len(seen(result)["rows"]["value"]) == 1
+    assert "BQXDK4821M" not in json.dumps(result.to_json())
+
+
 # ---- headings in other scripts and forms ----
 
 
