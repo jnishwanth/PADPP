@@ -1,0 +1,54 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "KSEB",
+    "state": "Kerala",
+    "consumer_number": "0000118820451",
+    "consumer_name": "Remya Sasidharan Nair",
+    "service_address": "TC 14/2087(3), Pattom Palace Road, Pattom P.O., Thiruvananthapuram, 695004",
+    "billing_period_start": "2026-09-24",
+    "billing_period_end": "2026-11-23",
+    "bill_date": "2026-11-26",
+    "due_date": "2026-12-10",
+    "units_consumed": 438,
+    "previous_reading": 20715,
+    "current_reading": 21153,
+    "tariff_category": "LT-1A Domestic",
+    "fixed_charges": 120.0,
+    "energy_charges": 2604.4,
+    "taxes": 277.58,
+    "total_amount": 3053.4
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Remya Sasidharan Nair"
+    ],
+    [
+      "ADDRESS",
+      "TC 14/2087(3), Pattom Palace Road, Pattom P.O., Thiruvananthapuram, 695004"
+    ],
+    [
+      "PINCODE",
+      "695004"
+    ],
+    [
+      "CONSUMER_NO",
+      "0000118820451"
+    ],
+    [
+      "METER_NO",
+      "ZZ5503189"
+    ],
+    [
+      "PHONE",
+      "90000 00017"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00052",
+    "32AAADK2468L1Z1",
+    "Vydyuthi Bhavanam, Pattom, Thiruvananthapuram - 695004",
+    "Pattom Electrical Section"
+  ]
+}

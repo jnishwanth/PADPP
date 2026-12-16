@@ -234,8 +234,9 @@ nobody tuned on) and how to read them with care are in [SUBMISSION.md](SUBMISSIO
 
 ## Known limitations
 
-- Accuracy is measured on synthetic documents, one held-out bill and 20 unseen documents, not on
-  real ones. Addresses are the weakest kind.
+- Accuracy is measured on synthetic documents and on bills and documents written by agents that
+  never saw the code, not on real ones. On bill layouts the rules never saw, they read about 7
+  fields in 10 (`samples/layouts/`). Addresses are the weakest kind.
 - Some unusual ID spellings (a PAN with spaces between letters, an ID in words) pass every layer.
 - English only; two bill layouts; a spreadsheet's first sheet; no image-level redaction.
 - The full list, with the fail-safe cases, is in [DESIGN.md §7](DESIGN.md).

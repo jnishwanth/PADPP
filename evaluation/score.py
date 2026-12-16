@@ -61,15 +61,25 @@ def field_scores(body: dict, truth: Truth) -> dict[str, bool]:
         # their personal cells are blank by design, and the truth does not list them.
         got["columns"] = {c.get("name"): c.get("kind") for c in got["columns"]}
         got.pop("rows", None)
-    names = {n for n, v in got.items() if v is not None}
+    # A named field the truth does not list at all (a truth file made by someone else may list
+    # only the brief's fields) is not scored. A numbered entry (a third seller) always is.
+    names = {n for n, v in got.items() if v is not None and (n in want or _numbered(n))}
     names |= {n for n, v in want.items() if v is not None}
     names -= {n for n in _NO_TRUTH_NO_SCORE if want.get(n) is None}
-    return {name: _same(got.get(name), want.get(name)) for name in sorted(names)}
+    return {name: _same(got.get(name), want.get(name), name) for name in sorted(names)}
 
 
-def _same(got: object, want: object) -> bool:
+def _numbered(name: str) -> bool:
+    return any(part.isdigit() for part in name.split("."))
+
+
+def _same(got: object, want: object, name: str = "") -> bool:
     if isinstance(got, dict) and isinstance(want, dict):
         return list(got.items()) == list(want.items())  # the order of columns matters too
+    if name.endswith("address") and isinstance(got, str) and isinstance(want, str):
+        # One comma-separated line that wraps, or one part per line: the same address when its
+        # letters and digits are the same, in the same order.
+        return _plain(got) == _plain(want)
     return type(got) is type(want) and got == want
 
 

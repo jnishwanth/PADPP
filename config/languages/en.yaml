@@ -185,25 +185,25 @@ keywords:
 # the labels that only that board uses, so this list holds only what many boards share.
 labels:
   eb_bill:
-    consumer_number: [Consumer No, Consumer Number, Consumer ID, Customer ID, Customer No]
+    consumer_number: [Consumer No, Consumer Number, Consumer ID, Customer ID, Customer No, Service Connection No, Account No]
     consumer_name: [Consumer Name, Name of Consumer, Name of the Consumer, Customer Name]
-    service_address: [Service Address, Consumer Address, Supply Address, Address of Consumer]
+    service_address: [Service Address, Consumer Address, Supply Address, Address of Consumer, Address]
     billing_period: [Billing Period, Bill Period, Period of Bill]
-    billing_period_start: [Period From, Billing Period From, From Date]
-    billing_period_end: [Period To, Billing Period To, To Date]
+    billing_period_start: [Period From, Billing Period From, From Date, Bill Period From, Billing Period Start, Reading From]
+    billing_period_end: [Period To, Billing Period To, To Date, Bill Period To, Billing Period End, Reading To]
     bill_date: [Bill Date, Invoice Date, Date of Issue, Date of Bill]
-    due_date: [Due Date, Last Date of Payment, Pay By]
+    due_date: [Due Date, Last Date of Payment, Pay By, Last Date for Payment]
     units_consumed: [Units Consumed, Consumption, Total Units, Units]
     previous_reading: [Previous Reading, Opening Reading, Old Reading]
     current_reading: [Current Reading, Present Reading, Closing Reading, New Reading]
-    tariff_category: [Tariff Category, Tariff]
-    fixed_charges: [Fixed Charges, Fixed Charge, Demand Charges]
+    tariff_category: [Tariff Category, Tariff, Category]
+    fixed_charges: [Fixed Charges, Fixed Charge, Demand Charges, Fixed / Minimum Charge]
     energy_charges: [Energy Charges, Energy Charge]
-    taxes: [Electricity Tax, Electricity Duty, Taxes, Tax]
+    taxes: [Electricity Tax, Electricity Duty, Taxes, Tax, Govt. Duty]
     other_charges: [Other Charges]
     subsidy: [Subsidy, Subsidy Amount]
     arrears: [Arrears, Arrear, Previous Arrears]
-    total_amount: [Net Payable Amount, Net Payable, Total Amount Payable, Amount Payable, Total Amount Due]
+    total_amount: [Net Payable Amount, Net Payable, Total Amount Payable, Amount Payable, Total Amount Due, Net Amount Payable, Total Bill Amount]
   # A sale deed. Its parts are found by these words, so a deed worded another way ("Vendor" or
   # "Seller", "bounded by" or "North by") needs a word added here and no change to the code.
   sale_deed:

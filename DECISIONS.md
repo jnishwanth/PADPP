@@ -171,6 +171,19 @@ viewer seeing a real name, or no final scan) was caught each time by the test me
 were written for, so they flatter the rules. A held-out bill (`samples/heldout/`) and 20 unseen
 documents (`samples/unseen/`) were written by separate agents that never saw the code.
 
+**Dev and test bills, split before they existed.** Ten bills in new layouts (`samples/layouts/`):
+fixes came only from why the five dev bills missed fields, and only general ones; the five test
+bills and the held-out bill were measured once before and once after. On the test set the rules
+went from 55% to 71% of fields; on the dev set, which the fixes were found on, from 58% to 96%.
+That gap is the honest size of what tuning on examples is worth.
+
+**A board with no board file still gets its name and state, or the LLM is asked.** The short name
+printed in brackets after the board's full name counts when its letters are initials of that name
+("Maharashtra State Electricity Distribution Co. Ltd. (MSEDCL)"), which keeps out words such as
+"(ORIGINAL)". The state is the first one named in the letterhead or the service address, from
+the fixed list of states and union territories. Neither is a list of boards, so a new board needs
+no new words. When neither rule finds them, they are gaps the local model is asked to fill.
+
 ## Rules the code enforces
 
 Each rule is checked by a test or a guard, named here.

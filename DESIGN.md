@@ -187,9 +187,12 @@ notices costs more than that average. A local model has no fee per token, only t
 This is the one full list; README.md and SUBMISSION.md point here.
 
 **Accuracy**
-- Measured on synthetic documents from the generator the rules were written for, one held-out bill
-  (12 of 17 fields with rules only, 14 with the LLM) and 20 unseen documents for classification
-  (17 typed right). Real documents from other printers are not measured.
+- Measured on synthetic documents from the generator the rules were written for, on bills in
+  layouts the rules never saw (`samples/layouts/` test set: 72 of 102 fields, rules only; the
+  held-out bill: 14 of 17) and on 20 unseen documents for classification (17 typed right). Real
+  documents from other printers are not measured.
+- On unfamiliar bill layouts the rules miss about 3 fields in 10. A CESC-style bill gets only 5 of
+  17. An LLM is asked for the missing ones; its effect on these bills is not yet measured.
 - Addresses are the weakest kind: 63.8% hidden in the detector benchmark's varied texts. In the
   5-page scanned deed the buyers' addresses are wrong in 8 of 10 documents (evaluation/REPORT.md).
 - Two bill layouts (BESCOM, TANGEDCO). On a notice in other wordings, the reference number or

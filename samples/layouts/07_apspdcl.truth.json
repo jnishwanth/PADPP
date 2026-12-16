@@ -1,0 +1,50 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "APSPDCL",
+    "state": "Andhra Pradesh",
+    "consumer_number": "0000-4471-2290",
+    "consumer_name": "Chennupati Lakshmi Narayana",
+    "service_address": "Door No. 19-4-112/B, Korlagunta, Tirupati - 517501",
+    "billing_period_start": "2026-10-12",
+    "billing_period_end": "2026-11-11",
+    "bill_date": "2026-11-16",
+    "due_date": "2026-12-01",
+    "units_consumed": 214,
+    "previous_reading": 7340,
+    "current_reading": 7554,
+    "tariff_category": "LT-1 Domestic",
+    "fixed_charges": 60.0,
+    "energy_charges": 898.0,
+    "taxes": 72.0,
+    "total_amount": 1274.0
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Chennupati Lakshmi Narayana"
+    ],
+    [
+      "ADDRESS",
+      "Door No. 19-4-112/B, Korlagunta, Tirupati - 517501"
+    ],
+    [
+      "PINCODE",
+      "517501"
+    ],
+    [
+      "CONSUMER_NO",
+      "0000-4471-2290"
+    ],
+    [
+      "METER_NO",
+      "ZZ8847350"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00096",
+    "ZZZZ0000255",
+    "0000 5520 9013",
+    "Tiruchanur Road, Kesavayana Gunta, Tirupati - 517501"
+  ]
+}

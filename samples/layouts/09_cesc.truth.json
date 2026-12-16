@@ -1,0 +1,52 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "CESC",
+    "state": "West Bengal",
+    "consumer_number": "0012 3456 7890",
+    "consumer_name": "Anindya Sekhar Pal",
+    "service_address": "Flat 2C, 41 Lake Road, Kolkata - 700029",
+    "billing_period_start": "2026-10-06",
+    "billing_period_end": "2026-11-05",
+    "bill_date": "2026-11-09",
+    "due_date": "2026-11-24",
+    "units_consumed": 391,
+    "previous_reading": 90412,
+    "current_reading": 90803,
+    "tariff_category": "Domestic (Rate R)",
+    "fixed_charges": 90.0,
+    "energy_charges": 2706.2,
+    "taxes": 178.35,
+    "total_amount": 3150.77
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Anindya Sekhar Pal"
+    ],
+    [
+      "ADDRESS",
+      "Flat 2C, 41 Lake Road, Kolkata - 700029"
+    ],
+    [
+      "PINCODE",
+      "700029"
+    ],
+    [
+      "CONSUMER_NO",
+      "0012 3456 7890"
+    ],
+    [
+      "METER_NO",
+      "ZZ1196047"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00118",
+    "19AAADC1618S1Z2",
+    "ZZZZ0000934",
+    "0000 2250 8836",
+    "CESC House, Chowringhee Square, Kolkata - 700001",
+    "Rashbehari Customer Care Centre"
+  ]
+}

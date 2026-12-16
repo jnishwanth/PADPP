@@ -124,3 +124,29 @@ def test_amounts_in_a_truth_file_are_read_as_decimals_so_they_compare_like_the_g
 
     held = _truth_from(HELDOUT / "bill.truth.json").fields
     assert as_json("energy_charges", held["energy_charges"]) == "1978.50"
+
+
+def test_an_address_is_right_when_its_words_are_right_whatever_the_commas():
+    """Bills print an address either as one comma-separated line that wraps, or one part per
+    line. Both are the same address."""
+    want = truth(
+        {"service_address": "Flat 12, Shreeram Apartments, Karve Road, Kothrud, Pune - 411038"}
+    )
+    got = body(service_address="Flat 12, Shreeram Apartments Karve Road, Kothrud Pune - 411038")
+    assert field_scores(got, want) == {"service_address": True}
+    other = body(service_address="Flat 21, Shreeram Apartments Karve Road, Kothrud Pune - 411038")
+    assert field_scores(other, want) == {"service_address": False}
+
+
+def test_a_field_the_truth_does_not_list_at_all_is_not_scored():
+    """A truth file made by someone else may list only the brief's fields; an extra one the
+    service read (an arrears line) is then neither right nor wrong. Listed as None, it is wrong."""
+    want = truth({"total_amount": Decimal("10.00")})
+    got = body(total_amount="10.00", arrears="0.00")
+    assert field_scores(got, want) == {"total_amount": True}
+
+
+def test_an_extra_party_is_still_wrong_even_when_the_truth_does_not_list_it():
+    want = truth({"sellers.0.name": "Murugan"})
+    got = body(**{"sellers.0.name": "Murugan", "sellers.1.name": "Ghost"})
+    assert field_scores(got, want) == {"sellers.0.name": True, "sellers.1.name": False}
