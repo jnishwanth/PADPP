@@ -1,7 +1,8 @@
 """Every layer of personal-data detection, and what happens when they disagree.
 
-Presidio runs the detectors (`detectors/presidio_engine.py`). This file settles the overlaps,
-adds the safety net for long numbers and codes, and builds the finder from `config/tools.yaml`.
+Each detector is run on the text, and every finding is kept: nothing is dropped because another
+layer scored the same stretch higher. This file then settles the overlaps, adds the safety net
+for long numbers and codes, and builds the finder from `config/tools.yaml`.
 We hide anything that any layer finds. Two layers rarely agree on where a value starts and
 ends, so findings that overlap are hidden as one stretch, and the stretch takes the kind of
 the most specific layer: IDs, then values the rules read, then context, then names.
@@ -23,13 +24,28 @@ from padpp.privacy.detectors.context import ContextDetector
 from padpp.privacy.detectors.gliner_names import GlinerNames, load_gliner
 from padpp.privacy.detectors.id_shapes import IdShapes
 from padpp.privacy.detectors.known import KnownValues
-from padpp.privacy.detectors.presidio_engine import analyze, build_engine
 from padpp.privacy.leftovers import find_leftovers
 from padpp.privacy.not_names import NotNames, board_words
 from padpp.privacy.offices import Offices
 from padpp.setup_models import CHITRAGUPTA_FOLDER, DONE, GLINER_FOLDER
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[3] / "config"
+
+
+def _every_finding(
+    detectors: list[Detector], text: str, language: str
+) -> list[tuple[str, Kind, int, int, float]]:
+    """Every finding of every detector, as (detector name, kind, start, end, score). A detector
+    that fails stops the search: the text is not fully searched, so nothing may be sent. Its
+    error's message is not kept, because it may quote the text."""
+    found = []
+    for detector in detectors:
+        try:
+            items = detector.find(text, language)
+        except Exception:  # noqa: BLE001  any failure, and none of its message
+            raise DetectorFailed(f"detector {detector.name} failed") from None
+        found += [(detector.name, item.kind, item.start, item.end, item.score) for item in items]
+    return found
 
 
 def read_id_order(config: Path) -> list[Kind]:
@@ -73,7 +89,6 @@ class PiiFinder:
         self._not_names = NotNames(languages, boards)
         self._offices = Offices(languages)
         self._citations = Citations(languages)
-        self._engine = build_engine(self.detectors, self.languages)
 
     @property
     def ready(self) -> bool:
@@ -110,15 +125,7 @@ class PiiFinder:
         language = language if language in self.languages else "en"
         extra = [KnownValues(list(known))] if known else []
         ranks = {**self._rank, **{d.name: d.rank for d in extra}}
-        try:
-            # Presidio refuses to run with nothing to run.
-            results = (
-                analyze(self._engine, text, language, extra) if self.detectors or extra else []
-            )
-        except DetectorFailed:
-            raise
-        except Exception:  # noqa: BLE001  Presidio's own message may quote the text
-            raise DetectorFailed("the Presidio engine failed") from None
+        results = _every_finding([*self.detectors, *extra], text, language)
         pieces = []
         for name, kind, start, end, score in results:
             if kind is Kind.PERSON and ranks[name] is Rank.NAME:

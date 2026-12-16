@@ -15,7 +15,6 @@ dependencies = [
     "openpyxl>=3.1.5",
     "pdfplumber>=0.11.11",
     "pillow>=11.0",
-    "presidio-analyzer==2.2.366",
     "psutil>=7.2.2",
     "pypdfium2>=5.15.2",
     "python-docx>=1.2.0",
@@ -43,7 +42,12 @@ dev = [
 synthetic = ["numpy", "pillow", "pypdfium2", "python-stdnum", "reportlab", "xlsxwriter"]
 # The PDF reader and OCR candidates that lost, so the service needs none of them. (RapidOCR won
 # and is a normal dependency. Tesseract also needs a program installed on the machine.)
-benchmarks = ["pymupdf>=2.2", "pytesseract>=0.3.13", "python-doctr>=1.2.0"]
+benchmarks = [
+    "presidio-analyzer==2.2.366",
+    "pymupdf>=2.2",
+    "pytesseract>=0.3.13",
+    "python-doctr>=1.2.0",
+]
 
 [tool.uv]
 # Installed by a plain `uv run`, so tests and the generator need no extra flags.

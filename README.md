@@ -212,16 +212,11 @@ nobody tuned on) and how to read them with care are in [SUBMISSION.md](SUBMISSIO
 
 ## Known limitations
 
-- Accuracy is measured on synthetic documents and one held-out bill (12 of 17 fields, rules only).
-  Addresses are the weakest kind on varied text (63.8% hidden in the detector benchmark).
-- A deed hides more than the brief marks sensitive (the price and fees, and the places), on
-  purpose (DESIGN.md §6).
-- Some unusual ID spellings pass every layer: a PAN with spaces between letters, an email with
-  [at] and [dot], an ID in words (DESIGN.md §3). The injection guard is a phrase list, backed by
-  other guards.
-- One spreadsheet sheet; English OCR only; no image-level redaction (a bonus); no native
-  Anthropic provider (any OpenAI-compatible server works); SQLite and local files, for one machine.
-- The full list, with the fail-safe cases, is in DESIGN.md §7.
+- Accuracy is measured on synthetic documents, one held-out bill and 20 unseen documents, not on
+  real ones. Addresses are the weakest kind.
+- Some unusual ID spellings (a PAN with spaces between letters, an ID in words) pass every layer.
+- English only; two bill layouts; a spreadsheet's first sheet; no image-level redaction.
+- The full list, with the fail-safe cases, is in [DESIGN.md §7](DESIGN.md).
 
 The tag `submission` is what was handed in. Fixes made after it are on `main`
 (`git log submission..main`), and SUBMISSION.md lists them.

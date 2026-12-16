@@ -4,12 +4,9 @@ This file and `gateway/` are the only places in `src/padpp/` allowed to reach th
 detectors load their models from the `models/` folder alone. After this runs, the libraries are
 told never to look anything up, so a missing file is an error and not a download.
 
-Two traps this closes:
-- Presidio's own engine downloads a spaCy model when it cannot find one. We never build that
-  engine (spaCy lost the benchmark), so there is nothing to download.
-- A loader may fetch the tokenizer or settings of the model it was built on. Both models ship
-  everything they need in their own folder, and a test loads each offline with an empty cache
-  to prove it.
+The trap this closes: a loader may fetch the tokenizer or settings of the model it was built on.
+Both models ship everything they need in their own folder, and a test loads each offline with an
+empty cache to prove it.
 """
 
 import hashlib

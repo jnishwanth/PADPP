@@ -1,4 +1,4 @@
-"""What a finished document looks like, as stored and as sent (design, section 8).
+"""What a finished document looks like, as stored and as sent (the brief, section 4.6).
 
 A stored result holds tokens and masks, never an original. Each field also keeps a private
 `token`, so a user who may see real values can get them from the vault. Nobody else is sent it.
