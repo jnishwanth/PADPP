@@ -36,6 +36,46 @@ def test_a_label_in_the_middle_of_a_cell_is_not_a_label():
     assert find_labelled(page(text), ["Tax"]).raw == "81.29"
 
 
+# ---- Several "Label: value" pairs on one line ----
+
+PAIRS = "Opening KWH: 22150 Closing KWH: 22388 Units Billed: 238"
+
+
+def _next_label(text):
+    return any(text.startswith(f"{label}:") for label in ("Closing KWH", "Units Billed"))
+
+
+def test_without_inline_a_label_after_another_pair_is_not_found():
+    assert find_labelled(page(PAIRS), ["Closing KWH"]) is None
+
+
+def test_inline_finds_a_label_inside_a_cell_when_a_colon_follows_it():
+    hit = find_labelled(page(PAIRS), ["Closing KWH"], inline=True, stop=_next_label)
+    assert hit.raw == "22388"
+
+
+def test_the_value_ends_where_the_next_label_begins():
+    hit = find_labelled(page(PAIRS), ["Opening KWH"], inline=True, stop=_next_label)
+    p = page(PAIRS)
+    assert hit.raw == "22150" and p.text[hit.start : hit.end] == "22150"
+
+
+def test_inline_needs_a_colon_so_a_longer_name_is_still_not_a_label():
+    text = "Interest on Tax 0.00\nTax 81.29"
+    assert find_labelled(page(text), ["Tax"], inline=True).raw == "81.29"
+
+
+def test_inline_needs_a_space_before_the_label():
+    # "SC No" is inside "USC No": it is not the label SC No.
+    hit = find_labelled(page("USC No: 112093847"), ["SC No"], inline=True)
+    assert hit is None
+
+
+def test_a_label_where_a_cell_starts_is_tried_before_one_inside_a_cell():
+    text = "Note Tax: see overleaf 12.00\nTax: 81.29"
+    assert find_labelled(page(text), ["Tax"], inline=True).raw == "81.29"
+
+
 def test_a_label_in_running_text_is_not_a_label():
     text = "Pay by the due date 99 to avoid a fine\nDue Date   15-11-2026"
     assert find_labelled(page(text), ["Due Date"]).raw == "15-11-2026"

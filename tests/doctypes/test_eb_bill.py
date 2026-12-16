@@ -144,6 +144,55 @@ def test_new_board_needs_only_a_yaml_file(copy_boards, read_text):
     assert f["state"].value == "Goa"
 
 
+def test_a_line_of_label_and_value_pairs_is_read_pair_by_pair(copy_boards, read_text):
+    # A TSSPDCL-style bill: several "Label: value" pairs on a line, one space apart.
+    boards = copy_boards(
+        extra={
+            "demo": {
+                "board_name": "DEMO",
+                "state": "Goa",
+                "recognise": ["Demo Vidyut"],
+                "labels": {
+                    "consumer_number": ["USC No"],
+                    "bill_date": ["Bill Dt"],
+                    "previous_reading": ["Opening KWH"],
+                    "current_reading": ["Closing KWH"],
+                    "units_consumed": ["Units Billed"],
+                    "fixed_charges": ["Customer Charges"],
+                    "taxes": ["ED"],
+                    "total_amount": ["Net Amount Payable"],
+                },
+            }
+        }
+    )
+    text = (
+        "Demo Vidyut\n"
+        "SC No: 104/2231/0087 USC No: 112093847\n"
+        "Bill Period: 01/10/2026 - 31/10/2026 Bill Dt: 03/11/2026 Due Date: 17/11/2026\n"
+        "Opening KWH: 22150 Closing KWH: 22388 Units Billed: 238\n"
+        "Customer Charges: 50.00 Energy Charges: 1118.60 ED: 14.28 "
+        "Net Amount Payable: Rs. 1182.88"
+    )
+    got = {k: f.value for k, f in EbBill(boards).extract(read_text(text)).items()}
+    assert got["consumer_number"] == "112093847"
+    assert (got["billing_period_start"], got["billing_period_end"]) == (
+        date(2026, 10, 1),
+        date(2026, 10, 31),
+    )
+    assert (got["bill_date"], got["due_date"]) == (date(2026, 11, 3), date(2026, 11, 17))
+    assert (got["previous_reading"], got["current_reading"], got["units_consumed"]) == (
+        22150,
+        22388,
+        238,
+    )
+    assert (got["fixed_charges"], got["energy_charges"], got["taxes"]) == (
+        Decimal("50.00"),
+        Decimal("1118.60"),
+        Decimal("14.28"),
+    )
+    assert got["total_amount"] == Decimal("1182.88")
+
+
 def test_a_board_that_is_not_listed_is_not_recognised(read_text):
     f = EB.extract(read_text("Demo Vidyut\nGrahak Kramank  7700112233"))
     assert f["board_name"].value is None and f["consumer_number"].value is None
