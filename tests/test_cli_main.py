@@ -208,3 +208,17 @@ def test_each_missing_model_is_logged_with_what_it_turns_off(start_in, monkeypat
         "gliner-pii-large-v1.0": "no_pii_detection_so_nothing_is_sent_to_an_llm",
         "ocr": "scans_and_images_fail_with_ocr_unavailable",
     }
+
+
+def test_the_demo_llm_file_starts_empty_at_each_start(start_in, monkeypatch, capsys):
+    """The demo keeps prompts on disk; holding them only for this run keeps that copy short-lived."""
+    from padpp.gateway.providers.demo import DEMO_FILE
+
+    data = Path(os.environ["PADPP_DATA_FOLDER"])
+    data.mkdir(parents=True, exist_ok=True)
+    (data / DEMO_FILE).write_text('{"prompt": "from an earlier run"}\n')
+    monkeypatch.setattr(cli, "ensure_models", lambda folder: None)
+    monkeypatch.setattr(cli, "start_worker", lambda settings: FakeWorker())
+    monkeypatch.setattr(cli.uvicorn, "run", lambda *a, **k: None)
+    assert cli.main() == 0
+    assert not (data / DEMO_FILE).exists()

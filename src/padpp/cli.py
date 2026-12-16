@@ -16,6 +16,7 @@ from pathlib import Path
 import uvicorn
 
 from padpp.api.app import create_app
+from padpp.gateway.providers.demo import DEMO_FILE
 from padpp.logs import log_event, setup
 from padpp.services import build_services
 from padpp.settings import (
@@ -115,6 +116,8 @@ def main() -> int:
         return STARTUP_FAILED
     if made:
         log_event("keys_made", count=len(KEY_NAMES))
+    # The demo LLM's prompts (gateway/providers/demo.py) are kept for one run only.
+    (settings.data_folder / DEMO_FILE).unlink(missing_ok=True)
 
     try:
         ensure_models(settings.models_folder)
