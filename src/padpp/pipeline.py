@@ -232,7 +232,8 @@ class Pipeline:
     ):
         """Each field with a kind becomes what the rules for its kind and level say: a token, a
         mask or nothing. The real values reach the vault when the book is saved. A free-text field
-        (a boundary) keeps its words, with what is personal inside it hidden the same way."""
+        (a boundary) keeps its words, with what is personal inside it hidden the same way. When the
+        search was not complete and the level is CONFIDENTIAL or above, it is shown as null."""
         services = self.services
         rules, shown = services.rules, {}
         known = known_of(fields)
@@ -247,7 +248,13 @@ class Pipeline:
                 ]
             elif field.free_text and isinstance(field.value, str):
                 searched = search(services.finder, field.value, language, known, allowed, offices)
-                value = hide_inside(field.value, searched, book, rules, level)
+                if searched.ready or level < Sensitivity.CONFIDENTIAL:
+                    value = hide_inside(field.value, searched, book, rules, level)
+                else:
+                    # A detector was not running, so a name with no title word before it would
+                    # be missed. Where the text is personal, nothing of it is shown (a table's
+                    # text is blanked in the same case), and the document carries the warning.
+                    value = None
                 # A detector that was not running may have missed a name: a person looks.
                 review = review or not searched.ready
             shown[name] = Shown(value, field.confidence, field.source.value, review, token)
