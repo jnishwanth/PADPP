@@ -1,6 +1,6 @@
 # Build log
 
-> This is the historical record of the build, kept as it was written. It mentions files and numbered tasks that no longer exist in the repository (AGENTS.md, docs/guide/, docs/superpowers/ with the plan and the spec, docs/mac-runbook.md, EXPLAIN.md). They were removed at submission. The section at the end, "Post-submission fixes", is the newest.
+> This is the historical record of the build, kept as it was written. It mentions files and numbered tasks that no longer exist in the repository (AGENTS.md, docs/guide/, docs/superpowers/ with the plan and the spec, docs/mac-runbook.md, EXPLAIN.md). They were removed at submission. The two sections at the end, "Post-submission fixes" and "Post-submission fixes, second round", are the newest.
 
 One short entry per task: what was added, tests added, decisions made, fixes proved, and anything left open.
 
@@ -1580,3 +1580,28 @@ against its traceback and, where needed, run again with the models and a probe o
   (searched.py, pipeline.py three times, cleaner.py, worker.py). Their patterns were updated, and
   each was run by hand (change applied, the named tests run, change undone): all fail, as they
   should. `tests/test_prove_checks.py` now guards this table too.
+
+## Post-submission fixes, second round (16 Dec 2026)
+
+A check of the repository against every line of the brief found two leaks of a person's name in
+the output and several formats and claims that did not match. The fixes are in
+`git log submission..main --oneline`; in short:
+
+- IDs written with any dash or invisible break are caught by the detector, the safety net and the
+  last scan; injection look-alikes, short-address streets and one token per person with titles.
+- A notice's title and authority hide names; free text is blanked when the detectors did not run;
+  a reference number is not hidden by a detector's guess; a law cited across a line break is not
+  hidden, so the 10 notice summaries are sent as public text.
+- An encumbrance certificate is UNKNOWN, not a sale deed. HTML and multi-page TIFF are read; a top-level
+  JSON object is one row; extra sheets warn; prose is not a CSV; table dates and amounts are not
+  over-hidden.
+- The evaluation reads the held-out truth's amounts as Decimals (8 of 17 became 12 of 17), and a
+  held-out bill by an independent agent was added. REPORT.md was run again: rules 97.3%, with
+  Qwen on Splash 97.4%, held-out 12 of 17 and 14 of 17, 12 prompts sent, none with a personal value.
+- Suite with the models: 3,451 passed, 1 skipped, 1 expected failure (the BESCOM tariff). Without the
+  models: no failures; tests that need them skip with a reason. `--requirements`: 53 of 61 met (the
+  rest DOC-1 to DOC-6, PII-6 and GW-4, shown "NOT CHECKED" because the tariff xfail test carries its tag).
+- Documents brought in line with the final code: README, DESIGN (performance, memory per worker,
+  cost per call, regional languages, limits), requirements, test-data, the detector decision, stale
+  "Task N" wording in comments. Not changed: SUBMISSION.md, which describes the tag; its stale
+  statements are listed for the owner in a separate file of proposed edits.

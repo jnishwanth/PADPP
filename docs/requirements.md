@@ -8,7 +8,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 
 | ID | Requirement | What the test checks | Build step |
 |---|---|---|---|
-| ING-1 | Accept digital PDF, scanned PDF, PNG, JPG, DOCX, CSV, XLSX, JSON | Upload one of each. All are accepted and finish. | 17 |
+| ING-1 | Accept digital PDF, scanned PDF, PNG, JPG, DOCX, CSV, XLSX, JSON | Upload one of each. All are accepted and finish. HTML and multi-page TIFF (added after the submission tag, from the brief's format list) have their own tests in `tests/test_html_documents.py`, `tests/readers/test_html.py` and `tests/readers/test_tiff.py`, not under this ID. | 17 |
 | ING-2 | Return an ID, process in the background | Upload returns 202 and an ID while the status is still `queued`. It later becomes `completed`. | 9 |
 | ING-3 | Multi-page documents | A 5-page deed returns fields from its first and last pages | 16 |
 | CLS-1 | Find the document type | Every sample gets its true type. Unrelated text gets `UNKNOWN`. | 18 |
@@ -96,7 +96,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 
 ## Proved by a document, not a test
 
-| ID | Requirement | Where | Task |
+| ID | Requirement | Where | Build step |
 |---|---|---|---|
 | DOC-1 | Setup, samples, limits | `README.md` | 21 |
 | DOC-2 | Architecture, data flow, threat model, trade-offs, 1 million documents a month | `DESIGN.md` | 21 |
@@ -104,3 +104,12 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 | DOC-4 | Time for a 5-page scan, bottlenecks, cost per document | `evaluation/REPORT.md` | 20 |
 | DOC-5 | Accuracy by field, detection precision and recall | `evaluation/REPORT.md` | 20 |
 | DOC-6 | Hours, what's done, AI use | `SUBMISSION.md` | 21 |
+
+## Where it stands
+
+`uv run pytest --requirements -q` on the final commit, with the models (16 Dec 2026): **53 of 61 met**.
+The other eight are DOC-1 to DOC-6 (proved by a document, checked by review, not by a test), PII-6
+(image redaction, a bonus, not started) and GW-4, which the table shows as "NOT CHECKED". GW-4 shows
+that only because the strict-`xfail` test of the BESCOM tariff limit (DESIGN.md section 7) carries the
+GW-4 tag and is an expected failure, which the report does not count as a pass; GW-4's three checking tests pass. Without the detector models,
+tests that need them skip with a reason, and a skipped requirement is never counted as met.

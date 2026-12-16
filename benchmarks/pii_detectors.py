@@ -39,7 +39,7 @@ spreadsheet and a notice), seeds 1 to 10. Every document is used twice: as the t
 document, and again with OCR-style errors added (letters misread as digits and the reverse, and
 spaces lost). 160 texts. The text is the whole document in one piece, as the service will give
 it to the detectors. The scanned bill and the scanned deed are read from the digital page they
-were drawn from, because the OCR of Task 15 does not exist yet.
+were drawn from, because the OCR did not exist yet when this benchmark was written.
 
 Every candidate sees the same text, cut in the same pieces (1,200 characters, each starting 800
 after the last, line breaks turned into spaces), and the ID-shape rules run on top of it.

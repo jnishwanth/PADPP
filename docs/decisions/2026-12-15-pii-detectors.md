@@ -90,5 +90,12 @@ The design chose Presidio with GLiNER on trust. An earlier, smaller test (about 
 - The documents are fake, and we wrote the generator. The names come from our own lists.
 - The scanned documents were scored from their digital text, not from OCR.
 - English only.
-- These figures are for the detector layers alone. The finished finder adds the label words and the values the rules read. On the same 160 texts it missed 56 of 6,422 values (0.9%); see `benchmarks/finished_finder.py`. That is a best case, because the label rules were written while looking at these same fake documents. The final evaluation (evaluation/REPORT.md) measures the finished system on documents it has not seen.
+- These figures are for the detector layers alone. The finished finder adds the label words and the values the rules read. On the same 160 texts it missed 56 of 6,422 values (0.9%); see `benchmarks/finished_finder.py`. That is a best case, because the label rules were written while looking at these same fake documents. The final evaluation (evaluation/REPORT.md) measures the finished system on new seeds of the same generator, and on one held-out bill made by an independent agent; it is the better guide, but still not real documents.
 - Part of the 4.18% wrongly hidden comes from Chitragupta tagging some ordinary dates as dates of birth. Those stay hidden even when the rules recognise the date.
+
+## How the choice held up (16 Dec 2026, after the submission tag)
+
+The choice was not changed. In the final evaluation (81 documents, evaluation/REPORT.md) the finished
+finder hid 3,487 of 3,488 personal values (99.97%; one PAN missed) and 95.7% of what it hid as
+PERSON, ADDRESS, AADHAAR, PAN, PHONE or EMAIL was personal. The benchmark's address weakness (63.8%) still
+stands as the guide for varied text; the evaluation's 100% is on the generator's own addresses.

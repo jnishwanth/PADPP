@@ -21,7 +21,7 @@ def test_a_name_that_is_not_in_the_list_is_refused_and_imports_nothing(tmp_path,
 
 
 def test_the_readers_module_imports_nothing_by_a_computed_name():
-    """The check GW-1 will make in Task 12 finds nothing in this module."""
+    """The check GW-1 makes (tests/acceptance/test_gateway.py) finds nothing in this module."""
     from pathlib import Path
 
     from tests.acceptance.test_gateway import sneaky_calls

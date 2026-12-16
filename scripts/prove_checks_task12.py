@@ -1,4 +1,4 @@
-"""Show that each check of the LLM gateway (Task 12) has a test that fails when only that check
+"""Show that each check of the LLM gateway has a test that fails when only that check
 is gone.
 
     uv run python scripts/prove_checks_task12.py              # all of them
