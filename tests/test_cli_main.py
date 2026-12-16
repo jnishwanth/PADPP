@@ -222,3 +222,23 @@ def test_the_demo_llm_file_starts_empty_at_each_start(start_in, monkeypatch, cap
     monkeypatch.setattr(cli.uvicorn, "run", lambda *a, **k: None)
     assert cli.main() == 0
     assert not (data / DEMO_FILE).exists()
+
+
+class InterruptedWhileStopping(FakeWorker):
+    """A second Ctrl-C arrives while the service waits for its worker to stop. It happens for
+    real: the terminal signals the whole process group, and `uv run` passes its own copy on."""
+
+    def join(self, _seconds=None):
+        import time
+
+        os.kill(os.getpid(), signal.SIGINT)
+        time.sleep(0.05)  # Python acts on a signal between instructions
+
+
+def test_a_second_ctrl_c_while_stopping_prints_no_traceback(start_in, monkeypatch, capsys):
+    before = signal.getsignal(signal.SIGINT)
+    monkeypatch.setattr(cli, "start_worker", lambda settings: InterruptedWhileStopping())
+    monkeypatch.setattr(cli.uvicorn, "run", lambda *a, **k: None)
+    assert cli.main() == 0  # a KeyboardInterrupt here would be the traceback
+    # The process's own Ctrl-C is back afterwards.
+    assert signal.getsignal(signal.SIGINT) is before

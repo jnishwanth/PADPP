@@ -142,10 +142,17 @@ def main() -> int:
     except KeyboardInterrupt:
         pass  # Ctrl-C is how a person stops the service. It is not an error.
     finally:
-        worker.terminate()
-        worker.join(10)
-        if worker.is_alive():
-            worker.kill()
+        # Stopping now. A second Ctrl-C has nothing left to stop, and it does come: the terminal
+        # signals the whole process group and `uv run` passes on its own copy. Ignored until the
+        # worker is gone, so it cannot print a traceback; then the old rule is put back.
+        before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        try:
+            worker.terminate()
+            worker.join(10)
+            if worker.is_alive():
+                worker.kill()
+        finally:
+            signal.signal(signal.SIGINT, before)
     return 0
 
 
