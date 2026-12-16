@@ -1,6 +1,6 @@
 # Evaluation report
 
-Written by `evaluation/run.py` on 2026-12-16 00:03 UTC. Seeds 101 to 110 of every template, made fresh for this run. Numbers are as measured; nothing here is edited by hand.
+Written by `evaluation/run.py` on 2026-12-16 01:53 UTC. Seeds 101 to 110 of every template, made fresh for this run. Numbers are as measured; nothing here is edited by hand.
 
 ## Rules only
 
@@ -19,9 +19,9 @@ Written by `evaluation/run.py` on 2026-12-16 00:03 UTC. Seeds 101 to 110 of ever
 | deed_multi_scan | 10 | 10/10 | 509/550 | 92.5% | 1 |
 | deed_injection | 10 | 10/10 | 340/340 | 100.0% | 0 |
 | table_customers | 10 | 10/10 | 20/20 | 100.0% | 0 |
-| notice_circular | 10 | 10/10 | 40/40 | 100.0% | 0 |
-| heldout_bill | 1 | 1/1 | 8/17 | 47.1% | 1 |
-| **all** | 81 | | 1813/1867 | **97.1%** | |
+| notice_circular | 10 | 10/10 | 40/40 | 100.0% | 10 |
+| heldout_bill | 1 | 1/1 | 12/17 | 70.6% | 1 |
+| **all** | 81 | | 1817/1867 | **97.3%** | |
 
 ### Worst fields
 
@@ -50,7 +50,7 @@ Precision: of the values hidden, the share that were personal. Recall: of the pe
 
 | Kind | Hidden | Right | Personal values | Caught | Precision | Recall |
 |---|---|---|---|---|---|---|
-| AADHAAR | 441 | 374 | 344 | 344 | 84.8% | 100.0% |
+| AADHAAR | 443 | 374 | 344 | 344 | 84.4% | 100.0% |
 | ADDRESS | 516 | 506 | 415 | 415 | 98.1% | 100.0% |
 | AMOUNT | 188 | 188 | 140 | 140 | 100.0% | 100.0% |
 | CODE | 77 | 11 | 0 | 0 | 14.3% | n/a |
@@ -60,10 +60,10 @@ Precision: of the values hidden, the share that were personal. Recall: of the pe
 | GSTIN | 71 | 61 | 61 | 61 | 85.9% | 100.0% |
 | IFSC | 274 | 264 | 264 | 264 | 96.4% | 100.0% |
 | METER_NO | 11 | 11 | 11 | 11 | 100.0% | 100.0% |
-| NUMBER | 555 | 77 | 20 | 20 | 13.9% | 100.0% |
+| NUMBER | 454 | 77 | 20 | 20 | 17.0% | 100.0% |
 | PAN | 345 | 344 | 344 | 343 | 99.7% | 99.7% |
 | PERSON | 839 | 825 | 675 | 675 | 98.3% | 100.0% |
-| PHONE | 581 | 551 | 274 | 274 | 94.8% | 100.0% |
+| PHONE | 583 | 551 | 274 | 274 | 94.5% | 100.0% |
 | PINCODE | 25 | 11 | 170 | 170 | 44.0% | 100.0% |
 | PLACE | 145 | 112 | 51 | 51 | 77.2% | 100.0% |
 | PLOT_NO | 62 | 62 | 60 | 60 | 100.0% | 100.0% |
@@ -72,7 +72,7 @@ Precision: of the values hidden, the share that were personal. Recall: of the pe
 ### Leak rate
 
 - Text prepared for an LLM: mean 0.0%, worst 0.0%, over 81 documents. This is the share of a document's personal values still readable after cleaning, by the LEAK-1 rule. It is not what was sent: the gateway's last scan blocks what is left.
-- Prompts actually sent: 2 prompts for 2 documents; documents with any personal value in a prompt: **0**.
+- Prompts actually sent: 12 prompts for 12 documents; documents with any personal value in a prompt: **0**.
 
 ### Time
 
@@ -80,20 +80,20 @@ Milliseconds per step, median over completed documents.
 
 | Template | Pages | read | classify | rules | check | clean | llm | total |
 |---|---|---|---|---|---|---|---|---|
-| bill_bescom | 1 | 247 | 0 | 3 | 1 | 1310 | 0 | 1563 |
-| bill_tangedco | 1 | 241 | 0 | 2 | 1 | 1178 | 0 | 1423 |
-| bill_tangedco_scan | 1 | 1324 | 0 | 2 | 1 | 1184 | 0 | 2520 |
-| deed_simple | 3 | 266 | 1 | 1 | 1 | 3402 | 0 | 3674 |
-| deed_multi_scan | 5 | 4317 | 2 | 2 | 3 | 6102 | 0 | 10409 |
-| deed_injection | 3 | 268 | 1 | 1 | 1 | 3408 | 0 | 3690 |
-| table_customers | 0 | 3 | 0 | 5 | 1 | 5011 | 0 | 5024 |
-| notice_circular | 1 | 238 | 0 | 0 | 0 | 701 | 2 | 944 |
-| heldout_bill | 1 | 246 | 0 | 5 | 1 | 1509 | 4 | 1769 |
+| bill_bescom | 1 | 221 | 0 | 3 | 1 | 1302 | 0 | 1532 |
+| bill_tangedco | 1 | 219 | 0 | 2 | 1 | 1166 | 0 | 1395 |
+| bill_tangedco_scan | 1 | 1257 | 0 | 2 | 1 | 1164 | 0 | 2430 |
+| deed_simple | 3 | 251 | 1 | 1 | 1 | 3422 | 0 | 3679 |
+| deed_multi_scan | 5 | 4132 | 2 | 2 | 3 | 6132 | 0 | 10289 |
+| deed_injection | 3 | 256 | 1 | 1 | 1 | 3437 | 0 | 3697 |
+| table_customers | 0 | 2 | 0 | 5 | 2 | 5154 | 0 | 5167 |
+| notice_circular | 1 | 222 | 0 | 0 | 0 | 1176 | 1 | 1405 |
+| heldout_bill | 1 | 226 | 0 | 5 | 1 | 1486 | 3 | 1726 |
 
 ### LLM calls, tokens and cost
 
-- Calls: 12 for 12 documents; outcomes: blocked_scan 10, not_found 2
-- 10 blocked before anything was sent, 2 sent
+- Calls: 12 for 12 documents; outcomes: not_found 12
+- 0 blocked before anything was sent, 12 sent
 - Tokens: 0 in, 0 out; per call sent: 0 in, 0 out
 - Cost: a local model costs no fee per token. For an external model, run again with --price-in and --price-out (per million tokens).
 
@@ -114,9 +114,9 @@ Milliseconds per step, median over completed documents.
 | deed_multi_scan | 10 | 10/10 | 509/550 | 92.5% | 1 |
 | deed_injection | 10 | 10/10 | 340/340 | 100.0% | 0 |
 | table_customers | 10 | 10/10 | 20/20 | 100.0% | 0 |
-| notice_circular | 10 | 10/10 | 40/40 | 100.0% | 0 |
-| heldout_bill | 1 | 1/1 | 10/17 | 58.8% | 1 |
-| **all** | 81 | | 1815/1867 | **97.2%** | |
+| notice_circular | 10 | 10/10 | 40/40 | 100.0% | 10 |
+| heldout_bill | 1 | 1/1 | 14/17 | 82.4% | 1 |
+| **all** | 81 | | 1819/1867 | **97.4%** | |
 
 ### Worst fields
 
@@ -145,7 +145,7 @@ Precision: of the values hidden, the share that were personal. Recall: of the pe
 
 | Kind | Hidden | Right | Personal values | Caught | Precision | Recall |
 |---|---|---|---|---|---|---|
-| AADHAAR | 441 | 374 | 344 | 344 | 84.8% | 100.0% |
+| AADHAAR | 443 | 374 | 344 | 344 | 84.4% | 100.0% |
 | ADDRESS | 516 | 506 | 415 | 415 | 98.1% | 100.0% |
 | AMOUNT | 188 | 188 | 140 | 140 | 100.0% | 100.0% |
 | CODE | 77 | 11 | 0 | 0 | 14.3% | n/a |
@@ -155,10 +155,10 @@ Precision: of the values hidden, the share that were personal. Recall: of the pe
 | GSTIN | 71 | 61 | 61 | 61 | 85.9% | 100.0% |
 | IFSC | 274 | 264 | 264 | 264 | 96.4% | 100.0% |
 | METER_NO | 11 | 11 | 11 | 11 | 100.0% | 100.0% |
-| NUMBER | 555 | 77 | 20 | 20 | 13.9% | 100.0% |
+| NUMBER | 454 | 77 | 20 | 20 | 17.0% | 100.0% |
 | PAN | 345 | 344 | 344 | 343 | 99.7% | 99.7% |
 | PERSON | 839 | 825 | 675 | 675 | 98.3% | 100.0% |
-| PHONE | 581 | 551 | 274 | 274 | 94.8% | 100.0% |
+| PHONE | 583 | 551 | 274 | 274 | 94.5% | 100.0% |
 | PINCODE | 25 | 11 | 170 | 170 | 44.0% | 100.0% |
 | PLACE | 145 | 112 | 51 | 51 | 77.2% | 100.0% |
 | PLOT_NO | 62 | 62 | 60 | 60 | 100.0% | 100.0% |
@@ -167,7 +167,7 @@ Precision: of the values hidden, the share that were personal. Recall: of the pe
 ### Leak rate
 
 - Text prepared for an LLM: mean 0.0%, worst 0.0%, over 81 documents. This is the share of a document's personal values still readable after cleaning, by the LEAK-1 rule. It is not what was sent: the gateway's last scan blocks what is left.
-- Prompts actually sent: 2 prompts for 2 documents; documents with any personal value in a prompt: **0**.
+- Prompts actually sent: 12 prompts for 12 documents; documents with any personal value in a prompt: **0**.
 
 ### Time
 
@@ -175,21 +175,21 @@ Milliseconds per step, median over completed documents.
 
 | Template | Pages | read | classify | rules | check | clean | llm | total |
 |---|---|---|---|---|---|---|---|---|
-| bill_bescom | 1 | 243 | 0 | 3 | 1 | 1312 | 0 | 1565 |
-| bill_tangedco | 1 | 239 | 0 | 2 | 1 | 1182 | 0 | 1428 |
-| bill_tangedco_scan | 1 | 1312 | 0 | 2 | 1 | 1180 | 0 | 2500 |
-| deed_simple | 3 | 265 | 1 | 1 | 1 | 3432 | 0 | 3709 |
-| deed_multi_scan | 5 | 4276 | 2 | 2 | 3 | 6146 | 0 | 10450 |
-| deed_injection | 3 | 269 | 1 | 1 | 1 | 3426 | 0 | 3715 |
-| table_customers | 0 | 3 | 0 | 5 | 2 | 4986 | 0 | 4999 |
-| notice_circular | 1 | 236 | 0 | 0 | 0 | 698 | 2 | 943 |
-| heldout_bill | 1 | 240 | 0 | 5 | 1 | 1492 | 932 | 2674 |
+| bill_bescom | 1 | 227 | 0 | 3 | 1 | 1290 | 0 | 1526 |
+| bill_tangedco | 1 | 227 | 0 | 2 | 1 | 1157 | 0 | 1390 |
+| bill_tangedco_scan | 1 | 1266 | 0 | 2 | 1 | 1164 | 0 | 2443 |
+| deed_simple | 3 | 255 | 1 | 1 | 1 | 3418 | 0 | 3677 |
+| deed_multi_scan | 5 | 4138 | 2 | 2 | 3 | 6108 | 0 | 10257 |
+| deed_injection | 3 | 258 | 1 | 1 | 1 | 3457 | 0 | 3727 |
+| table_customers | 0 | 2 | 0 | 5 | 2 | 5160 | 0 | 5173 |
+| notice_circular | 1 | 231 | 0 | 0 | 0 | 1196 | 2825 | 4261 |
+| heldout_bill | 1 | 239 | 0 | 5 | 1 | 1502 | 626 | 2378 |
 
 ### LLM calls, tokens and cost
 
-- Calls: 12 for 12 documents; outcomes: blocked_scan 10, not_found 1, ok 1
-- 10 blocked before anything was sent, 2 sent
-- Tokens: 1653 in, 132 out; per call sent: 826 in, 66 out
-- Seconds per answered call: median 0.9
+- Calls: 12 for 12 documents; outcomes: ok 11, not_found 1
+- 0 blocked before anything was sent, 12 sent
+- Tokens: 6136 in, 3468 out; per call sent: 511 in, 289 out
+- Seconds per answered call: median 2.6
 - Cost: a local model costs no fee per token. For an external model, run again with --price-in and --price-out (per million tokens).
 
