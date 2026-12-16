@@ -22,7 +22,7 @@ _MIN_ROWS = 3
 
 
 def sniff(data: bytes) -> str | None:
-    """pdf, docx, xlsx, csv, json, html, png or jpg. None when it is none of these.
+    """pdf, docx, xlsx, csv, json, html, png, jpg or tiff. None when it is none of these.
 
     "zip" means the file begins like a Word or Excel file but cannot be opened as a zip.
     """
@@ -34,6 +34,8 @@ def sniff(data: bytes) -> str | None:
         return "png"
     if data.startswith(b"\xff\xd8\xff"):
         return "jpg"
+    if data.startswith((b"II*\x00", b"MM\x00*")):
+        return "tiff"
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:

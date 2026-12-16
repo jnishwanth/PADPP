@@ -89,8 +89,9 @@ def read_document(
         return RawDocument(
             [], read_table(data, kind, max_unpacked_bytes=tools.limits.max_unpacked_bytes)
         )
-    if kind in ("png", "jpg") and tools.ocr_engine is not None:
-        return RawDocument(_ocr(render_pages(data, kind, tools.limits), [1], tools, sleep))
+    if kind in ("png", "jpg", "tiff") and tools.ocr_engine is not None:
+        drawn = render_pages(data, kind, tools.limits)  # a picture is one page, a TIFF has many
+        return RawDocument(_ocr(drawn, list(range(1, len(drawn) + 1)), tools, sleep))
     raise ReadError("unsupported_type")
 
 
