@@ -32,6 +32,12 @@ Without the models (no network), the service still runs, but marks every documen
 
 There is no Docker file; the brief allows "a single documented command".
 
+**Platforms:**
+- **Tested** only on macOS (Apple Silicon).
+- **Linux** should work the same way, but has not been tried. Everything installs as Python packages through uv, with no system programs such as Tesseract or poppler. On Linux, `pyproject.toml` takes the CPU-only build of torch.
+- **Windows** is not supported: the worker's time limit uses a Unix signal. WSL2 should work as Linux does.
+- **No LLM is needed:** Splash or any other model is optional. Without one, the mock is used.
+
 ### The LLM
 
 **By default the LLM is a mock that sends nothing anywhere and answers nothing.** Rules fill
