@@ -81,13 +81,15 @@ from padpp.readers.limits import Limits
 
 tools = load_tools(Path(sys.argv[1]), Limits(max_seconds=3, max_memory_bytes=400 * 2**20))
 data = sys.stdin.buffer.read()
+# This process: only what reading adds (the libraries' own size differs by platform and build).
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 start = time.perf_counter()
 try:
     read_document(data, tools)
     code = "read"
 except ReadError as error:
     code = str(error)
-mine = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+mine = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
 child = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
 print(code, time.perf_counter() - start, mine, child)
 """

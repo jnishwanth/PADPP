@@ -57,19 +57,20 @@ folder in `doctypes/` with its fields, rules and floor sensitivity, plus keyword
 | Raw text sent by a coding mistake | The gateway takes only a `CleanText` made by `privacy/`; anything else raises. No network library outside `gateway/`. |
 | Wrong model for the level | `config/policy.yaml`: RESTRICTED goes only to a local model; the local URL must resolve to this machine or a private network; no fallback to another zone. |
 | Prompt injection in a document | Phrase guard blocks the call and warns; the LLM has no tools; the document is marked as data; each answer must appear in the text sent, or it is dropped (a notice summary cannot be checked that way, so it is dropped if it holds an ID shape). |
-| A document that prints its own `<PERSON_1>` | Text is neutralised first, so only our tokens are ours. |
+| A document that prints its own `<PERSON_1>` | Text is neutralised first, so the only tokens are the service's own. |
 | The LLM invents a value | Grounding check, then `needs_review` on every LLM-filled field. |
 | Logs leak values | Only codes and counts are logged; exception messages never pass on (they may quote the document). |
 | Stolen database or disk | Everything personal is sealed; per-document keys sealed by a master key from the environment. That holds only if `.env` is kept off that disk; production would use a KMS. |
 | A viewer reads originals | Role check before lookup; rehydrate needs the privileged key. |
 | A hostile file (PDF bomb, huge image) | Size limits, a sandboxed reader with time and memory limits, page limits. |
 | Kept too long | Retention sweep deletes originals and vault entries on time; erasure destroys the key first. |
+| The demo LLM keeps prompts on disk | Off by default (`PADPP_DEMO_LLM=1`). It keeps only prompts that passed cleaning and the final scan, the file is emptied at each start, and erasure does not reach it: for the synthetic samples only. |
 
 Residual risk: a short, unusual ID that no layer recognises and that has fewer than six digits can
 pass. So can some unusual spellings of an ID that neither the detectors nor the final scan
 recognise: a PAN with a space between every character ("A B C D E 1 2 3 4 F"), an email written
 with [at] and [dot], an account number printed in two-digit groups, and an Aadhaar or phone number
-written out in words. Every Aadhaar spelling we tried was caught by the detector, the safety net
+written out in words. Every Aadhaar spelling I tried was caught by the detector, the safety net
 and the final scan: groups of 4-4-4 or none, line breaks, digit by digit, Devanagari and
 full-width digits, OCR letters, and any dash (hyphen, en dash, Unicode hyphen, minus), soft hyphen
 or zero-width break between the groups (`values/separators.py`; the last three failed before the
@@ -96,7 +97,7 @@ This is engineering alignment with the principles, not legal advice.
 
 ## 5. Performance and scale
 
-Measured on Nish's Mac (benchmarks/results/, 15 Dec 2026): RapidOCR 0.66 s per page; the chosen
+Measured on my Mac (48 GB; benchmarks/results/, 15 Dec 2026): RapidOCR 0.66 s per page; the chosen
 detectors (GLiNER + Chitragupta) 1.33 s per page of text. So a 5-page scanned deed needs roughly
 **10 s of CPU** (5 x 2 s) for OCR and detection, plus a local LLM call if fields are missing.
 **Measured end to end** (evaluation/REPORT.md, 16 Dec 2026, median of 10): the 5-page scanned
@@ -134,6 +135,12 @@ notices costs more than that average. A local model has no fee per token, only t
   layout-agnostic key-value extractor tried before the LLM.
 - **Hide anything any layer finds** over-hides a few harmless words (4.2% in the benchmark). That
   costs fields, never privacy.
+- **A deed hides more than the brief marks sensitive, on purpose.** The price, stamp duty and fee
+  are tokens because duty and fee are a fixed share of the price and give it away. The village,
+  taluk and district are tokens because, with the survey number, they point to one plot and so to
+  its owner. Area and unit are one kind (`EXTENT`), so "Sq. Ft." is hidden with the number: a
+  side effect, not a choice. The sub-registrar's office is a public office and is shown, even when
+  it carries the taluk's name. A privileged caller gets every value back (`?rehydrate=true`).
 - **Keyword classification** is explainable and never sends raw text, but a new type needs
   keywords. With more time: a small local classifier on cleaned text.
 - **Two NER models** cost memory (about 6 GB together) for a large gain in names found. A smaller

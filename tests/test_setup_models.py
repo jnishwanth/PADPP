@@ -135,3 +135,69 @@ def test_the_ocr_models_are_fetched_by_the_same_call_and_a_failure_is_reported(
     # The detector models were still fetched, and the libraries are offline all the same.
     assert fakes == ["gliner", "chitragupta"]
     assert os.environ["HF_HUB_OFFLINE"] == "1"
+
+
+# ---- What the log says while the models are fetched (a first run must not be a mystery) ----
+
+
+def _events(capsys) -> list[dict]:
+    import json
+
+    return [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+
+
+def test_each_fetch_says_which_model_and_from_which_site(tmp_path, fakes, capsys):
+    ensure_models(tmp_path)
+    events = _events(capsys)
+    started = [(e["model"], e["source"]) for e in events if e["event"] == "model_fetch_started"]
+    assert started == [
+        (setup_models.GLINER_FOLDER, "huggingface.co"),
+        (setup_models.CHITRAGUPTA_FOLDER, "huggingface.co"),
+        ("ocr", "modelscope.cn"),
+    ]
+    ready = [e["model"] for e in events if e["event"] == "model_ready"]
+    assert ready == [setup_models.GLINER_FOLDER, setup_models.CHITRAGUPTA_FOLDER, "ocr"]
+
+
+def test_a_model_already_there_is_not_announced(tmp_path, fakes, capsys, monkeypatch):
+    import hashlib
+
+    # One stand-in OCR file, already in place with the right fingerprint.
+    monkeypatch.setattr(
+        setup_models, "OCR_MODELS", {"x.onnx": ("unused", hashlib.sha256(b"x").hexdigest())}
+    )
+    (tmp_path / "x.onnx").write_bytes(b"x")
+    ensure_models(tmp_path)
+    capsys.readouterr()
+    ensure_models(tmp_path)
+    assert [e for e in _events(capsys) if e["event"] == "model_fetch_started"] == []
+
+
+def test_a_failed_fetch_names_the_model_the_site_and_the_kind_of_error(
+    tmp_path, monkeypatch, fakes, capsys
+):
+    def broken(folder):
+        raise ConnectionError("quotes a name: Murugan Selvaraj")
+
+    monkeypatch.setattr(setup_models, "_fetch_gliner", broken)
+    with pytest.raises(ModelsUnavailable) as stopped:
+        ensure_models(tmp_path)
+    assert stopped.value.missing == (setup_models.GLINER_FOLDER,)
+    out = capsys.readouterr().err
+    assert "Murugan" not in out
+    import json
+
+    [failed] = [e for e in map(json.loads, out.splitlines()) if e["event"] == "model_fetch_failed"]
+    assert (failed["level"], failed["model"], failed["source"], failed["error"]) == (
+        "warning",
+        setup_models.GLINER_FOLDER,
+        "huggingface.co",
+        "ConnectionError",
+    )
+
+
+def test_a_failed_ocr_fetch_is_named_as_the_ocr_models(tmp_path, monkeypatch, fakes):
+    monkeypatch.setattr(setup_models, "fetch_ocr_models", lambda folder: 1 / 0)
+    with pytest.raises(ModelsUnavailable) as stopped:
+        ensure_models(tmp_path)
+    assert stopped.value.missing == ("ocr",)

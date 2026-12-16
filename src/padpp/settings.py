@@ -52,6 +52,8 @@ class Settings:
     external_llm_url: str | None = None
     external_llm_model: str | None = None
     external_llm_key: str | None = field(default=None, repr=False)
+    # A zone with no model set up uses a mock that keeps each prompt it is sent (providers/demo.py).
+    demo_llm: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -88,6 +90,7 @@ class Settings:
             external_llm_url=_optional(env, "PADPP_EXTERNAL_LLM_URL"),
             external_llm_model=_optional(env, "PADPP_EXTERNAL_LLM_MODEL"),
             external_llm_key=_optional(env, "PADPP_EXTERNAL_LLM_KEY"),
+            demo_llm=_optional(env, "PADPP_DEMO_LLM") in ("1", "true", "yes"),
         )
 
 

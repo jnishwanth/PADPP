@@ -16,6 +16,7 @@ from pathlib import Path
 import uvicorn
 
 from padpp.api.app import create_app
+from padpp.gateway.providers.demo import DEMO_FILE
 from padpp.logs import log_event, setup
 from padpp.services import build_services
 from padpp.settings import (
@@ -28,10 +29,23 @@ from padpp.settings import (
     Settings,
     SettingsError,
 )
-from padpp.setup_models import ModelsUnavailable, ensure_models
+from padpp.setup_models import (
+    CHITRAGUPTA_FOLDER,
+    GLINER_FOLDER,
+    OCR_LOG_NAME,
+    ModelsUnavailable,
+    ensure_models,
+)
 from padpp.worker import run_worker
 
 STARTUP_FAILED = 2
+# What the service cannot do without each model, said in the log at startup.
+_NO_DETECTION = "no_pii_detection_so_nothing_is_sent_to_an_llm"
+MISSING_EFFECT = {
+    GLINER_FOLDER: _NO_DETECTION,
+    CHITRAGUPTA_FOLDER: _NO_DETECTION,
+    OCR_LOG_NAME: "scans_and_images_fail_with_ocr_unavailable",
+}
 
 
 def read_dotenv(path: Path) -> dict[str, str]:
@@ -102,12 +116,16 @@ def main() -> int:
         return STARTUP_FAILED
     if made:
         log_event("keys_made", count=len(KEY_NAMES))
+    # The demo LLM's prompts (gateway/providers/demo.py) are kept for one run only.
+    (settings.data_folder / DEMO_FILE).unlink(missing_ok=True)
 
     try:
         ensure_models(settings.models_folder)
     except ModelsUnavailable as error:
         # The service goes on: without the detector models, no document goes to an LLM.
         log_event("models_unavailable", "warning", error=type(error).__name__)
+        for name in error.missing:
+            log_event("model_missing", "warning", model=name, effect=MISSING_EFFECT[name])
 
     try:
         services = build_services(settings)

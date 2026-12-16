@@ -15,9 +15,11 @@ Two traps this closes:
 import hashlib
 import os
 import shutil
+import time
 import urllib.request
 from pathlib import Path
 
+from padpp.logs import log_event
 from padpp.readers.ocr_models import OCR_MODELS, sha256_of
 
 GLINER_FOLDER = "gliner-pii-large-v1.0"
@@ -36,6 +38,13 @@ CHITRAGUPTA_FILES = ["*.json", "model.safetensors"]
 # More than any of the OCR files, so a wrong answer cannot fill the disk.
 _MAX_BYTES = 200 * 1024 * 1024
 OCR_NAME = "the OCR models"
+OCR_LOG_NAME = "ocr"  # how the log and ModelsUnavailable.missing name the OCR models
+# Where each comes from, for the log: a first start needs both sites.
+SOURCES = {
+    GLINER_FOLDER: "huggingface.co",
+    CHITRAGUPTA_FOLDER: "huggingface.co",
+    OCR_LOG_NAME: "modelscope.cn",
+}
 
 # Written last. A folder without it may hold half a download, and is fetched again.
 DONE = ".complete"
@@ -43,7 +52,11 @@ DONE = ".complete"
 
 class ModelsUnavailable(RuntimeError):
     """A model could not be fetched. The message says which, and never why: a library's own
-    message can quote what it was doing."""
+    message can quote what it was doing. `missing` names them as the log does."""
+
+    def __init__(self, message: str, missing: tuple[str, ...] = ()):
+        super().__init__(message)
+        self.missing = tuple(missing)
 
 
 def ensure_models(folder: Path) -> None:
@@ -69,14 +82,16 @@ def ensure_models(folder: Path) -> None:
                 _ensure(folder / name, name, fetch)
             except ModelsUnavailable:
                 failed.append(name)
-        try:
-            fetch_ocr_models(folder)
-        except Exception:  # noqa: BLE001  any failure, and none of its message
-            failed.append(OCR_NAME)
+        if not _ocr_ready(folder):
+            try:
+                _logged(OCR_LOG_NAME, lambda: fetch_ocr_models(folder))
+            except Exception:  # noqa: BLE001  any failure, and none of its message
+                failed.append(OCR_LOG_NAME)
     finally:
         _go_offline()
     if failed:
-        raise ModelsUnavailable(f"could not fetch {', '.join(failed)}")
+        names = [OCR_NAME if name == OCR_LOG_NAME else name for name in failed]
+        raise ModelsUnavailable(f"could not fetch {', '.join(names)}", tuple(failed))
 
 
 def _ensure(target: Path, name: str, fetch) -> None:
@@ -84,11 +99,37 @@ def _ensure(target: Path, name: str, fetch) -> None:
         return
     shutil.rmtree(target, ignore_errors=True)
     try:
-        fetch(target)
+        _logged(name, lambda: fetch(target))
     except Exception:  # noqa: BLE001  any failure, and none of its message
         shutil.rmtree(target, ignore_errors=True)
         raise ModelsUnavailable(f"could not fetch {name}") from None
     (target / DONE).write_text("ok\n")
+
+
+def _logged(name: str, fetch) -> None:
+    """Run one fetch with a line before and after it. A progress bar would not be a JSON line
+    (OBS-1), so these lines are the progress. A failure logs the error's type, never its message."""
+    started = time.monotonic()
+    log_event("model_fetch_started", model=name, source=SOURCES[name])
+    try:
+        fetch()
+    except Exception as error:
+        log_event(
+            "model_fetch_failed",
+            "warning",
+            model=name,
+            source=SOURCES[name],
+            error=type(error).__name__,
+        )
+        raise
+    log_event("model_ready", model=name, ms=round((time.monotonic() - started) * 1000))
+
+
+def _ocr_ready(folder: Path) -> bool:
+    return all(
+        (folder / name).exists() and sha256_of(folder / name) == wanted
+        for name, (_address, wanted) in OCR_MODELS.items()
+    )
 
 
 def _go_offline() -> None:

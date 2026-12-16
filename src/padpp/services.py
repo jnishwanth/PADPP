@@ -11,6 +11,7 @@ from padpp.doctypes import handlers_for
 from padpp.gateway.audit import Audit
 from padpp.gateway.gateway import LlmGateway
 from padpp.gateway.policy import load_policy
+from padpp.gateway.providers.demo import RecordingMock
 from padpp.gateway.providers.local_check import require_local
 from padpp.gateway.providers.mock import MockProvider
 from padpp.gateway.providers.openai_compatible import OpenAiCompatible
@@ -99,7 +100,7 @@ def build_services(
 
 def _providers_from(settings: Settings) -> dict:
     """One connector per zone. A zone with no address set uses the mock, which answers
-    nothing. A local address must be on this machine or a private network, or the service does
+    nothing, or with PADPP_DEMO_LLM=1 the mock that keeps each prompt it is sent. A local address must be on this machine or a private network, or the service does
     not start (NotLocal)."""
     providers = {}
     for zone, url, model, key in (
@@ -112,7 +113,11 @@ def _providers_from(settings: Settings) -> dict:
         ),
     ):
         if url is None:
-            providers[zone] = MockProvider(zone)
+            providers[zone] = (
+                RecordingMock(zone, settings.data_folder)
+                if settings.demo_llm
+                else MockProvider(zone)
+            )
             continue
         if zone == "local":
             require_local(url)

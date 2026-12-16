@@ -2,13 +2,22 @@
 
 A service that reads Indian electricity bills, sale deeds, spreadsheets and public notices,
 returns structured JSON, and **hides personal data before any of it reaches an LLM**. The
-originals are kept encrypted and can be restored only by a privileged caller.
+originals are kept encrypted, and only a privileged caller can restore them.
 
-- Design: [DESIGN.md](DESIGN.md)
-- What was done and not done: [SUBMISSION.md](SUBMISSION.md)
+- Design, threat model, scale and trade-offs: [DESIGN.md](DESIGN.md)
+- What was done and not done, the measured results, hours and AI tools: [SUBMISSION.md](SUBMISSION.md)
+- Every requirement and the test that proves it: [docs/requirements.md](docs/requirements.md)
 
 All documents in this repository are synthetic, made by `synthetic/`. No real person's data is
 used anywhere.
+
+Names used below:
+- **GLiNER** and **Chitragupta** are the two small name-finding models (NER) that run on this
+  machine and find people, addresses and IDs. GLiNER is a general one. Chitragupta is made for
+  personal data in Indian text.
+- **RapidOCR** reads scanned pages and images.
+- **Splash** is a local LLM server for Apple silicon. I used it to run Qwen for the evaluation.
+  It is optional.
 
 ## Run it
 
@@ -19,30 +28,34 @@ uv run padpp
 ```
 
 The first start:
-- makes a `.env` with random keys (never commit it; it is in `.gitignore`);
-- downloads the detector models (GLiNER, Chitragupta) and the OCR models (RapidOCR) into
-  `models/`, once: about 4.1 GB, so allow some time and disk;
+- makes a `.env` with random keys (it is in `.gitignore`; never commit it);
+- **downloads about 4.1 GB of models into `models/`, once.** It needs to reach
+  **huggingface.co** (GLiNER and Chitragupta) and **modelscope.cn** (the RapidOCR files). The log
+  prints a `model_fetch_started` line and then a `model_ready` line for each model. If a download
+  fails, `model_fetch_failed` names the model, the site and the kind of error;
 - listens on http://127.0.0.1:8080.
 
-**Memory:** with the models loaded the service needs about 6 to 7 GB of RAM. On an 8 GB machine
-close other programs first, and do not run the whole test suite and the service together.
+**Without the models** the service still starts, and a `model_missing` line says what each
+missing model turns off:
+- no detector models: every document is marked `pii_detection_unavailable` and **nothing is sent
+  to any LLM**;
+- no OCR models: **scanned PDFs and images fail** with `ocr_unavailable`. Digital PDFs,
+  DOCX and spreadsheets still work.
 
-Without the models (no network), the service still runs, but marks every document
-`pii_detection_unavailable` and **sends nothing to any LLM**.
+**Memory:** about 6 to 7 GB of RAM with the models, most of it the two NER models. A smaller
+machine could keep only Chitragupta (DESIGN.md §6). That is not the default, because every
+result was measured with both.
 
-There is no Docker file; the brief allows "a single documented command".
-
-**Platforms:**
-- **Tested** only on macOS (Apple Silicon).
-- **Linux** should work the same way, but has not been tried. Everything installs as Python packages through uv, with no system programs such as Tesseract or poppler. On Linux, `pyproject.toml` takes the CPU-only build of torch.
-- **Windows** is not supported: the worker's time limit uses a Unix signal. WSL2 should work as Linux does.
-- **No LLM is needed:** Splash or any other model is optional. Without one, the mock is used.
+**Platforms:** tested on macOS (Apple Silicon). Linux should work (everything is a Python
+package, and Linux gets the CPU-only torch), but I have not run it there. Windows is not
+supported (the worker's time limit uses a Unix signal); WSL2 should work as Linux does. There is
+no Docker file: the brief allows "a single documented command".
 
 ### The LLM
 
-**By default the LLM is a mock that sends nothing anywhere and answers nothing.** Rules fill
-the fields; the mock shows the gateway path. To use real models, set these in `.env`
-(any server that speaks the OpenAI chat API):
+**By default the LLM is a mock that sends nothing anywhere and answers nothing.** The rules
+fill the fields. To use real models, set these in `.env` (any server that speaks the OpenAI
+chat API):
 
 ```sh
 # A model on this machine (Splash, Ollama, vLLM, LM Studio). RESTRICTED documents use only this.
@@ -58,9 +71,9 @@ The service refuses to start if the "local" URL is not on this machine or a priv
 
 ## Use it
 
-The first start made `.env` with five random values: two secrets for encryption and three
-keys, sent as `X-API-Key`: viewer (upload, read), privileged (also restore originals), admin
-(erase). The commands below use `$VIEWER`, `$PRIVILEGED` and `$ADMIN`; set them from `.env` first:
+The first start made `.env` with five random values: two secrets for encryption and three keys,
+sent as `X-API-Key`. The **viewer** key can upload and read, the **privileged** key can also
+restore originals, and the **admin** key can erase. Set them from `.env` first:
 
 ```sh
 set -a; . ./.env; set +a
@@ -76,9 +89,8 @@ curl -H "X-API-Key: $VIEWER" -F file=@samples/bill_bescom.pdf localhost:8080/doc
 curl -H "X-API-Key: $VIEWER" localhost:8080/documents/hpk7bYdZrYCf8tZO5mz1_g
 ```
 
-Real reply from a run on 16 Dec 2026 **with the detector models**, on a fresh clone, for the
-synthetic `samples/bill_bescom.pdf`. Personal values are tokens, as the API returns them by
-default. Cut to a few fields (`…`); the real reply has 20 fields:
+This is a real reply from a run with the models on 16 Dec 2026, for the synthetic
+`samples/bill_bescom.pdf`, cut to a few of its 20 fields (`…`):
 
 ```json
 {
@@ -90,9 +102,7 @@ default. Cut to a few fields (`…`); the real reply has 20 fields:
     "board_name": {"value": "BESCOM", "confidence": 0.95, "source": "deterministic", "needs_review": false},
     "consumer_number": {"value": "<CONSUMER_NO_1>", "confidence": 0.95, "source": "deterministic", "needs_review": false},
     "consumer_name": {"value": "<PERSON_1>", "confidence": 0.95, "source": "deterministic", "needs_review": false},
-    "service_address": {"value": "<ADDRESS_1>", "confidence": 0.95, "source": "deterministic", "needs_review": false},
     "units_consumed": {"value": 104, "confidence": 0.95, "source": "deterministic", "needs_review": false},
-    "tariff_category": {"value": "LT-1", "confidence": 0.95, "source": "deterministic", "needs_review": false},
     "total_amount": {"value": "878.00", "confidence": 0.95, "source": "deterministic", "needs_review": false},
     "…": "…"
   },
@@ -110,10 +120,6 @@ default. Cut to a few fields (`…`); the real reply has 20 fields:
 }
 ```
 
-Without the detector models the same request gives the warning
-`{"code": "pii_detection_unavailable", "fields": []}` and `"pii_detection": "unavailable"` in the
-`clean` step.
-
 The rules found all 20 fields, so no LLM was asked.
 
 ```sh
@@ -123,148 +129,99 @@ curl -H "X-API-Key: $PRIVILEGED" "localhost:8080/documents/hpk7bYdZrYCf8tZO5mz1_
 
 # Erase one document, or every document holding an ID (DPDP right to erasure).
 curl -X DELETE -H "X-API-Key: $ADMIN" localhost:8080/documents/hpk7bYdZrYCf8tZO5mz1_g
-# {"erased":1}   (a later GET of it is 404 {"error":"not_found"}; a viewer key gets 403)
+# {"erased":1}
 curl -X POST -H "X-API-Key: $ADMIN" -H "Content-Type: application/json" \
      -d '{"kind":"PAN","value":"ABCDE1234F"}' localhost:8080/erasure-requests
 # {"erased":0}   (the number of documents erased)
 
-# Counts for monitoring (no key, no personal data; plain text, Prometheus format).
-curl localhost:8080/metrics
+curl localhost:8080/metrics     # counts only, no key needed, Prometheus format
 curl localhost:8080/health      # {"status":"ok"}
 ```
 
-Accepted files: PDF (digital and scanned), PNG/JPG, TIFF (every frame is a page, up to 30),
-DOCX, HTML (read as text; nothing is fetched or run), CSV, XLSX and JSON. The kind is decided
-from the file's bytes, not its name. Anything else is refused with `415 unsupported_type`.
+Accepted files: PDF (digital and scanned), PNG/JPG, TIFF, DOCX, HTML (read as text; nothing is
+fetched or run), CSV, XLSX and JSON. The kind is decided from the file's bytes, not its name.
+Anything else gets `415 unsupported_type`.
 
-What other documents become (all safe, none of them sent to an LLM unless cleaned first):
+### What confidence means
 
-- **Utility invoices other than electricity** (water, gas), **rental agreements**, and any
-  document whose words the keyword scores do not recognise: `UNKNOWN`, level `RESTRICTED`, no
-  fields. Nothing is guessed.
-- **Gift deeds** are read as `SALE_DEED` (same parties, property and boundaries; the price
-  field is flagged missing when the deed has none).
-- **An encumbrance certificate** is `UNKNOWN`, not a deed with wrong header values.
-- **Regional-language text only** (Tamil, Hindi): `UNKNOWN`, `RESTRICTED`, nothing read. OCR and
-  the keyword lists are English only; a bilingual bill with English labels works.
-- **A spreadsheet:** only the first sheet is read (the reply warns `other_sheets_ignored`); a
-  JSON file must be a list of records or one record; a text file is a one-column table only if
-  it has a one-word heading and short rows under it, so prose is not a table.
+`confidence` is how far to trust that a value was **read** right (`src/padpp/confidence.py`).
+A rule on digital text starts at 0.95. A rule on OCR text gets 0.90 × the OCR engine's word
+score. An LLM's answer is held at 0.7 or less. A failed check (units against meter readings,
+price in figures against words) multiplies it by 0.55. Below 0.6 a required field counts as
+missing and the LLM is asked for it. Below 0.75 it gets `needs_review`. So on a clean digital
+document most fields show 0.95: the rule matched and every check passed. `needs_review` can also
+be about privacy rather than reading. When the detectors did not run, a deed's boundary is
+withheld as `null` (keeping its 0.95), and is flagged because a name in it may have been missed.
+
+## Watch the gateway
+
+With the default mock nothing visible happens. The **demo LLM** is a mock that keeps each prompt
+it is sent:
+
+```sh
+PADPP_DEMO_LLM=1 uv run padpp
+curl -H "X-API-Key: $VIEWER" -F file=@samples/notice_circular.pdf localhost:8080/documents
+cat data/demo_llm_prompts.jsonl      # each prompt sent, after cleaning and the final scan
+sqlite3 -header -column data/padpp.db \
+  "SELECT at, document_id, model, zone, policy, outcome, substr(prompt_hash,1,12) AS hash FROM llm_calls"
+# 2026-12-16T06:27:12Z  B1X2tRWMN5Jcg-Y52yiKWw  demo  external  public_raw_text  not_found  1db2faa7f013
+```
+
+The notice is public, so once the detectors find nothing personal in it, its text goes out for a
+summary. The prompt file is emptied at each start: use the demo with the synthetic samples only
+(DESIGN.md §3). The audit table `llm_calls` has a row for every call, sent or blocked. It keeps
+the prompt's SHA-256 hash, never the prompt, and a blocked call has no hash at all.
+`samples/deed_injection.pdf` is warned `possible_injection` and never reaches the gateway. A bill
+whose fields the rules all find makes no call. The proof that no personal value reaches an LLM
+is the spy test `tests/integration/test_no_pii_reaches_llm.py`.
 
 ## Tests and evaluation
 
 ```sh
 uv run pytest -q                    # everything
 uv run pytest --requirements -q     # and a table of each requirement in docs/requirements.md
-uv run python -m evaluation.run --with-llm   # accuracy, PII recall, leaks, speed -> evaluation/REPORT.md
+uv run python -m evaluation.run --with-llm   # rewrites the committed evaluation/REPORT.md
 ```
 
-Many tests need the models in `models/`. Run `uv run padpp` once first to fetch them (stop it
-before running the tests: with the models loaded twice, a small machine runs out of memory). Tests
-that load a detector or OCR model directly are **skipped** with a reason when the model is
-missing. So are the acceptance and integration tests that send a document through the whole
-service: they **skip** (not fail) until the detector models are downloaded, and the skip reason
-says to run `uv run padpp` once (about 4.1 GB). A skipped requirement is never counted as met.
-The full suite with the models needs about 6 to 7 GB of RAM. `PADPP_MODELS_FOLDER` points the
-tests at another models folder. Results, all measured on Nish's Mac (48 GB) on 16 Dec 2026, on
-the final commit (`main`, after the tag `submission`):
+Many tests need the models. Run `uv run padpp` once to fetch them, then stop it before the
+tests: with the models loaded twice, a small machine runs out of memory. Without the detector
+models, the tests that need them **skip** with a reason, and a skipped requirement is never
+counted as met. `PADPP_MODELS_FOLDER` points the tests at another models folder.
 
-| What | Result | Where |
-|---|---|---|
-| Test suite, with the models | **3,472 passed**, 0 failed, 1 skipped, 1 expected failure (`xfail`: the BESCOM tariff limit, DESIGN.md section 7) | `uv run pytest -q` |
-| Test suite, without the detector models (OCR models only) | **3,170 passed**, 0 failed, 304 skipped (3 min 15 s). Every test that needs a detector model skips, with its reason | `PADPP_MODELS_FOLDER=<folder with only the OCR files> uv run pytest -q` |
-| Requirements met by tests | **53 of 61** with the models. The other 8: DOC-1 to DOC-6 (documents, checked by review, not by a test), PII-6 (image redaction, a bonus, not built) and GW-4, which the table shows as "NOT CHECKED" only because the strict-`xfail` tariff test carries the GW-4 tag; GW-4's own three tests pass | `uv run pytest --requirements -q`, docs/requirements.md |
-| Field accuracy, seeds 101-110 (80 synthetic documents) and the held-out bill | **97.3%** with rules only (1,817 of 1,867 fields), **97.4%** with Qwen on Splash (1,819 of 1,867). The 80 synthetic documents alone: 97.6% (1,805 of 1,850), identical in both runs. Type right in 81 of 81 | evaluation/REPORT.md |
-| The held-out bill (a layout the rules never saw, made by an independent agent, `samples/heldout/`) | **12 of 17** fields with rules only, **14 of 17** with the LLM | evaluation/REPORT.md |
-| Notice summaries | 10 of 10 notices summarised by the LLM, each sent as public raw text after the detectors found nothing personal | evaluation/REPORT.md |
-| Finding personal data, same 81 documents | Recall **99.97%** (3,487 of 3,488 values; one PAN missed). Precision 95.7% for PERSON, ADDRESS, AADHAAR, PAN, PHONE and EMAIL together (2,853 of 2,980 hidden values, the sum of those rows of the table in REPORT.md), 85.6% over every kind (3,837 of 4,484; the catch-all NUMBER and CODE kinds over-hide). Matching is lenient: a hidden piece of four or more characters inside a value counts it as caught. About half of the values are spreadsheet cells | evaluation/REPORT.md |
-| Personal values in prompts sent | **0** documents, of **12** documents whose prompt was sent (0 blocked). The real proof is the spy test in tests/integration/test_no_pii_reaches_llm.py | evaluation/REPORT.md |
-| LLM size | 511 tokens in and 289 out per call sent (12 calls in 81 documents) | evaluation/REPORT.md |
-| Time per document (median, rules only) | 1.4 s (notice) to 1.5 s (digital bill), 1.7 s (held-out bill), 2.4 s (scanned bill), 3.7 s (3-page deed), 5.2 s (spreadsheet), 10.3 s (5-page scanned deed) | evaluation/REPORT.md |
-| PII detector choice (160 texts, 6,422 values) | GLiNER + Chitragupta + ID rules missed 6.2% of values (names 98.9% hidden, IDs 97.6%, **addresses only 63.8%**), wrongly hid 4.2% of other words | benchmarks/results/pii_detectors.md (run 15 Dec 2026) |
-| OCR engine choice (60 documents) | RapidOCR read 98.4% of values after clean-up, 0.66 s per page | benchmarks/results/ocr_engines.md |
+**Linux:** a reviewer on Linux (4 cores, 15 GB, CUDA build of torch) saw 14 PDF-bomb and sandbox
+tests fail. Each refusal was right, but the memory measured was about 1.1 GB against limits of
+200 to 300 MB. Those limits were tuned on macOS. The tests now measure only the memory reading
+adds, not the libraries' own size, but I have not checked this on Linux.
 
-**Read the accuracy with care.** The 80 synthetic documents come from the same generator the
-rules were written for (new seeds, same templates). 97% says the rules read these layouts; it
-does not say how they do on a real bill from another printer. The one bill from another maker
-(the held-out bill) is one document: rules got 12 of its 17 fields, and the LLM two more. It is
-a first look, not a measure. The benchmark's address figure (63.8%, on harder, varied texts) is
-the more honest guide to addresses than the evaluation's 100%.
-
-**The LLM helps a little.** The evaluation was run twice, rules only and with Qwen4-35B-A3B
-(Q6_K) on Splash. The synthetic documents score the same, because the rules fill almost every
-field. The LLM fills the notices' summaries (10 of 10, each sent as the public text it is) and
-two more fields of the held-out bill (12 to 14 of 17), and found nothing for one deed.
-
-## After the submission tag
-
-The tag `submission` (commit `0a72302`) is what was handed in. These changes came after it. The
-exact list is `git log submission..main --oneline`.
-
-- **IDs:** an ID written with any dash, a soft hyphen or an invisible break between its parts
-  (en dash, Unicode hyphen, minus, zero-width space) is now caught by the detector, the safety
-  net and the last scan. Before, it passed all three.
-- **Look-alikes:** hidden instructions are seen through look-alike letters (Cyrillic or Greek),
-  an invisible join between words, and more wordings.
-- **Short addresses:** the street of a three-part address, or of a two-part one with a door
-  number, is looked for again in the last scan.
-- **One person, one token:** the same person written with and without a title ("Thiru.") gets
-  one token (PII-3).
-- **Notices:** a notice's title and issuing authority hide a person's name when the detectors
-  find one; its reference number is shown, not hidden by a detector's guess. A law cited by
-  number and year, even split by a line break, is no longer hidden or blocked, so the 10 notice
-  summaries are sent as public text and are no longer lost to the last scan.
-- **Free text:** when the detectors did not run, a deed's boundary text is shown as null, as a
-  table's text already was.
-- **Classification:** an encumbrance certificate is no longer read as a sale deed.
-- **Formats:** HTML and multi-page TIFF are read. A top-level JSON object is read as one row.
-  A workbook with more than one sheet warns `other_sheets_ignored`. Prose with no comma is not
-  a CSV.
-- **Spreadsheets:** dates and amounts in a typed column are no longer hidden as unexplained
-  numbers; a long number or an ID in the column still is.
-- **Evaluation:** the notice-summary scoring artifact is fixed (10 of 10 were wrongly marked
-  wrong); amounts in the held-out truth are read as Decimals (it scored 8 of 17 for what is
-  12 of 17); tokens are per call sent; the held-out bill is added; REPORT.md was run again.
-- **Tests:** the storage leak check reads text runs, so a chance match inside encrypted bytes no
-  longer fails it; tests that need the detector models skip with a reason without them.
-
-Of the 9 tests that failed on the submission commit, none fails now. Four had come from known,
-fail-safe limits (DESIGN.md section 7), now asked about a field the final scan does not block;
-the BESCOM tariff has its own strict `xfail` test. One was a real fault (PII-3, above). Three
-were bugs in the tests themselves, and the flaky storage check is fixed.
+On my Mac (48 GB), 16 Dec 2026, on `main`: **3,482 tests passed**, none failed; field accuracy
+97.3% (rules only) on 81 documents; personal-data recall 99.97%; 0 personal values in 12 prompts
+sent. The full results, and why to read them with care (the synthetic documents come from the
+generator the rules were written for), are in [SUBMISSION.md](SUBMISSION.md) and
+[evaluation/REPORT.md](evaluation/REPORT.md).
 
 ## Assumptions
 
 - Two bill layouts (BESCOM, TANGEDCO). Another board is a file in `config/boards/`.
-- English documents; other languages are a file in `config/languages/`. A document in a regional
-  language alone is `UNKNOWN` and `RESTRICTED`: nothing is read, nothing is sent.
+- English documents. Another language is a file in `config/languages/`. A document only in a
+  regional language is `UNKNOWN` and `RESTRICTED`: nothing is read, nothing is sent.
 - A deed is always RESTRICTED: only a local model may see it, and only cleaned.
 - A public notice may go out as written only after the detectors find nothing personal in it.
+- Documents the keyword scores don't recognise (rental agreements, water or gas invoices, an
+  encumbrance certificate) are `UNKNOWN` and `RESTRICTED`, with no fields. Nothing is guessed.
+  A gift deed is read as a sale deed.
 
 ## Known limitations
 
-- Accuracy is measured on synthetic documents from the generator the rules were written for,
-  and on one held-out bill. Addresses are the weakest kind on varied text (63.8% in the detector
-  benchmark). A scanned deed's buyer addresses are wrong in 8 of 10 documents.
-- The local LLM path ran, but on 12 documents only, 10 of them notice summaries; its effect on
-  accuracy elsewhere is small and not well measured.
-- A personal column of a spreadsheet follows `config/redaction.yaml` for its kind (a token, a
-  mask or nothing), and `?rehydrate=true` brings the cells back from the vault (an Aadhaar only as
-  its last four digits). A spreadsheet's other cells keep their words only when the detectors ran;
-  without them text cells are blanked.
-- A spreadsheet reads its first sheet only; a JSON file must be a list of records or one record.
-- Rental agreements, utility invoices other than electricity, and regional-language-only text
-  are `UNKNOWN` and read no fields. A scanned page is read with English OCR only. The injection
-  phrase list is English only.
-- A PAN spelled with a space between every character, an email written with [at] and [dot], and
-  an ID written in words pass every layer and the last scan (DESIGN.md section 3).
-- Notices written in other wordings can lose their reference number or issuing authority (for
-  example "G.O.(Ms) No." or a commission as the authority). Two boundary sides printed on one
-  line are read as one.
-- The BESCOM tariff limit and other fail-safe limits are in DESIGN.md section 7.
-- Image-level redaction of scans (a bonus item) is not built.
-- The injection guard is a phrase list. Other guards back it up (see DESIGN.md).
-- Classification is by keywords. A document it is unsure of is UNKNOWN, which is never sent to
-  an LLM.
-- There is no native Anthropic provider; any OpenAI-compatible server works.
-- SQLite and local files: fine for one machine. DESIGN.md says what changes for scale.
+- Accuracy is measured on synthetic documents and one held-out bill (12 of 17 fields, rules only).
+  Addresses are the weakest kind on varied text (63.8% hidden in the detector benchmark).
+- A deed hides more than the brief marks sensitive (price, fees, places, the area's unit), on
+  purpose (DESIGN.md §6).
+- Some unusual ID spellings pass every layer: a PAN with spaces between letters, an email with
+  [at] and [dot], an ID in words (DESIGN.md §3). The injection guard is a phrase list, backed by
+  other guards.
+- One spreadsheet sheet; English OCR only; no image-level redaction (a bonus); no native
+  Anthropic provider (any OpenAI-compatible server works); SQLite and local files, for one machine.
+- The full list, with the fail-safe cases, is in DESIGN.md §7.
+
+The tag `submission` is what was handed in. Fixes made after it are on `main`
+(`git log submission..main`), and SUBMISSION.md lists them.

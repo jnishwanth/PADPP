@@ -47,9 +47,9 @@ def test_a_small_pdf_that_holds_far_too_much__quickly_and_cheaply(name, make):
     run = subprocess.run(
         [sys.executable, "-c", _CHILD, str(CONFIG)], input=data, capture_output=True, check=True
     )
-    code, seconds, peak = run.stdout.decode().split()
+    code, seconds, grown = run.stdout.decode().split()
     # ru_maxrss is in bytes on macOS and in kilobytes on Linux.
-    megabytes = float(peak) / (1e6 if sys.platform == "darwin" else 1e3)
+    megabytes = float(grown) / (1e6 if sys.platform == "darwin" else 1e3)
     assert (code, float(seconds) < 2, megabytes < 300) == ("too_large", True, True), name
 
 

@@ -44,6 +44,8 @@ FIELDS = frozenset(
         "count",
         "kind",
         "port",
+        "source",
+        "effect",
     }
 )
 LEVELS = frozenset({"debug", "info", "warning", "error"})

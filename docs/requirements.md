@@ -1,6 +1,6 @@
 # Requirements and how each one is proved
 
-This list is our definition of done. It covers sections 4 to 7 of the brief. Each row whose last column is a number has at least one test in `tests/acceptance/` tagged with its ID (`@req("ID")`). The number is the step of the build the row was finished in. It is a leftover of the plan that was used to build the service, and that plan is no longer in the repository; `tests/plugin.py` still reads it, to know which rows need a test. "Bonus" means no test. Run `uv run pytest --requirements` for the current status.
+This list is my definition of done. It covers sections 4 to 7 of the brief. Each row whose last column is a number has at least one test in `tests/acceptance/` tagged with its ID (`@req("ID")`). "Bonus" means no test. The number itself is only bookkeeping: the step of my working plan the row was finished in. That plan is not in the repository, but the test plugin (`tests/plugin.py`) uses the column to know which rows need a test, so it stays. Run `uv run pytest --requirements` for the current status.
 
 The tests use the service from outside, as a user would. **LLM spies** are stand-in LLMs, one local and one external, that record everything sent to them.
 
