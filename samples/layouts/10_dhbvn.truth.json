@@ -1,0 +1,56 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "DHBVN",
+    "state": "Haryana",
+    "consumer_number": "0000 913562",
+    "consumer_name": "Satbir Singh Dahiya",
+    "service_address": "H. No. 1182, Sector 14, Hisar, Haryana 125001",
+    "billing_period_start": "2026-10-18",
+    "billing_period_end": "2026-11-17",
+    "bill_date": "2026-11-20",
+    "due_date": "2026-12-04",
+    "units_consumed": 183,
+    "previous_reading": 5207,
+    "current_reading": 5390,
+    "tariff_category": "Domestic Supply (DS)",
+    "fixed_charges": 100.0,
+    "energy_charges": 573.25,
+    "taxes": 109.35,
+    "total_amount": 838.35
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Satbir Singh Dahiya"
+    ],
+    [
+      "ADDRESS",
+      "H. No. 1182, Sector 14, Hisar, Haryana 125001"
+    ],
+    [
+      "PINCODE",
+      "125001"
+    ],
+    [
+      "CONSUMER_NO",
+      "0000 913562"
+    ],
+    [
+      "METER_NO",
+      "ZZ3365820"
+    ],
+    [
+      "PHONE",
+      "90000 00039"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00129",
+    "0000-2914-7781",
+    "ZZZZ0000156",
+    "0000 9017 3320",
+    "Vidyut Sadan, Plot C-16, Sector 6, Panchkula - 134109",
+    "Hisar City Sub-Division"
+  ]
+}

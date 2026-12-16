@@ -1,0 +1,58 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "Torrent Power",
+    "state": "Gujarat",
+    "consumer_number": "00098145203",
+    "consumer_name": "Hiteshbhai Jayantilal Parmar",
+    "service_address": "B-304, Madhav Residency, Satellite Road, Ahmedabad 380015",
+    "billing_period_start": "2026-10-10",
+    "billing_period_end": "2026-11-09",
+    "bill_date": "2026-11-13",
+    "due_date": "2026-11-28",
+    "units_consumed": 276,
+    "previous_reading": 15204,
+    "current_reading": 15480,
+    "tariff_category": "RGP (Residential)",
+    "fixed_charges": 95.0,
+    "energy_charges": 1137.7,
+    "taxes": 230.45,
+    "total_amount": 1766.75
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Hiteshbhai Jayantilal Parmar"
+    ],
+    [
+      "ADDRESS",
+      "B-304, Madhav Residency, Satellite Road, Ahmedabad 380015"
+    ],
+    [
+      "PINCODE",
+      "380015"
+    ],
+    [
+      "CONSUMER_NO",
+      "00098145203"
+    ],
+    [
+      "METER_NO",
+      "ZZ4012689"
+    ],
+    [
+      "EMAIL",
+      "hitesh.parmar@example.com"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00107",
+    "24AABDT2718R1Z4",
+    "0026-0911-45521",
+    "ZZZZ0000871",
+    "0000 6204 1177",
+    "care@torrentpower.example.com",
+    "Torrent House, Off Ashram Road, Ahmedabad - 380009, Gujarat",
+    "Satellite Zone Office"
+  ]
+}

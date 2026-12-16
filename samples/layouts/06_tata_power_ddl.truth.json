@@ -1,0 +1,59 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "Tata Power-DDL",
+    "state": "Delhi",
+    "consumer_number": "000234187",
+    "consumer_name": "Shalini Bhandari",
+    "service_address": "B-27, Pocket 4, Sector 11, Rohini, Delhi - 110085",
+    "billing_period_start": "2026-10-03",
+    "billing_period_end": "2026-11-02",
+    "bill_date": "2026-11-05",
+    "due_date": "2026-11-20",
+    "units_consumed": 367,
+    "previous_reading": 31620,
+    "current_reading": 31987,
+    "tariff_category": "Domestic (DS)",
+    "fixed_charges": 120.0,
+    "energy_charges": 1351.5,
+    "taxes": 83.99,
+    "total_amount": 1763.87
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Shalini Bhandari"
+    ],
+    [
+      "ADDRESS",
+      "B-27, Pocket 4, Sector 11, Rohini, Delhi - 110085"
+    ],
+    [
+      "PINCODE",
+      "110085"
+    ],
+    [
+      "CONSUMER_NO",
+      "000234187"
+    ],
+    [
+      "METER_NO",
+      "ZZ6150938"
+    ],
+    [
+      "PHONE",
+      "90000 00023"
+    ],
+    [
+      "EMAIL",
+      "shalini.bhandari@example.com"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00085",
+    "07AABDT8642P1Z5",
+    "ZZZZ0000790",
+    "0000 1188 4472",
+    "NDPL House, Hudson Lines, Kingsway Camp, Delhi - 110009"
+  ]
+}

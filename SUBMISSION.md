@@ -37,8 +37,13 @@ I measured these on my Mac (48 GB), with the models, on 16 Dec 2026.
   1,850) and the held-out bill. The document type was right in 81 of 81. The weakest was the
   5-page scanned deed (92.5%). The synthetic documents come from the same generator the rules
   were written for. So this measures the rules on layouts they know, not on real documents.
-  The held-out bill (made by an independent agent, a layout the rules never saw) scores 12 of 17
-  with rules only and 14 of 17 with the LLM. It is one bill: a first look, not a measure.
+  The held-out bill (made by an independent agent, a layout the rules never saw) scored 12 of 17
+  with rules only and 14 of 17 with the LLM when REPORT.md was made; it now scores 14 of 17 with
+  rules only (below).
+- **Bills in layouts the rules never saw** (`samples/layouts/`, ten boards, made by an agent that
+  never saw the code, split into dev and test before they existed). Rules only, same scorer before
+  and after: the test set went from 56 to **72 of 102 fields (55% to 71%)**, the held-out bill from
+  12 to 14 of 17; fixes came from the dev bills only. REPORT.md predates this.
 - **Classifying documents it was never tuned on:** 17 of 20 (`samples/unseen/`, written by an
   agent that saw only the brief, never the code or the keyword lists). Bills from six other
   boards: 4 of 6. Sale deeds in four state styles and a gift deed: 5 of 5. Rental agreement,
@@ -139,8 +144,8 @@ Some bugs were found and fixed late, each with a test:
 
 - A benchmark of the local LLM (Splash) filling gaps. It was asked 12 times, mostly for notice
   summaries, so its effect on harder documents is still unmeasured.
-- More than one held-out bill. One was made by an independent agent after the tag
-  (samples/heldout/); one is a first look, not a measure.
+- A with-LLM measure on the new layouts (`samples/layouts/`). The rules alone get 71% of their
+  fields; the LLM is asked for the rest but was not run on them.
 - Fixes for the known limits below.
 - Image-level redaction of scans (a bonus).
 - Docker. The service runs with one command, `uv run padpp`.

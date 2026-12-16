@@ -1,0 +1,54 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "MSEDCL",
+    "state": "Maharashtra",
+    "consumer_number": "001204587631",
+    "consumer_name": "Vasant Dhondiba Pawar",
+    "service_address": "Flat 12, Shreeram Apartments, Karve Road, Kothrud, Pune - 411038",
+    "billing_period_start": "2026-10-14",
+    "billing_period_end": "2026-11-13",
+    "bill_date": "2026-11-16",
+    "due_date": "2026-11-30",
+    "units_consumed": 286,
+    "previous_reading": 11482,
+    "current_reading": 11768,
+    "tariff_category": "LT I Residential",
+    "fixed_charges": 128.0,
+    "energy_charges": 2384.94,
+    "taxes": 476.2,
+    "total_amount": 3452.46
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Vasant Dhondiba Pawar"
+    ],
+    [
+      "ADDRESS",
+      "Flat 12, Shreeram Apartments, Karve Road, Kothrud, Pune - 411038"
+    ],
+    [
+      "PINCODE",
+      "411038"
+    ],
+    [
+      "CONSUMER_NO",
+      "001204587631"
+    ],
+    [
+      "METER_NO",
+      "ZZ3318264"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00031",
+    "27AAADM1234E1Z7",
+    "0026-1103-98712",
+    "ZZZZ0000412",
+    "0000 7716 2034",
+    "Prakashgad, Bandra (East), Mumbai - 400051",
+    "Kothrud Sub-Division, Pune",
+    "4128"
+  ]
+}

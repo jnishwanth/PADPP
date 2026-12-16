@@ -1,0 +1,51 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "WBSEDCL",
+    "state": "West Bengal",
+    "consumer_number": "00123456789",
+    "consumer_name": "Ashim Kumar Dutta",
+    "service_address": "Ward No. 6, Sriniketan Road, Bolpur, Birbhum, West Bengal - 731204",
+    "billing_period_start": "2026-10-09",
+    "billing_period_end": "2026-11-08",
+    "bill_date": "2026-11-14",
+    "due_date": "2026-11-29",
+    "units_consumed": 134,
+    "previous_reading": 8875,
+    "current_reading": 9009,
+    "tariff_category": "Domestic (Rural)",
+    "fixed_charges": 58.0,
+    "energy_charges": 715.8,
+    "taxes": 48.78,
+    "total_amount": 861.7
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Ashim Kumar Dutta"
+    ],
+    [
+      "ADDRESS",
+      "Ward No. 6, Sriniketan Road, Bolpur, Birbhum, West Bengal - 731204"
+    ],
+    [
+      "PINCODE",
+      "731204"
+    ],
+    [
+      "CONSUMER_NO",
+      "00123456789"
+    ],
+    [
+      "METER_NO",
+      "ZZ2285601"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00074",
+    "ZZZZ0000638",
+    "0000 3391 5502",
+    "Vidyut Bhavan, Bidhannagar, Kolkata - 700091",
+    "Bolpur Customer Care Centre"
+  ]
+}

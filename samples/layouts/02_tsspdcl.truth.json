@@ -1,0 +1,51 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "TSSPDCL",
+    "state": "Telangana",
+    "consumer_number": "0000 561203",
+    "consumer_name": "Kothapalli Srinivas Rao",
+    "service_address": "H.No. 4-17/3, Road No. 5, KPHB Colony, Kukatpally, Hyderabad - 500072",
+    "billing_period_start": "2026-10-09",
+    "billing_period_end": "2026-11-08",
+    "bill_date": "2026-11-12",
+    "due_date": "2026-11-27",
+    "units_consumed": 312,
+    "previous_reading": 48215,
+    "current_reading": 48527,
+    "tariff_category": "LT-I (A) Domestic",
+    "fixed_charges": 50.0,
+    "energy_charges": 1060.6,
+    "taxes": 75.92,
+    "total_amount": 1341.32
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Kothapalli Srinivas Rao"
+    ],
+    [
+      "ADDRESS",
+      "H.No. 4-17/3, Road No. 5, KPHB Colony, Kukatpally, Hyderabad - 500072"
+    ],
+    [
+      "PINCODE",
+      "500072"
+    ],
+    [
+      "CONSUMER_NO",
+      "0000 561203"
+    ],
+    [
+      "METER_NO",
+      "ZZ7720415"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00045",
+    "36AABDT5678K1Z3",
+    "customercare@tsspdcl.example.com",
+    "Corporate Office, Mint Compound, Hyderabad - 500063",
+    "ERO 112 - Kukatpally"
+  ]
+}

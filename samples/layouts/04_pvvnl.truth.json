@@ -1,0 +1,50 @@
+{
+  "doc_type": "EB_BILL",
+  "fields": {
+    "board_name": "PVVNL",
+    "state": "Uttar Pradesh",
+    "consumer_number": "0000284519",
+    "consumer_name": "Omprakash Tripathi",
+    "service_address": "House No. 118, Shastri Nagar, Meerut, 250003",
+    "billing_period_start": "2026-10-05",
+    "billing_period_end": "2026-11-04",
+    "bill_date": "2026-11-07",
+    "due_date": "2026-11-21",
+    "units_consumed": 247,
+    "previous_reading": 33906,
+    "current_reading": 34153,
+    "tariff_category": "LMV-1 Domestic Light, Fan & Power",
+    "fixed_charges": 110.0,
+    "energy_charges": 1407.0,
+    "taxes": 80.42,
+    "total_amount": 1688.81
+  },
+  "pii": [
+    [
+      "PERSON",
+      "Omprakash Tripathi"
+    ],
+    [
+      "ADDRESS",
+      "House No. 118, Shastri Nagar, Meerut, 250003"
+    ],
+    [
+      "PINCODE",
+      "250003"
+    ],
+    [
+      "CONSUMER_NO",
+      "0000284519"
+    ],
+    [
+      "METER_NO",
+      "ZZ9041772"
+    ]
+  ],
+  "lookalikes": [
+    "90000 00063",
+    "09AABDP1357M1Z9",
+    "0000-5527-0034",
+    "Urja Bhawan, Victoria Park, Meerut - 250001"
+  ]
+}
