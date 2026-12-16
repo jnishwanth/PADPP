@@ -10,6 +10,7 @@ import yaml
 from padpp.models import Page, RawDocument
 from padpp.readers.base import OcrEngine, PdfReader, ReadError
 from padpp.readers.docx import read_docx
+from padpp.readers.html import read_html
 from padpp.readers.layout import build_page
 from padpp.readers.limits import Limits
 from padpp.readers.ocr import read_scan_page
@@ -79,14 +80,18 @@ def read_document(
         return _read_pdf(data, tools, sleep)
     if kind == "docx":
         return read_docx(data, tools.limits.max_unpacked_bytes)
+    if kind == "html":
+        # No more text than the pages of a PDF may hold.
+        return read_html(data, tools.limits.max_pages * tools.limits.max_page_chars)
     if kind == "zip":
         raise ReadError("damaged_file")
     if kind in ("csv", "xlsx", "json"):
         return RawDocument(
             [], read_table(data, kind, max_unpacked_bytes=tools.limits.max_unpacked_bytes)
         )
-    if kind in ("png", "jpg") and tools.ocr_engine is not None:
-        return RawDocument(_ocr(render_pages(data, kind, tools.limits), [1], tools, sleep))
+    if kind in ("png", "jpg", "tiff") and tools.ocr_engine is not None:
+        drawn = render_pages(data, kind, tools.limits)  # a picture is one page, a TIFF has many
+        return RawDocument(_ocr(drawn, list(range(1, len(drawn) + 1)), tools, sleep))
     raise ReadError("unsupported_type")
 
 

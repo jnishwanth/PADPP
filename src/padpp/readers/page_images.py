@@ -65,7 +65,8 @@ def render_pages(
     data: bytes, kind: str, limits: Limits, only: list[int] | None = None
 ) -> list[Rendered]:
     """The pages of a PDF (`kind` "pdf"; `only` lists the page indexes to draw, from 0) or the
-    one page of a picture (anything else), or ReadError."""
+    pages of a TIFF (`kind` "tiff": every frame is a page), or the one page of any other picture,
+    or ReadError."""
     silence_pdf_loggers()
     context = multiprocessing.get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
@@ -75,7 +76,7 @@ def render_pages(
     child.start()
     sender.close()  # the parent's copy, so that a dead child shows as a closed pipe
     try:
-        expected = 1 if kind != "pdf" else None if only is None else len(only)
+        expected = 1 if kind not in ("pdf", "tiff") else None if only is None else len(only)
         return _collect(Watch(child, limits), receiver, limits, expected)
     finally:
         kill(child)
@@ -132,7 +133,12 @@ def _work(
     silence_this_process()
     limit_the_child(parent, limits)
     try:
-        pages = _pdf_pages(data, limits, only) if kind == "pdf" else [_picture(data, limits)]
+        if kind == "pdf":
+            pages = _pdf_pages(data, limits, only)
+        elif kind == "tiff":
+            pages = _tiff_pages(data, limits)
+        else:
+            pages = [_picture(data, limits)]
         for image in pages:
             height, width = image.shape
             pipe.send_bytes(_PAGE + _SIZE.pack(width, height) + zlib.compress(image.tobytes(), 1))
@@ -176,6 +182,38 @@ def _picture(data: bytes, limits: Limits) -> np.ndarray:
     if width * height > limits.max_page_pixels:
         raise ReadError("too_large")
     picture.seek(0)  # the first picture of a file that holds several
+    return _flat(picture)
+
+
+def _tiff_pages(data: bytes, limits: Limits):
+    """Each frame of a TIFF as grey dots, one at a time so that only one is in memory. The count
+    is checked first, reading only the frames' headers, and each frame's size before it is
+    unpacked."""
+    from PIL import Image
+
+    Image.MAX_IMAGE_PIXELS = None
+    picture = Image.open(io.BytesIO(data))
+    count = 1
+    while count <= limits.max_pages:  # one more than the limit is enough to know it is too many
+        try:
+            picture.seek(count)
+        except EOFError:
+            break
+        count += 1
+    if count > limits.max_pages:
+        raise ReadError("too_many_pages")
+    for index in range(count):
+        picture.seek(index)
+        width, height = picture.size
+        if width * height > limits.max_page_pixels:
+            raise ReadError("too_large")
+        yield _flat(picture)
+
+
+def _flat(picture) -> np.ndarray:
+    """The picture (or the frame now showing) as rows of 8-bit grey."""
+    from PIL import Image
+
     if "A" in picture.getbands() or "transparency" in picture.info:
         # A cut-out picture has no colour where it is clear, which would read as black.
         picture = picture.convert("RGBA")

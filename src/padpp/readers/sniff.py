@@ -15,10 +15,14 @@ _DELIMITERS = ",;\t|"
 _ROWS_CHECKED = 20
 # A one-column file has no delimiter to go by, so its lines must at least be short, like cells.
 _ONE_COLUMN_LINE = 200
+# A heading is a single word, such as "Notes" or "customer_name".
+_HEADING = 40
+# A table has a heading and at least two rows under it.
+_MIN_ROWS = 3
 
 
 def sniff(data: bytes) -> str | None:
-    """pdf, docx, xlsx, csv, json, png or jpg. None when it is none of these.
+    """pdf, docx, xlsx, csv, json, html, png, jpg or tiff. None when it is none of these.
 
     "zip" means the file begins like a Word or Excel file but cannot be opened as a zip.
     """
@@ -30,6 +34,8 @@ def sniff(data: bytes) -> str | None:
         return "png"
     if data.startswith(b"\xff\xd8\xff"):
         return "jpg"
+    if data.startswith((b"II*\x00", b"MM\x00*")):
+        return "tiff"
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -39,6 +45,8 @@ def sniff(data: bytes) -> str | None:
         return None
     if _is_json(text):
         return "json"
+    if _is_web_page(text):
+        return "html"  # never a table, however few commas it has
     if _is_csv(text):
         return "csv"
     return None
@@ -65,10 +73,18 @@ def _is_json(text: str) -> bool:
         return False
 
 
+def _is_web_page(text: str) -> bool:
+    start = text.lstrip().lower()  # utf-8-sig has already taken off a byte order mark
+    return start.startswith(("<!doctype", "<html"))
+
+
 def _is_csv(text: str) -> bool:
     """At least two lines, with the same number of fields, and more than one, in every line
-    of the first few. A sentence with commas in it fails the first test. A file with no
-    delimiter anywhere is one column if every line is short."""
+    of the first few. A sentence with commas in it fails the first test.
+
+    A file with no delimiter anywhere is a one-column table only when it looks like one: a
+    heading of a single word and at least two short lines under it. Prose with no comma in it
+    is not a table."""
     lines = [line for line in text.splitlines()[:_ROWS_CHECKED] if line.strip()]
     if len(lines) < 2:
         return False
@@ -79,6 +95,13 @@ def _is_csv(text: str) -> bool:
             continue
         if len(counts) == 1 and counts.pop() > 1:
             return True
-    return all(
-        len(line) <= _ONE_COLUMN_LINE and not any(d in line for d in _DELIMITERS) for line in lines
-    )
+    return _is_one_column(lines)
+
+
+def _is_one_column(lines: list[str]) -> bool:
+    if len(lines) < _MIN_ROWS:
+        return False
+    if any(len(line) > _ONE_COLUMN_LINE or any(d in line for d in _DELIMITERS) for line in lines):
+        return False
+    heading = lines[0].strip()
+    return len(heading) <= _HEADING and len(heading.split()) == 1 and heading[-1] not in ".:!?"

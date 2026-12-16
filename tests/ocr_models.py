@@ -11,7 +11,7 @@ from padpp.readers.ocr_models import OCR_MODELS
 from tests.plugin import REPO
 
 MODELS = Path(os.environ.get("PADPP_MODELS_FOLDER", REPO / "models"))
-_PICTURES = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")
+_PICTURES = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"II*\x00", b"MM\x00*")
 
 
 def have_ocr_models() -> bool:
