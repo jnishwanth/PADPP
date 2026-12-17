@@ -1,0 +1,41 @@
+# Lint and the fast tests on every push. The fast tests skip what needs the NER models, and no
+# model is downloaded here, so a model-dependent test skips with its reason (README, "Tests").
+# The full run with the models stays a manual one: `uv run pytest`.
+name: checks
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - run: uvx ruff@0.17.7 check .
+      - run: uvx ruff@0.17.7 format --check .
+
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux is where the service would run; macOS is where it was built and measured.
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest --fast -n auto -q
