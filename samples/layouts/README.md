@@ -17,7 +17,10 @@ second time after one more change found by code review (the state is now read fr
 address before the letterhead); the numbers did not move.
 
 **Run it:** `uv run python -m evaluation.layouts` (needs the models; rules only). It prints every
-field for the dev bills and only totals for the test bills and the held-out bill.
+field for the dev bills and only totals for the test bills and the held-out bill. With
+`--with-llm` it runs the bills a second time with the local model in `PADPP_LOCAL_LLM_URL` and
+`PADPP_LOCAL_LLM_MODEL`, which is asked for the fields the rules missed, and prints the worst
+share of personal values readable in any prompt (0 is the only pass).
 
 **Results** (rules only, the same scorer before and after):
 
