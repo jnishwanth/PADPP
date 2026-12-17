@@ -95,6 +95,13 @@ def test_a_long_value_is_found_even_inside_other_words():
         ("ABCDE 1O34 F", Kind.PAN),
         ("ABCDE 1OSB F", None),  # three letters for digits is too many to call it a PAN
         ("29ABCDE1234F1Z5", Kind.PAN),  # a GSTIN holds a PAN
+        ("A B C D E 1 2 3 4 F", Kind.PAN),  # one to a box, as on a form
+        ("a-b-c-d-e-1-o-3-4-f", Kind.PAN),
+        ("ABCDE 1 2 3 4 F", Kind.PAN),  # some groups whole, some one to a box
+        ("A B C D E 1234 F", Kind.PAN),
+        ("A\tB\tC\tD\tE\t1\t2\t3\t4\tF", Kind.PAN),  # a form's boxes read as tabs
+        ("A    B    C    D    E    1    2    3    4    F", Kind.PAN),  # or as wide gaps
+        ("A B C D E 1 O S B F", None),
         ("98765 43210", Kind.PHONE),
         ("+91 98765-43210", Kind.PHONE),
         ("9876S43210", Kind.PHONE),  # S for 5
@@ -119,6 +126,8 @@ def test_id_shapes_are_found_loosely(shape, kind):
         "Bills of 2026",
         "XXXX-XXXX-1094",
         "<PERSON_1> and <AADHAAR_2>",
+        "Grade A B C D E, rows 1 2 3 4",  # single letters and digits, but not a PAN in order
+        "I am a b c 1234 x",
     ],
 )
 def test_ordinary_words_and_numbers_are_not_id_shapes(words):

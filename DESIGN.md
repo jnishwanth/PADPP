@@ -93,14 +93,15 @@ folder in `doctypes/` with its fields, rules and floor sensitivity, plus keyword
 
 Residual risk: a short, unusual ID that no layer recognises and that has fewer than six digits can
 pass. So can some unusual spellings of an ID that neither the detectors nor the final scan
-recognise: a PAN with a space between every character ("A B C D E 1 2 3 4 F"), an email written
-with [at] and [dot], an account number printed in two-digit groups, and an Aadhaar or phone number
-written out in words. Every Aadhaar spelling I tried was caught by the detector, the safety net
-and the final scan: groups of 4-4-4 or none, line breaks, digit by digit, Devanagari and
+recognise: an email written with [at] and [dot], an account number printed in two-digit groups,
+an Aadhaar or phone number written out in words, and a PAN split by commas or bars. A PAN
+spaced one character to a box, whole or in part ("A B C D E 1 2 3 4 F", "ABCDE 1 2 3 4 F",
+with spaces or tabs), is missed by the detectors, but the final scan knows those shapes, so the
+call is blocked. Every Aadhaar spelling I tried was caught by the detector, the safety net and
+the final scan: groups of 4-4-4 or none, line breaks, digit by digit, Devanagari and
 full-width digits, OCR letters, and any dash (hyphen, en dash, Unicode hyphen, minus), soft hyphen
 or zero-width break between the groups (`values/separators.py`; the last three failed before the
-fix of 16 Dec). Collapsing single-letter spacing before the scan is the next fix. Fields filled
-by an LLM are always flagged for review.
+fix of 16 Dec). Fields filled by an LLM are always flagged for review.
 
 ## 4. DPDP Act 2023 and Aadhaar
 
@@ -199,9 +200,10 @@ This is the one full list; README.md and SUBMISSION.md point here.
   issuing authority can be missed.
 
 **Privacy: what can still get through** (see §3 for the guards)
-- An ID spelled unusually: a PAN with a space between every letter, an email with [at] and [dot],
-  an account number in two-digit groups, an Aadhaar or phone number written in words, or a short
-  unusual ID with fewer than six digits.
+- An ID spelled unusually: an email with [at] and [dot], an account number in two-digit groups,
+  an Aadhaar or phone number written in words, or a short unusual ID with fewer than six digits.
+  A PAN spaced one character to a box is stopped only by the final scan; one split by commas or
+  bars is not stopped.
 - The injection guard is an English phrase list. Three other guards back it up: the LLM has no
   tools, the document is marked as data, and each answer must be in the text sent.
 - Masked results (a PAN or phone mask, an Aadhaar's last four digits) are kept until erasure: there

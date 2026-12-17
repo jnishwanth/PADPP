@@ -239,7 +239,8 @@ nobody tuned on) and how to read them with care are in [SUBMISSION.md](SUBMISSIO
 - Accuracy is measured on synthetic documents and on bills and documents written by agents that
   never saw the code, not on real ones. On bill layouts the rules never saw, they read about two
   thirds of the fields (`samples/layouts/`). Addresses are the weakest kind.
-- Some unusual ID spellings (a PAN with spaces between letters, an ID in words) pass every layer.
+- Some unusual ID spellings (an ID in words, an email with [at], a PAN split by commas) pass
+  every layer. A PAN spaced one letter to a box is stopped only by the final scan.
 - English only; two bill layouts; a spreadsheet's first sheet; no image-level redaction.
 - The full list, with the fail-safe cases, is in [DESIGN.md §7](DESIGN.md).
 

@@ -120,10 +120,13 @@ def _pattern_alone(value: str) -> re.Pattern:
 
 # A digit, or a letter OCR reads for one (the text is in lower case by then).
 _D = r"[0-9oilsb]"
-# What may stand between the parts of an ID: a space, a line break, a dash (every kind of dash
-# is "-" by then, and invisible characters are gone), a dot, a slash or an underscore.
-_ID_SEP = r"[ \-./_\n\r]"
+# What may stand between the parts of an ID: a space, a tab, a line break, a dash (every kind
+# of dash is "-" by then, and invisible characters are gone), a dot, a slash or an underscore.
+_ID_SEP = r"[ \t\-./_\n\r]"
 _UP_TO_3, _1_TO_3 = rf"{_ID_SEP}{{0,3}}", rf"{_ID_SEP}{{1,3}}"
+# Between the boxes of a form, which a reader may give as a wide gap.
+_BOX = rf"{_ID_SEP}{{1,8}}"
+_L = r"[^\W\d_]"  # a letter
 _ALNUM_BEFORE, _ALNUM_AFTER = r"(?<![^\W_])", r"(?![^\W_])"
 _SHAPES = [
     # Twelve digits: in three groups of four or in one run, in six pairs, or one to a box as on
@@ -136,9 +139,17 @@ _SHAPES = [
         ),
         9,
     ),
-    # Five letters, four digits, a letter. Only letters may not touch it, so the PAN inside a
-    # GSTIN (29ABCDE1234F1Z5) is found too.
-    (Kind.PAN, rf"(?<![^\W\d_])[^\W\d_]{{5}}{_ID_SEP}?{_D}{{4}}{_ID_SEP}?[^\W\d_](?![^\W\d_])", 3),
+    # Five letters, four digits, a letter. Each group may be written whole or one to a box, as
+    # on a form ("A B C D E 1 2 3 4 F", "ABCDE 1 2 3 4 F"). Only letters may not touch it, so
+    # the PAN inside a GSTIN (29ABCDE1234F1Z5) is found too.
+    (
+        Kind.PAN,
+        (
+            rf"(?<!{_L})(?:{_L}{{5}}|{_L}(?:{_BOX}{_L}){{4}}){_ID_SEP}{{0,8}}"
+            rf"(?:{_D}{{4}}|{_D}(?:{_BOX}{_D}){{3}}){_ID_SEP}{{0,8}}{_L}(?!{_L})"
+        ),
+        3,
+    ),
     # Ten digits from 6 to 9, after +91 or 0, with up to three of space, dash, underscore or
     # line break anywhere between them.
     (
