@@ -207,7 +207,7 @@ uv run pytest --requirements        # the full run, then each line of docs/requi
 uv run python -m evaluation.run --with-llm   # accuracy, PII recall, leaks, speed: rewrites evaluation/REPORT.md
 ```
 
-Every push runs ruff and `pytest --fast` on Linux and macOS (`.github/workflows/checks.yml`).
+Every push runs ruff and `pytest --fast` on Linux (`.github/workflows/checks.yml`).
 No model is downloaded there, so the tests that need one skip with their reason.
 
 `--fast` skips every test that loads the detector models, each with the reason. A skipped test
