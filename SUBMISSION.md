@@ -70,8 +70,9 @@ The full numbers are in evaluation/REPORT.md.
 
 ## After the submission tag
 
-The tag `submission` is what was handed in. I kept working on `main` until the deadline, and
-the results above are for `main`. The changes, in full in `git log submission..main`:
+The tag `submission` is what was handed in; its commit is from 16 Dec, 03:30 IST. Work after it
+is on `main`, and the results above are for `main`. The changes, in full and dated in
+`git log submission..main`:
 
 - **IDs and look-alikes:** an ID written with any dash, a soft hyphen or an invisible break is
   caught by the detector, the safety net and the final scan; hidden instructions are seen
