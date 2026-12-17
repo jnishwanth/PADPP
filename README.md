@@ -28,7 +28,8 @@ diagram is in [DESIGN.md](DESIGN.md).
 
 - Design, threat model, scale and trade-offs: [DESIGN.md](DESIGN.md)
 - Why each choice was made, and what lost: [DECISIONS.md](DECISIONS.md)
-- What was done and not done, the measured results, hours and AI tools: [SUBMISSION.md](SUBMISSION.md)
+- The measured results: [docs/results.md](docs/results.md)
+- How it began, as a take-home assignment, and what was handed in: [docs/history.md](docs/history.md)
 - Every requirement and the test that proves it: [docs/requirements.md](docs/requirements.md)
 
 All documents in this repository are synthetic, made by `synthetic/`. No real person's data is
@@ -71,8 +72,8 @@ result was measured with both.
 
 **Platforms:** tested on macOS (Apple Silicon). The tests have also been run on Linux (x86-64)
 without the detector models, and everything that does not need them passes. Windows is not
-supported (the worker's time limit uses a Unix signal); WSL2 should work as Linux does. There is
-no Docker file: the brief allows "a single documented command".
+supported (the worker's time limit uses a Unix signal); WSL2 should work as Linux does. Every
+push runs the fast tests on Linux and macOS (`.github/workflows/checks.yml`).
 
 ### The LLM
 
@@ -222,12 +223,14 @@ read each process's own peak (`VmHWM` on Linux), and `tests/readers/test_memory_
 that this sees a real peak and ignores a parent's.
 
 The measured results (tests, field accuracy, PII recall and precision, leaks, speed, documents
-nobody tuned on) and how to read them with care are in [SUBMISSION.md](SUBMISSION.md) and
+nobody tuned on) and how to read them with care are in [docs/results.md](docs/results.md) and
 [evaluation/REPORT.md](evaluation/REPORT.md).
 
 ## Assumptions
 
-- Two bill layouts (BESCOM, TANGEDCO). Another board is a file in `config/boards/`.
+- Two boards have a file of their own (BESCOM, TANGEDCO). A bill from another board is read
+  with the common labels and its letterhead (about two thirds of fields, `samples/layouts/`), and
+  a board file can be added in `config/boards/`.
 - English documents. Another language is a file in `config/languages/`. A document only in a
   regional language is `UNKNOWN` and `RESTRICTED`: nothing is read, and no external model sees it.
 - A deed is always RESTRICTED: only a local model may see it, and only cleaned.
@@ -244,8 +247,8 @@ nobody tuned on) and how to read them with care are in [SUBMISSION.md](SUBMISSIO
   thirds of the fields (`samples/layouts/`). Addresses are the weakest kind.
 - Some unusual ID spellings (an ID in words, an email with [at], a PAN split by commas) pass
   every layer. A PAN spaced one letter to a box is stopped only by the final scan.
-- English only; two bill layouts; a spreadsheet's first sheet; no image-level redaction.
+- English only; two board files; a spreadsheet's first sheet; no image-level redaction.
 - The full list, with the fail-safe cases, is in [DESIGN.md §7](DESIGN.md).
 
-The tag `submission` is what was handed in. Fixes made after it are on `main`
-(`git log submission..main`), and SUBMISSION.md lists them.
+PADPP began as a take-home assignment ([docs/brief.md](docs/brief.md)). The tag `submission` is
+what was handed in; [docs/history.md](docs/history.md) lists what came after it.

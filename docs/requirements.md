@@ -1,6 +1,6 @@
 # Requirements and how each one is proved
 
-This list is my definition of done. It covers sections 4 to 7 of the brief. Each row has at least one test in `tests/acceptance/` tagged with its ID (`@req("ID")`), except the DOC rows, which a document proves, and the bonus marked "(stretch)". A requirement is met only when every one of its tests passes; a test marked `xfail` makes it a known limit. Run `uv run pytest --requirements` for the current status.
+This list is my definition of done. It covers sections 4 to 7 of the brief ([brief.md](brief.md)). Each row has at least one test in `tests/acceptance/` tagged with its ID (`@req("ID")`), except the DOC rows, which a document proves, and the bonus marked "(stretch)". A requirement is met only when every one of its tests passes; a test marked `xfail` makes it a known limit. Run `uv run pytest --requirements` for the current status.
 
 The tests use the service from outside, as a user would. **LLM spies** are stand-in LLMs, one local and one external, that record everything sent to them.
 
@@ -103,7 +103,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 | DOC-3 | DPDP and Aadhaar rules | `DESIGN.md` |
 | DOC-4 | Time for a 5-page scan, bottlenecks, cost per document | `evaluation/REPORT.md` |
 | DOC-5 | Accuracy by field, detection precision and recall | `evaluation/REPORT.md` |
-| DOC-6 | Hours, what's done, AI use | `SUBMISSION.md` |
+| DOC-6 | Hours, what's done, AI use | `docs/history.md` (the hand-in's `SUBMISSION.md`) |
 
 ## Where it stands
 

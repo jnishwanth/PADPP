@@ -190,7 +190,7 @@ notices costs more than that average. A local model has no fee per token, only t
 
 ## 7. Known limits
 
-This is the one full list; README.md and SUBMISSION.md point here.
+This is the one full list; README.md and docs/results.md point here.
 
 **Accuracy**
 - Measured on synthetic documents from the generator the rules were written for, on bills in
@@ -201,7 +201,7 @@ This is the one full list; README.md and SUBMISSION.md point here.
   17. An LLM is asked for the missing ones; its effect on these bills is not yet measured.
 - Addresses are the weakest kind: 63.8% hidden in the detector benchmark's varied texts. In the
   5-page scanned deed the buyers' addresses are wrong in 8 of 10 documents (evaluation/REPORT.md).
-- Two bill layouts (BESCOM, TANGEDCO). On a notice in other wordings, the reference number or
+- Two board files (BESCOM, TANGEDCO); other boards' bills are read with common labels (above). On a notice in other wordings, the reference number or
   issuing authority can be missed.
 
 **Privacy: what can still get through** (see §3 for the guards)
