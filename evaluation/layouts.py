@@ -48,6 +48,7 @@ def run(with_llm: bool) -> list[str]:
     totals = {group: [0, 0] for group in GROUPS}
     lines = {group: [] for group in GROUPS}
     used = {group: 0 for group in GROUPS}
+    other = {group: 0 for group in GROUPS}
     worst_leak, unreachable = 0.0, 0
     with tempfile.TemporaryDirectory() as folder:
         env = _environment(Path(folder), with_llm=with_llm)
@@ -64,6 +65,8 @@ def run(with_llm: bool) -> list[str]:
             totals[group][0] += right
             totals[group][1] += total
             used[group] += row.llm_used
+            # A bill the local model said was something else is read as GENERIC: worth seeing.
+            other[group] += row.document_type != "EB_BILL"
             worst_leak = max(worst_leak, row.leak_in_prompts)
             line = f"  {pdf.stem}: {right}/{total} {row.document_type} {row.status}"
             if with_llm:
@@ -78,6 +81,8 @@ def run(with_llm: bool) -> list[str]:
     for group in GROUPS:
         right, total = totals[group]
         head = f"{group}: {right}/{total}"
+        if other[group]:
+            head += f"  ({other[group]} not read as a bill)"
         if with_llm:
             head += f"  (LLM asked for {used[group]} of {len(lines[group])} bills)"
         out += [head, *lines[group]]

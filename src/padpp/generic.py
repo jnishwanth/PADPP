@@ -1,8 +1,9 @@
 """A document of none of the known types, read by the LOCAL model: it names the kind of document
 and the fields it holds, so that no new type or template has to be written for it.
 
-It is tried only when the keywords and the type suggestion (suggest.py) both left the document
-UNKNOWN, and only when all of these hold:
+It is tried when the keywords and the type suggestion (suggest.py) both left the document UNKNOWN,
+or when a type's rules left required fields empty and the local model says plainly that the
+document is not of that type (not_what_it_seems), and only when all of these hold:
 - a local model is set up (PADPP_LOCAL_LLM_URL). The request is RESTRICTED, which the policy
   sends to the local zone only, never to an external one;
 - the document is not a table, has text, and holds nothing that reads as an order to an AI;
@@ -27,15 +28,21 @@ from padpp.doctypes.base import FieldSpec, Handler
 from padpp.gateway.gateway import GapRequest, Outcome
 from padpp.gateway.grounding import TOKEN
 from padpp.gateway.injection import looks_like_instructions
+from padpp.gateway.prompts import DESCRIBED
+from padpp.languages import get_language
 from padpp.models import Field, Kind, RawDocument, Sensitivity, Source
 from padpp.privacy.cleaner import DetectionUnavailable, clean
 from padpp.privacy.searched import search
+from padpp.privacy.tokens import TokenBook
 
 # About four pages. A small local model reads no more well, and the worker has a time limit.
 READ_FIRST = 12_000
 # The field that holds the kind, shown to viewers as it is. A model's field of the same name is
 # dropped, so it cannot stand in for the kind.
 KIND_FIELD = "document_kind"
+# The question a confirm request asks, and how much of the document it shows.
+IS_IT = FieldSpec("is_it", "text")
+CONFIRM_FIRST = 4000
 # The gateway needs a field to name; a discover request asks for its own shape instead.
 ASKED = FieldSpec(KIND_FIELD, "text")
 # How far to trust a value the model chose; every field is flagged for review all the same.
@@ -69,6 +76,44 @@ def may_try(services, doc: RawDocument) -> bool:
     if services.settings.local_llm_url is None or doc.table is not None or not doc.text.strip():
         return False
     return not looks_like_instructions(doc.text, services.settings.config_folder / "languages")
+
+
+def not_what_it_seems(services, document_id: str, doc: RawDocument, doc_type, searched, record):
+    """True if the local model is sure a document the keywords typed is not of that type: a gift
+    deed has the words of a sale deed. Asked only when the type's rules left a required field
+    empty, and the caller then reads it as GENERIC, which is RESTRICTED. Only a plain "no" moves
+    it: unsure, any other answer, a failure or no local model leaves the type as it is.
+
+    The text is cleaned again at RESTRICTED, into a book of its own, so the tokens of this one
+    prompt never reach the vault."""
+    if str(doc_type) not in DESCRIBED or not may_try(services, doc):
+        return False
+    words = services.settings.config_folder / "languages"
+    language = doc.pages[0].language if doc.pages else "en"
+    try:
+        titles = get_language(language, words).titles
+    except KeyError:
+        titles = get_language("en", words).titles
+    try:
+        text = clean(
+            doc.text,
+            searched,
+            TokenBook(document_id, titles),
+            services.rules,
+            Sensitivity.RESTRICTED,
+            frozenset(),
+            [(0, min(len(doc.text), CONFIRM_FIRST))],
+        )
+    except DetectionUnavailable:
+        return False
+    answer = services.gateway.ask(
+        GapRequest(
+            document_id, Sensitivity.RESTRICTED, (IS_IT,), text, "confirm", about=str(doc_type)
+        )
+    )
+    said = answer.values.get(IS_IT.name)
+    record.update(confirm_outcome=str(answer.outcome), confirm_answer=said)
+    return answer.outcome == Outcome.ok and said == "no"
 
 
 def discover(services, document_id: str, doc: RawDocument, cleaned, record: dict):

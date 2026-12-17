@@ -231,7 +231,8 @@ This is the one full list; README.md and docs/results.md point here.
 **Scope**
 - English only: OCR, keywords and labels. A regional-language-only document is `UNKNOWN` and
   `RESTRICTED`. Rental agreements, encumbrance certificates and water or gas bills are `UNKNOWN`
-  without a local model and `GENERIC` with one; a gift deed is read as a sale deed.
+  without a local model and `GENERIC` with one. A gift deed is read as a sale deed unless a local
+  model says plainly that it is not one, which moves it to `GENERIC`.
 - A spreadsheet's first sheet only (a warning says so). Without the detectors a text cell is
   blanked; a personal column is still a token or a mask.
 - No image-level redaction of scans (a bonus). No native Anthropic provider; any

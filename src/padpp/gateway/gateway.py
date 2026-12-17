@@ -13,7 +13,8 @@
    invalid_reply or unavailable. Never another zone instead.
 6. Each answer must be in the text that was sent, or it is dropped. A summary cannot be checked
    that way, so it is dropped if it holds anything shaped like an ID. A type (the classify task)
-   must be one of the fixed list, exactly. A discover reply (a document of no known type) keeps
+   must be one of the fixed list, exactly, and so must a confirm answer (yes, no or unsure). A
+   discover reply (a document of no known type) keeps
    only fields whose names are plain and whose values are in the text, and a kind of at most four
    words that are in the text too.
 
@@ -37,6 +38,8 @@ from padpp.gateway.grounding import is_grounded
 from padpp.gateway.injection import looks_like_instructions
 from padpp.gateway.policy import ZONES, Decision, Policy
 from padpp.gateway.prompts import (
+    ANSWERS,
+    DESCRIBED,
     MAX_FIELDS,
     MAX_KIND,
     MAX_NAME,
@@ -54,7 +57,7 @@ from padpp.privacy.clean_text import CleanText, is_genuine
 TRIES = 3
 FIRST_WAIT = 1.0  # seconds before the second try; twice that before the third
 TIME_LIMIT = 60.0  # seconds one answer may take. A local model on a laptop is slow.
-TASKS = ("fill", "summary", "classify", "discover")
+TASKS = ("fill", "summary", "classify", "discover", "confirm")
 # A field name a model made up: lowercase words and digits joined by underscores. It reaches the
 # result's keys, the logs and a screen, so nothing else is let through.
 NAME = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
@@ -81,7 +84,8 @@ class GapRequest:
     sensitivity: Sensitivity
     fields: tuple[FieldSpec, ...]
     text: CleanText
-    task: Literal["fill", "summary", "classify", "discover"] = "fill"
+    task: Literal["fill", "summary", "classify", "discover", "confirm"] = "fill"
+    about: str | None = None  # confirm only: the type the document was taken to be
 
 
 @dataclass(frozen=True)
@@ -127,7 +131,9 @@ class LlmGateway:
         if not (isinstance(text, CleanText) and is_genuine(text)):
             raise TypeError("the gateway takes only clean text made by privacy/")
         if request.task not in TASKS or not request.fields:
-            raise ValueError("a request needs a task of fill, summary, classify or discover")
+            raise ValueError("a request needs a known task and fields")
+        if (request.task == "confirm") != (request.about in DESCRIBED):
+            raise ValueError("a confirm request, and only one, names one of the types")
         started = time.monotonic()
         decision = self._policy.decide(request.sensitivity, text.confirmed_public, self._providers)
         if decision.zone is None:
@@ -135,7 +141,7 @@ class LlmGateway:
         provider = self._providers[decision.zone]
         if looks_like_instructions(text.text, self._languages):
             return self._blocked(request, decision, provider, Outcome.blocked_injection, started)
-        prompt = build_prompt(request.task, request.fields, text.text)
+        prompt = build_prompt(request.task, request.fields, text.text, request.about)
         schema = discover_schema() if request.task == "discover" else schema_for(request.fields)
         # The schema goes to the provider too, so it is scanned with the prompt.
         if scan_prompt(f"{prompt}\n{json.dumps(schema, ensure_ascii=False)}", text):
@@ -265,6 +271,8 @@ def _checked(value: str, request: GapRequest) -> bool:
     if request.task == "classify":
         # A type is never in the text, so it is checked against the list instead.
         return value in TYPES
+    if request.task == "confirm":
+        return value in ANSWERS
     return is_grounded(value, request.text)
 
 

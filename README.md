@@ -242,7 +242,10 @@ nobody tuned on) and how to read them with care are in [docs/results.md](docs/re
   and the fields it named. Every `GENERIC` value is hidden from viewers (a privileged caller gets
   it back), the document is `RESTRICTED`, and every field is flagged for review. Any doubt (no
   kind, a reply out of shape, a value not in the text) leaves it `UNKNOWN`. No new type or
-  template is written for these. A gift deed is still read as a sale deed.
+  template is written for these. When a type's rules leave required fields empty, the local
+  model is also asked whether the document really is of that type; only a plain "no" moves it to
+  `GENERIC` (a gift deed has a sale deed's words). Without a local model a gift deed is read as a
+  sale deed.
 
 ## Known limitations
 

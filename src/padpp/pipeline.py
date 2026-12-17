@@ -23,7 +23,7 @@ from padpp.confidence import after_checks, gaps
 from padpp.filling import filled, merge_answers, resolve_tokens
 from padpp.gateway.gateway import GapRequest, Outcome
 from padpp.gateway.injection import looks_like_instructions
-from padpp.generic import GENERIC, discover, may_try
+from padpp.generic import GENERIC, discover, may_try, not_what_it_seems
 from padpp.languages import get_language
 from padpp.models import DocType, Field, Issue, RawDocument, Sensitivity, Source
 from padpp.privacy.clean_text import CleanText
@@ -84,9 +84,8 @@ class Pipeline:
                 document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, not_read, trace=trace
             )
         if found_type == DocType.GENERIC:
-            handler = GENERIC
-        else:
-            handler = self.services.handlers[found_type]
+            return self._generic(document_id, doc, not_read, trace)
+        handler = self.services.handlers[found_type]
         fields = self._rules(handler, doc, trace)
         checked, issues, wanted, injected = self._check(handler, doc, fields, trace)
         cleaned = self._clean(
@@ -109,19 +108,6 @@ class Pipeline:
                     shown["summary"],
                     record,
                 )
-        elif found_type == DocType.GENERIC:
-            with self._step(trace, "llm") as record:
-                checked = discover(self.services, document_id, doc, cleaned, record)
-                if checked is not None:
-                    # New tokens were made for the values the cleaning had not hidden.
-                    shown = self._shown_all(cleaned, checked, doc)
-                    self._save(document_id, cleaned)
-            if checked is None:
-                # Nobody could say what it is: UNKNOWN and RESTRICTED, as with no model at all.
-                warnings = [*not_read, *cleaned.problems]
-                return Result(
-                    document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, warnings, trace=trace
-                )
         else:
             with self._step(trace, "llm") as record:
                 refilled = self._fill(
@@ -131,6 +117,21 @@ class Pipeline:
                     checked, issues, shown = refilled
 
         missing = [name for name in gaps(checked, handler) if checked[name].value is None]
+        if (
+            missing
+            and not suggested
+            and not injected
+            and cleaned.clean_text is not None
+            and self.services.settings.local_llm_url is not None
+        ):
+            # The rules came up short: the local model may say it is another kind of document
+            # (a gift deed has a sale deed's words). Read again as GENERIC, which is RESTRICTED.
+            with self._step(trace, "confirm") as record:
+                moved = not_what_it_seems(
+                    self.services, document_id, doc, found_type, cleaned.searched, record
+                )
+            if moved:
+                return self._generic(document_id, doc, not_read, trace)
         if suggested:
             # Read by the rules of a type a model chose: a person looks at every field.
             shown = {name: replace(field, needs_review=True) for name, field in shown.items()}
@@ -144,6 +145,41 @@ class Pipeline:
             shown,
             warnings,
             errors,
+            trace,
+            cleaned.clean_text,
+        )
+
+    def _generic(self, document_id: str, doc: RawDocument, not_read, trace) -> Result:
+        """A document of none of the types, named and read by the local model (generic.py). A
+        clean of its own, at RESTRICTED, replaces any the pipeline made as another type: the
+        vault and the fingerprints are saved again whole. No name means UNKNOWN."""
+        fields = self._rules(GENERIC, doc, trace)
+        checked, _issues, wanted, _injected = self._check(GENERIC, doc, fields, trace)
+        cleaned = self._clean(
+            document_id, DocType.GENERIC, GENERIC, doc, checked, wanted, True, trace
+        )
+        with self._step(trace, "llm") as record:
+            checked = discover(self.services, document_id, doc, cleaned, record)
+            if checked is not None:
+                # New tokens were made for the values the cleaning had not hidden.
+                shown = self._shown_all(cleaned, checked, doc)
+                self._save(document_id, cleaned)
+        if checked is None:
+            # Nobody could say what it is: UNKNOWN and RESTRICTED, as with no model at all.
+            warnings = [*not_read, *cleaned.problems]
+            return Result(
+                document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, warnings, trace=trace
+            )
+        # Read by a model with no rules behind it: a person looks at every field.
+        shown = {name: replace(field, needs_review=True) for name, field in shown.items()}
+        warnings = [*not_read, *cleaned.problems, Issue("type_from_local_model", ())]
+        return Result(
+            document_id,
+            DocType.GENERIC,
+            Sensitivity.RESTRICTED,
+            shown,
+            warnings,
+            [],
             trace,
             cleaned.clean_text,
         )
