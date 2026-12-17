@@ -78,14 +78,16 @@ def may_try(services, doc: RawDocument) -> bool:
     return not looks_like_instructions(doc.text, services.settings.config_folder / "languages")
 
 
-def not_what_it_seems(services, document_id: str, doc: RawDocument, doc_type, searched, record):
+def not_what_it_seems(services, document_id: str, doc: RawDocument, doc_type, cleaned, record):
     """True if the local model is sure a document the keywords typed is not of that type: a gift
     deed has the words of a sale deed. Asked only when the type's rules left a required field
     empty, and the caller then reads it as GENERIC, which is RESTRICTED. Only a plain "no" moves
     it: unsure, any other answer, a failure or no local model leaves the type as it is.
 
     The text is cleaned again at RESTRICTED, into a book of its own, so the tokens of this one
-    prompt never reach the vault."""
+    prompt never reach the vault. The dates and amounts the rules read stay readable, as in the
+    pipeline's own clean: the gateway's last scan refuses a prompt with a long number nobody
+    explained, and a bill's dates are eight digits."""
     if str(doc_type) not in DESCRIBED or not may_try(services, doc):
         return False
     words = services.settings.config_folder / "languages"
@@ -97,11 +99,11 @@ def not_what_it_seems(services, document_id: str, doc: RawDocument, doc_type, se
     try:
         text = clean(
             doc.text,
-            searched,
+            cleaned.searched,
             TokenBook(document_id, titles),
             services.rules,
             Sensitivity.RESTRICTED,
-            frozenset(),
+            cleaned.allowed,
             [(0, min(len(doc.text), CONFIRM_FIRST))],
         )
     except DetectionUnavailable:

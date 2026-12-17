@@ -128,7 +128,7 @@ class Pipeline:
             # (a gift deed has a sale deed's words). Read again as GENERIC, which is RESTRICTED.
             with self._step(trace, "confirm") as record:
                 moved = not_what_it_seems(
-                    self.services, document_id, doc, found_type, cleaned.searched, record
+                    self.services, document_id, doc, found_type, cleaned, record
                 )
             if moved:
                 return self._generic(document_id, doc, not_read, trace)

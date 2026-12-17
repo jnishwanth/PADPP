@@ -105,3 +105,29 @@ def test_a_document_whose_rules_found_everything_is_not_asked(local):
     result = local.process(bill)
     assert str(result.document_type) == "EB_BILL" and not result.validation_errors
     assert confirm_prompts(local) == []
+
+
+def test_a_bill_with_dates_is_asked_and_not_blocked(local):
+    # The question's text keeps the dates and amounts the rules read, as the fill's does: the
+    # last scan refuses a long number nobody explained, and a bill's dates are eight digits.
+    bill = (pathlib.Path(__file__).parents[2] / "samples/layouts/07_apspdcl.pdf").read_bytes()
+    local.spy.answer = answering("yes")
+    result = local.process(bill)
+    assert str(result.document_type) == "EB_BILL" and result.validation_errors
+    assert confirm_prompts(local)
+    confirm = next(step for step in result.trace if step["step"] == "confirm")
+    assert confirm["confirm_outcome"] == "ok"
+
+
+def test_a_blocked_prompt_logs_why_but_no_value(local, capsys):
+    from padpp.gateway import gateway
+    from padpp.gateway.scan import ScanHit
+    from padpp.models import Kind
+
+    hit = ScanHit("name_part", Kind.PERSON)
+    local._patch.setattr(gateway, "scan_prompt", lambda prompt, text: [hit])
+    local.spy.answer = answering("no")
+    local.process(GIFT)
+    logged = [line for line in capsys.readouterr().err.splitlines() if "llm_scan_blocked" in line]
+    assert logged and all('"error": "name_part:PERSON"' in line for line in logged)
+    assert all(DONOR not in line and "Hosur" not in line for line in logged)

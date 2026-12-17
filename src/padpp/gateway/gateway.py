@@ -51,6 +51,7 @@ from padpp.gateway.prompts import (
 )
 from padpp.gateway.providers.base import LlmProvider
 from padpp.gateway.scan import id_shape_hits, scan_prompt
+from padpp.logs import log_event
 from padpp.models import Sensitivity
 from padpp.privacy.clean_text import CleanText, is_genuine
 
@@ -144,7 +145,18 @@ class LlmGateway:
         prompt = build_prompt(request.task, request.fields, text.text, request.about)
         schema = discover_schema() if request.task == "discover" else schema_for(request.fields)
         # The schema goes to the provider too, so it is scanned with the prompt.
-        if scan_prompt(f"{prompt}\n{json.dumps(schema, ensure_ascii=False)}", text):
+        hits = scan_prompt(f"{prompt}\n{json.dumps(schema, ensure_ascii=False)}", text)
+        if hits:
+            # Why, without what: the check and the kind only, never a value, so a blocked
+            # document can be looked into from the log alone.
+            for found in sorted({f"{hit.reason}:{hit.kind}" for hit in hits}):
+                log_event(
+                    "llm_scan_blocked",
+                    "warning",
+                    document_id=request.document_id,
+                    step=request.task,
+                    error=found,
+                )
             return self._blocked(request, decision, provider, Outcome.blocked_scan, started)
         return self._send(request, decision, provider, prompt, schema)
 
