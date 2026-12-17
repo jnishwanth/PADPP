@@ -11,7 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from padpp.confidence import base_confidence
-from padpp.doctypes.base import FieldSpec
+from padpp.doctypes.base import FieldSpec, Handler
 from padpp.doctypes.blocks import Block, block_below, span_box
 from padpp.doctypes.eb_bill.boards import Board, load_boards
 from padpp.doctypes.eb_bill.checks import check_bill
@@ -90,7 +90,7 @@ class _Found:
     doubtful: bool = False
 
 
-class EbBill:
+class EbBill(Handler):
     # Optional to the rules, but asked of an LLM when a bill from an unknown board does not name
     # them in a way the rules can read.
     asked_when_missing = frozenset({"board_name", "state"})

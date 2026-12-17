@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from padpp.confidence import base_confidence
-from padpp.doctypes.base import FieldSpec, parse_value
+from padpp.doctypes.base import FieldSpec, Handler, parse_value
 from padpp.languages import available_languages, get_language
 from padpp.models import DocType, Field, Issue, Kind, RawDocument, Sensitivity, Source, Table
 from padpp.values.ids import find_ids
@@ -113,7 +113,7 @@ def _kind_by_values(values: list[str]) -> Kind | None:
     return kind if 2 * count >= len(values) else None
 
 
-class StructuredData:
+class StructuredData(Handler):
     doc_type = DocType.STRUCTURED_DATA
     base_sensitivity = Sensitivity.INTERNAL
     # A table is told by the file it came from (see classify), not by words in it.

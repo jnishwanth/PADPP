@@ -60,12 +60,34 @@ class FieldSpec:
         return parse_value(self.value_type, raw, language)
 
 
+# The optional parts of a handler, which `Handler` gives defaults for. A handler that leaves one
+# out gets the default; one that sets a name close to these by mistake fails a test
+# (tests/doctypes/test_hooks.py), because a misspelt hook would be skipped without a word.
+HOOKS = (
+    "summarises",
+    "office_addresses_are_public",
+    "asked_when_missing",
+    "public_values",
+    "hidden_kinds",
+    "not_charged",
+)
+
+
 class DocTypeHandler(Protocol):
     doc_type: DocType
     base_sensitivity: Sensitivity
     keywords: dict[str, int]
     fields: tuple[FieldSpec, ...]
     uses_llm: bool
+    summarises: bool
+    office_addresses_are_public: bool
+    asked_when_missing: frozenset[str]
+
+    def public_values(self, text: str) -> frozenset[str] | set[str]: ...
+
+    def hidden_kinds(self, fields: dict[str, Field]) -> set[Kind]: ...
+
+    def not_charged(self, fields: dict[str, Field]) -> frozenset[str]: ...
 
     def extract(self, doc: RawDocument) -> dict[str, Field]:
         """Every field in `fields`, with the value None when it isn't found."""
@@ -76,3 +98,34 @@ class DocTypeHandler(Protocol):
     def sections(self, doc: RawDocument, missing: list[str]) -> list[tuple[int, int]]:
         """The parts of the document's text worth sending to an LLM to fill `missing`."""
         ...
+
+
+class Handler:
+    """The defaults of a handler's optional parts. Every document type's handler inherits this,
+    so the pipeline asks each part directly and never guesses a default for a name it cannot
+    find. Each default is the one that does least: nothing summarised, nothing public, no
+    level raised, nothing asked beyond the required fields."""
+
+    # The pipeline asks an LLM for a summary once the text for it is ready (a notice).
+    summarises: bool = False
+    # An office's printed address is public, so a model's address naming an office stays shown.
+    office_addresses_are_public: bool = False
+    # Fields optional to the rules that an LLM is still asked for when they are missing.
+    asked_when_missing: frozenset[str] = frozenset()
+
+    def public_values(self, text: str) -> frozenset[str] | set[str]:
+        """Values the text prints that are public although the safety net would hide them."""
+        return frozenset()
+
+    def hidden_kinds(self, fields: dict[str, Field]) -> set[Kind]:
+        """Kinds of personal data hidden in the fields that should raise the level."""
+        return set()
+
+    def not_charged(self, fields: dict[str, Field]) -> frozenset[str]:
+        """Required fields this document is known never to print, so no LLM is asked for them."""
+        return frozenset()
+
+
+def missing_hooks(handler: object) -> list[str]:
+    """The optional parts a handler lacks: it neither inherits `Handler` nor sets them."""
+    return [name for name in HOOKS if not hasattr(type(handler), name)]

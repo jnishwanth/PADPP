@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from padpp.doctypes import HANDLERS
+from padpp.doctypes.base import Handler
 from padpp.doctypes.eb_bill import EbBill
 from padpp.models import DocType
 from tests.conftest import CONFIG
@@ -68,7 +69,7 @@ def test_handlers_for_never_looks_in_the_working_folder(tmp_path, monkeypatch):
 def test_a_type_registered_without_config_is_passed_through_as_it_is(monkeypatch):
     from padpp.doctypes import handlers_for
 
-    class Pretend:
+    class Pretend(Handler):
         doc_type = DocType.PUBLIC_NOTICE
 
     pretend = Pretend()

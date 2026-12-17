@@ -13,7 +13,7 @@ from functools import cached_property
 from pathlib import Path
 
 from padpp.confidence import base_confidence
-from padpp.doctypes.base import FieldSpec
+from padpp.doctypes.base import FieldSpec, Handler
 from padpp.doctypes.labels import span_confidence
 from padpp.languages import Language, get_language
 from padpp.models import DocType, Field, Issue, Page, RawDocument, Sensitivity, Source
@@ -41,7 +41,7 @@ _AFTER_LABEL = r"\s*[:.\-]*\s*"
 _LABELLED_LINE = re.compile(r"[^\n:]{1,40}:")
 
 
-class PublicNotice:
+class PublicNotice(Handler):
     doc_type = DocType.PUBLIC_NOTICE
     base_sensitivity = Sensitivity.PUBLIC
     # A notice prints the address of the office that issued it. That address is public, so a

@@ -43,10 +43,6 @@ from padpp.suggest import suggest_type
 from padpp.summary import write_summary
 
 
-def _none(_text: str) -> frozenset[str]:
-    return frozenset()
-
-
 class StepFailed(Exception):
     """A step crashed. `step` is its name and `error` the name of the error's class."""
 
@@ -118,9 +114,9 @@ class Pipeline:
             text = doc.text
             language = doc.pages[0].language if doc.pages else "en"
             # Dates and amounts the rules read, and the references a notice prints.
-            allowed = allowed_of(checked) | getattr(handler, "public_values", _none)(text)
+            allowed = allowed_of(checked) | handler.public_values(text)
             # A notice prints the address of the office that issued it, which is public.
-            offices = getattr(handler, "office_addresses_are_public", False)
+            offices = handler.office_addresses_are_public
             searched = search(services.finder, text, language, known_of(checked), allowed, offices)
             found = searched.findings
             if doc.table is not None:
@@ -128,7 +124,7 @@ class Pipeline:
                 checked = hide_found_columns(checked, doc.table, doc.table_offset, found)
             kinds = {f.kind for f in found} | kinds_of(checked)
             # A hidden column raises the level, whatever its cells held.
-            kinds |= getattr(handler, "hidden_kinds", lambda _fields: set())(checked)
+            kinds |= handler.hidden_kinds(checked)
             level = max(
                 handler.base_sensitivity,
                 decide_sensitivity(found_type, kinds, handler.base_sensitivity),
@@ -167,7 +163,7 @@ class Pipeline:
                 id_fingerprints(services.settings.fingerprint_key, book.originals()),
             )
 
-        if getattr(handler, "summarises", False):
+        if handler.summarises:
             # A notice's LLM call writes its summary. Its other fields are not filled by an LLM.
             with self._step(trace, "llm") as record:
                 shown["summary"] = write_summary(

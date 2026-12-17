@@ -618,13 +618,13 @@ to show that a new document type needs one folder and two lines."""
 import re
 
 from padpp.doctypes import HANDLERS
-from padpp.doctypes.base import FieldSpec, parse_value
+from padpp.doctypes.base import FieldSpec, Handler, parse_value
 from padpp.models import DocType, Field, Kind, Sensitivity, Source
 
 LABELS = {"assessment_number": "Assessment No", "owner_name": "Owner", "ward": "Ward", "tax_paid": "Tax Paid"}
 
 
-class PropertyTaxReceipt:
+class PropertyTaxReceipt(Handler):
     doc_type = DocType.PROPERTY_TAX_RECEIPT
     base_sensitivity = Sensitivity.CONFIDENTIAL
     keywords = {"property tax": 5, "assessment no": 3, "tax paid": 2, "receipt": 1}

@@ -56,7 +56,9 @@ flowchart TD
 Each box is a package with one job. `doctypes/` cannot import privacy, gateway, storage or api;
 only `gateway/` may import a network library (a test enforces both). A new document type is a
 folder in `doctypes/` with its fields, rules and floor sensitivity, plus keywords in
-`config/languages/en.yaml`; a test adds a property-tax receipt this way (EXT-1).
+`config/languages/en.yaml`. Its handler inherits `doctypes.base.Handler`, which gives every optional
+part (a summary, public values, kinds that raise the level) a default that does least; a handler
+that lacks one stops the service at start, and a name close to one fails a test; a test adds a property-tax receipt this way (EXT-1).
 
 ## 2. Where personal data is, and where it is not
 

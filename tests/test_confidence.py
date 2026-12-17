@@ -8,7 +8,7 @@ from padpp.confidence import (
     base_confidence,
     gaps,
 )
-from padpp.doctypes.base import FieldSpec
+from padpp.doctypes.base import FieldSpec, Handler
 from padpp.models import Field, Issue, Source
 
 
@@ -92,7 +92,7 @@ def test_a_check_naming_a_field_that_is_not_there_is_ignored():
     assert after_checks({}, [Issue("x", ("ghost",))]) == {}
 
 
-class FakeHandler:
+class FakeHandler(Handler):
     fields = (
         FieldSpec("must", "text"),
         FieldSpec("also_must", "int"),
@@ -125,8 +125,8 @@ def test_gaps_skips_optional_fields_and_fields_the_board_never_charges():
     assert gaps(f, FakeHandler()) == []
 
 
-def test_a_handler_with_no_not_charged_list_has_none():
-    class Plain:
+def test_a_handler_that_keeps_the_default_not_charged_has_none():
+    class Plain(Handler):
         fields = (FieldSpec("must", "text"),)
 
     assert gaps({"must": Field(None, 0.0, Source.deterministic)}, Plain()) == ["must"]

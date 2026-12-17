@@ -52,9 +52,9 @@ def gaps(fields: dict[str, Field], handler) -> list[str]:
     A field the board is known never to charge is left out: asking an LLM for a charge that
     isn't there only invites an invented number.
     """
-    never = getattr(handler, "not_charged", lambda _fields: frozenset())(fields)
+    never = handler.not_charged(fields)
     # Fields that are optional to the rules but worth an LLM's look when still missing.
-    asked = getattr(handler, "asked_when_missing", frozenset())
+    asked = handler.asked_when_missing
     return [
         spec.name
         for spec in handler.fields

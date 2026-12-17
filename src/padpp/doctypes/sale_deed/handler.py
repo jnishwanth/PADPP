@@ -10,7 +10,7 @@ there. Several sellers and buyers are a list: sellers.0.name, sellers.1.name, an
 from pathlib import Path
 
 from padpp.confidence import base_confidence
-from padpp.doctypes.base import FieldSpec
+from padpp.doctypes.base import FieldSpec, Handler
 from padpp.doctypes.labels import span_confidence
 from padpp.doctypes.sale_deed import reading
 from padpp.doctypes.sale_deed.checks import check_deed
@@ -85,7 +85,7 @@ _SECTION_OF = {
 }
 
 
-class SaleDeed:
+class SaleDeed(Handler):
     doc_type = DocType.SALE_DEED
     base_sensitivity = Sensitivity.RESTRICTED
     fields = FIELDS
