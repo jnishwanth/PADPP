@@ -229,6 +229,20 @@ class Documents:
             ).fetchall()
         return [row[0] for row in rows]
 
+    def finished_before(self, moment: datetime, most: int) -> list[str]:
+        """Up to `most` documents, oldest first, uploaded at or before this moment whose job has
+        ended (completed or failed), with or without their key: the key goes with the vault,
+        earlier than a result may."""
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute(
+                "SELECT d.document_id FROM documents d"
+                " JOIN jobs j ON j.document_id = d.document_id"
+                " WHERE d.created_at <= ? AND j.state IN ('completed', 'failed')"
+                " ORDER BY d.created_at LIMIT ?",
+                (_stamp(moment), most),
+            ).fetchall()
+        return [row[0] for row in rows]
+
     # ---- Counts for /metrics ----
 
     def count(self, name: str, by: int = 1) -> None:

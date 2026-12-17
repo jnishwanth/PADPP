@@ -68,7 +68,7 @@ folder in `doctypes/` with its fields, rules and floor sensitivity, plus keyword
 | Cleaned text, prompts | **No** | Tokens (`<PERSON_1>`), masks or removal per `config/redaction.yaml`; pre-send scan |
 | External LLM | **No** | Cleaned text only; RESTRICTED documents never go there |
 | Local LLM | **No** (cleaned) | Same cleaned text; stays on the machine |
-| Results in the database | Masked only | Tokens and masks: a PAN or phone mask, an Aadhaar's last four digits, dates and boundaries. A name the detectors find inside a notice's title or authority or a deed's boundary is a token; with no detectors running, a boundary is null. A spreadsheet's personal cells are tokens or masks, as for any field. **Kept until erasure is requested**; no retention period yet |
+| Results in the database | Masked only | Tokens and masks: a PAN or phone mask, an Aadhaar's last four digits, dates and boundaries. A name the detectors find inside a notice's title or authority or a deed's boundary is a token; with no detectors running, a boundary is null. A spreadsheet's personal cells are tokens or masks, as for any field. **Kept until erasure is requested**, or for `PADPP_KEEP_RESULTS_DAYS` days if that is set (off by default) |
 | Vault | Yes | Sealed with the document's key; Aadhaar kept masked; expires after 30 days |
 | Logs, metrics, audit | **No** | Event names, IDs, counts, prompt hashes; a test scans every log line |
 | Rehydrated reply | Yes | Privileged key only |
@@ -88,7 +88,7 @@ folder in `doctypes/` with its fields, rules and floor sensitivity, plus keyword
 | Stolen database or disk | Everything personal is sealed; per-document keys sealed by a master key from the environment. That holds only if `.env` is kept off that disk; production would use a KMS. |
 | A viewer reads originals | Role check before lookup; rehydrate needs the privileged key. |
 | A hostile file (PDF bomb, huge image) | Size limits, a sandboxed reader with time and memory limits, page limits. |
-| Kept too long | Retention sweep deletes originals and vault entries on time; erasure destroys the key first. |
+| Kept too long | Retention sweep deletes originals and vault entries on time, and whole documents after `PADPP_KEEP_RESULTS_DAYS` if set; erasure destroys the key first. |
 | The demo LLM keeps prompts on disk | Off by default (`PADPP_DEMO_LLM=1`). It keeps only prompts that passed cleaning and the final scan, the file is emptied at each start, and erasure does not reach it: for the synthetic samples only. |
 
 Residual risk: a short, unusual ID that no layer recognises and that has fewer than six digits can
@@ -111,8 +111,11 @@ fix of 16 Dec). Fields filled by an LLM are always flagged for review.
   Aadhaar only masked (last four digits).
 - **Storage limitation:** originals expire after 24 hours and vault entries after 30 days by
   default; a sweep enforces it. The result itself (masks, an Aadhaar's last four digits, dates,
-  boundaries) and the keyed ID fingerprints are kept until erasure is requested. A retention
-  period for results is future work.
+  boundaries) and the keyed ID fingerprints are kept until erasure is requested, or, if
+  `PADPP_KEEP_RESULTS_DAYS` is set, the whole document is erased that many days after upload
+  (once its job has ended, and at most 100 a sweep).
+  It is off by default: the right period depends on what the results are used for, which the
+  operator knows and the brief does not say.
 - **Erasure:** `DELETE /documents/{id}` and `POST /erasure-requests` (find every document holding
   an ID through keyed fingerprints, without storing the ID itself). The document's key is
   destroyed first.
@@ -206,8 +209,8 @@ This is the one full list; README.md and SUBMISSION.md point here.
   bars is not stopped.
 - The injection guard is an English phrase list. Three other guards back it up: the LLM has no
   tools, the document is marked as data, and each answer must be in the text sent.
-- Masked results (a PAN or phone mask, an Aadhaar's last four digits) are kept until erasure: there
-  is no retention period for results yet.
+- Masked results (a PAN or phone mask, an Aadhaar's last four digits) are kept until erasure
+  unless the operator sets `PADPP_KEEP_RESULTS_DAYS`; there is no default period.
 
 **Fail-safe: too much is hidden, nothing leaks** (found in the run with the models, 16 Dec 2026)
 - **The tariff inside a BESCOM address.** Both name models tag a three-line "address" that takes in

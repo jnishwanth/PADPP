@@ -21,7 +21,8 @@ which are assumptions about the service that nothing else states:
   the form of text, as in `confidential_cleaned_text` or `public_raw_text`.
 - Each LLM call is logged as `event: llm_call`, and each use of real values as
   `event: rehydrate`. Log fields come from the list in test_operations.py.
-- Settings `PADPP_KEEP_ORIGINALS_HOURS` and `PADPP_KEEP_VAULT_DAYS` set how long things are kept.
+- Settings `PADPP_KEEP_ORIGINALS_HOURS`, `PADPP_KEEP_VAULT_DAYS` and `PADPP_KEEP_RESULTS_DAYS`
+  (off unless set) say how long things are kept.
 - An OCR error is tried again, three tries in all, inside the reading step, with growing
   waits. A job that ends with a known error code is `failed` and is not put in the queue
   again. Only a job that crashed, and so never finished, is run again. The tests therefore ask

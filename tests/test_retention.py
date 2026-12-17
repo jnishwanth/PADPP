@@ -143,3 +143,91 @@ def test_a_sweep_that_crashes_is_not_retried_in_a_tight_loop(services, clock):
     worker._sweep = broken
     due = worker._sweep_if_due(None)
     assert due > clock()
+
+
+# ---- Results: kept until erasure, unless PADPP_KEEP_RESULTS_DAYS is set ----
+
+
+def with_results_days(env, clock, fake_finder, days):
+    from padpp.services import build_services
+    from padpp.settings import Settings
+
+    if days is not None:
+        env = env | {"PADPP_KEEP_RESULTS_DAYS": str(days)}
+    return build_services(Settings.from_env(env), clock=clock, finder=fake_finder)
+
+
+def test_results_are_kept_when_no_period_is_set(env, clock, fake_finder):
+    services = with_results_days(env, clock, fake_finder, None)
+    document_id = process(services, make("bill_bescom", 1))
+    clock.add(days=3650)
+    assert sweep(services, clock()).results_erased == 0
+    assert services.documents.load_result(document_id)
+
+
+def test_results_are_erased_after_the_set_period_even_after_the_vault(env, clock, fake_finder):
+    # 90 days is after the vault and the key have gone (30 days), which the sweep must not need.
+    services = with_results_days(env, clock, fake_finder, 90)
+    old = process(services, make("bill_bescom", 1))
+    clock.add(days=60)
+    new = process(services, make("bill_bescom", 2))
+    clock.add(days=29)
+    assert sweep(services, clock()).results_erased == 0
+    clock.add(days=2)
+    assert sweep(services, clock()).results_erased == 1
+    assert services.documents.status(old) is None
+    assert services.documents.load_result(new)
+    assert services.documents.access_log(old)[-1] == ("expire", "system")
+
+
+def test_a_job_not_yet_finished_is_left_for_a_later_sweep(env, clock, fake_finder):
+    services = with_results_days(env, clock, fake_finder, 1)
+    document_id = accept(services, make("bill_bescom", 1).data, "a.pdf").document_id
+    clock.add(days=2)
+    assert sweep(services, clock()).results_erased == 0  # still queued
+    Worker(services).run_once()
+    assert sweep(services, clock()).results_erased == 1
+    assert services.documents.status(document_id) is None
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "two", "1.5"])
+def test_the_results_period_must_be_a_whole_number_of_days(env, value):
+    from padpp.settings import Settings, SettingsError
+
+    with pytest.raises(SettingsError):
+        Settings.from_env(env | {"PADPP_KEEP_RESULTS_DAYS": value})
+
+
+def test_one_sweep_erases_at_most_a_batch_and_the_next_takes_the_rest(
+    env, clock, fake_finder, monkeypatch
+):
+    from padpp.storage import retention
+
+    monkeypatch.setattr(retention, "RESULTS_PER_SWEEP", 2)
+    services = with_results_days(env, clock, fake_finder, 1)
+    for seed in range(3):
+        process(services, make("bill_bescom", seed))
+    clock.add(days=2)
+    assert sweep(services, clock()).results_erased == 2
+    assert sweep(services, clock()).results_erased == 1
+
+
+def test_a_document_that_cannot_be_erased_does_not_stop_the_others(
+    env, clock, fake_finder, monkeypatch
+):
+    services = with_results_days(env, clock, fake_finder, 1)
+    stuck = process(services, make("bill_bescom", 1))
+    other = process(services, make("bill_bescom", 2))
+    clock.add(days=2)
+    delete = services.vault.delete
+
+    def failing(document_id):
+        if document_id == stuck:
+            raise PermissionError
+        return delete(document_id)
+
+    monkeypatch.setattr(services.vault, "delete", failing)
+    assert sweep(services, clock()).results_erased == 1
+    assert services.documents.status(other) is None
+    monkeypatch.setattr(services.vault, "delete", delete)
+    assert sweep(services, clock()).results_erased == 1  # tried again, and it goes now

@@ -44,6 +44,9 @@ class Settings:
     port: int = 8080
     keep_originals_hours: int = 24
     keep_vault_days: int = 30
+    # Results (tokens and masks) are kept until erasure unless this is set: the right period
+    # depends on what they are used for, which the operator knows and the code does not.
+    keep_results_days: int | None = None
     # How long one job may run. The PDF reader has its own, shorter limit in a child process.
     job_seconds: int = 300
     local_llm_url: str | None = None
@@ -83,6 +86,7 @@ class Settings:
             port=_whole(env, "PADPP_PORT", 8080),
             keep_originals_hours=_whole(env, "PADPP_KEEP_ORIGINALS_HOURS", 24),
             keep_vault_days=_whole(env, "PADPP_KEEP_VAULT_DAYS", 30),
+            keep_results_days=_optional_whole(env, "PADPP_KEEP_RESULTS_DAYS"),
             job_seconds=_whole(env, "PADPP_JOB_SECONDS", 300),
             local_llm_url=_optional(env, "PADPP_LOCAL_LLM_URL"),
             local_llm_model=_optional(env, "PADPP_LOCAL_LLM_MODEL"),
@@ -122,3 +126,10 @@ def _whole(env: Mapping[str, str], name: str, default: int) -> int:
     if not text.isascii() or not text.isdigit() or int(text) < 1:
         raise SettingsError(name, "must be a whole number above zero")
     return int(text)
+
+
+def _optional_whole(env: Mapping[str, str], name: str) -> int | None:
+    """A whole number above zero, or None when the setting is not given."""
+    if not (env.get(name) or "").strip():
+        return None
+    return _whole(env, name, 0)

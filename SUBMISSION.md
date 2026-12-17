@@ -102,7 +102,8 @@ is on `main`, and the results above are for `main`. The changes, in full and dat
   minutes. Presidio, which only passed calls through, is removed; the findings on the benchmark's
   160 texts are identical without it. The known limits are one list, in DESIGN.md §7.
 - **After the hand-in (17 Dec):** the memory tests read each process's own peak, so they pass on
-  Linux; the final scan also stops a PAN written one letter to a box ("A B C D E 1 2 3 4 F").
+  Linux; the final scan also stops a PAN written one letter to a box ("A B C D E 1 2 3 4 F");
+  `PADPP_KEEP_RESULTS_DAYS` erases results after a set period (off by default).
 
 ## What is done
 
@@ -169,7 +170,7 @@ scope.
 - Make several more bills with someone who has not seen the code (one is in samples/heldout/), and
   benchmark the local LLM on the gaps it is asked to fill.
 - Collapse single-character spacing before the final scan for every ID shape (the PAN shape
-  already allows it), and set a retention period for results.
+  already allows it).
 - Measure the local model's type suggestion (built, tested with stand-in models) with a real local
   model on the unseen documents in `samples/unseen/`.
 - Replace the injection phrase list with a small trained classifier that runs locally.
