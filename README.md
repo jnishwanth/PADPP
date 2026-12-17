@@ -73,7 +73,7 @@ result was measured with both.
 **Platforms:** tested on macOS (Apple Silicon). The tests have also been run on Linux (x86-64)
 without the detector models, and everything that does not need them passes. Windows is not
 supported (the worker's time limit uses a Unix signal); WSL2 should work as Linux does. Every
-push runs the fast tests on Linux and macOS (`.github/workflows/checks.yml`).
+push runs the fast tests on Linux (`.github/workflows/checks.yml`).
 
 ### The LLM
 
