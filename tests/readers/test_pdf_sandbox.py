@@ -6,7 +6,6 @@ only the one thing it names is removed.
 """
 
 import subprocess
-import sys
 import time
 
 import psutil
@@ -16,6 +15,7 @@ from padpp.readers.base import ReadError
 from padpp.readers.limits import Limits
 from padpp.readers.sandbox import read_pdf_words
 from tests.readers import crafted, fakes
+from tests.readers.memory import MB, python
 from tests.readers.test_document import pdf_with_pages
 
 SMALL = Limits(max_seconds=3, max_memory_bytes=400 * 2**20)
@@ -73,25 +73,23 @@ def test_no_process_is_left_behind():
 # ---- The three ways round 2 was open, from outside, with both processes measured ----
 
 _RUN = """
-import resource, sys, time
+import sys, time
 from pathlib import Path
 from padpp.readers.base import ReadError
 from padpp.readers.document import load_tools, read_document
 from padpp.readers.limits import Limits
+from tests.readers.memory import own_peak_bytes, sandbox_children
 
 tools = load_tools(Path(sys.argv[1]), Limits(max_seconds=3, max_memory_bytes=400 * 2**20))
 data = sys.stdin.buffer.read()
-# This process: only what reading adds (the libraries' own size differs by platform and build).
-before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 start = time.perf_counter()
-try:
-    read_document(data, tools)
-    code = "read"
-except ReadError as error:
-    code = str(error)
-mine = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
-child = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-print(code, time.perf_counter() - start, mine, child)
+with sandbox_children() as children:
+    try:
+        read_document(data, tools)
+        code = "read"
+    except ReadError as error:
+        code = str(error)
+print(code, time.perf_counter() - start, own_peak_bytes(), children.peak)
 """
 
 
@@ -112,16 +110,15 @@ def test_each_trick_is_refused_within_the_limits(name, make, code):
     from tests.readers.conftest import CONFIG
 
     run = subprocess.run(
-        [sys.executable, "-c", _RUN, str(CONFIG)],
+        [*python(_RUN), str(CONFIG)],
         input=make(),
         capture_output=True,
         check=True,
         timeout=30,
     )
     got, seconds, mine, child = run.stdout.decode().split()
-    scale = 1e6 if sys.platform == "darwin" else 1e3  # ru_maxrss: bytes on macOS, KB on Linux
     # The ceiling is polled, so the child may pass it a little before it is stopped.
-    assert (got, float(seconds) < 6, float(mine) / scale < 300, float(child) / scale < 800) == (
+    assert (got, float(seconds) < 6, int(mine) / MB < 300, int(child) / MB < 800) == (
         code,
         True,
         True,

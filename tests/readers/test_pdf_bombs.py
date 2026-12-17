@@ -7,7 +7,6 @@ check with the other two switched off.
 """
 
 import subprocess
-import sys
 
 import pytest
 
@@ -17,6 +16,7 @@ from padpp.readers.pdf_guard import check_pdf
 from synthetic.generate import TEMPLATES, draw
 from tests.readers import crafted
 from tests.readers.conftest import CONFIG
+from tests.readers.memory import MB, python
 from tests.readers.test_document import _CHILD
 
 
@@ -45,12 +45,10 @@ def test_a_small_pdf_that_holds_far_too_much__quickly_and_cheaply(name, make):
     data = make()
     assert len(data) < 500_000
     run = subprocess.run(
-        [sys.executable, "-c", _CHILD, str(CONFIG)], input=data, capture_output=True, check=True
+        [*python(_CHILD), str(CONFIG)], input=data, capture_output=True, check=True
     )
-    code, seconds, grown = run.stdout.decode().split()
-    # ru_maxrss is in bytes on macOS and in kilobytes on Linux.
-    megabytes = float(grown) / (1e6 if sys.platform == "darwin" else 1e3)
-    assert (code, float(seconds) < 2, megabytes < 300) == ("too_large", True, True), name
+    code, seconds, peak = run.stdout.decode().split()
+    assert (code, float(seconds) < 2, int(peak) / MB < 300) == ("too_large", True, True), name
 
 
 # ---- The samples are nowhere near the limits ----

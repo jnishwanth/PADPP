@@ -3,7 +3,6 @@
 import io
 import json
 import subprocess
-import sys
 from dataclasses import replace
 
 import docx
@@ -19,6 +18,7 @@ from padpp.readers.sniff import sniff
 from synthetic.generate import make
 from tests.helpers import as_docx, digital, pdf_of, table_as
 from tests.readers.fakes import Fine, ThirtyOnePages
+from tests.readers.memory import MB, python
 
 # ---- Files to feed it ----
 
@@ -275,24 +275,21 @@ def crowded_pdf(lines: int) -> bytes:
 
 
 _CHILD = """
-import resource, sys, time
+import sys, time
 from pathlib import Path
 from padpp.readers.base import ReadError
 from padpp.readers.document import load_tools, read_document
+from tests.readers.memory import own_peak_bytes
 
 tools = load_tools(Path(sys.argv[1]))
 data = sys.stdin.buffer.read()
-# Only what reading adds is measured: the libraries' own size differs by platform and build
-# (a CUDA build of torch alone is about 555 MB on Linux), and is not the file's doing.
-before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 start = time.perf_counter()
 try:
     read_document(data, tools)
     code = "read"
 except ReadError as error:
     code = str(error)
-grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
-print(code, time.perf_counter() - start, grown)
+print(code, time.perf_counter() - start, own_peak_bytes())
 """
 
 
@@ -302,14 +299,13 @@ def test_a_small_pdf_with_far_too_much_text_is_refused_quickly_and_cheaply():
 
     data = crowded_pdf(5_000)  # 32 KB, about 94,000 characters
     run = subprocess.run(
-        [sys.executable, "-c", _CHILD, str(CONFIG)], input=data, capture_output=True, check=True
+        [*python(_CHILD), str(CONFIG)], input=data, capture_output=True, check=True
     )
-    code, seconds, grown = run.stdout.decode().split()
-    # ru_maxrss is in bytes on macOS and in kilobytes on Linux.
-    megabytes = float(grown) / (1e6 if sys.platform == "darwin" else 1e3)
+    code, seconds, peak = run.stdout.decode().split()
     assert code == "too_large"
     assert float(seconds) < 2
-    assert megabytes < 200
+    # The child's whole peak, libraries included: about 66 MB on Linux without the models.
+    assert int(peak) / MB < 200
 
 
 def test_a_page_just_under_the_text_limit_is_still_read(tools):

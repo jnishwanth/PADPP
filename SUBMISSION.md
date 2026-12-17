@@ -89,8 +89,8 @@ the results above are for `main`. The changes, in full in `git log submission..m
   leak) now ask for another; the BESCOM tariff limit has its own strict `xfail` test. Three
   tests had bugs of their own, and a flaky storage check is fixed.
 - **For a reviewer:** the first start logs each model download and what a missing model turns
-  off; `PADPP_DEMO_LLM=1` shows the prompts the gateway sends; the PDF-bomb tests measure only
-  the memory reading adds; README cut down and "confidence" explained.
+  off; `PADPP_DEMO_LLM=1` shows the prompts the gateway sends; the PDF-bomb tests measure each
+  process's own memory, so they pass on Linux too; README cut down and "confidence" explained.
 - **Classification measured on documents nobody tuned on:** 20 written by an agent that never saw
   the code (`samples/unseen/`), 17 typed right, every miss stricter.
 - **A local model may type an `UNKNOWN` document**, from cleaned text only; it stays `RESTRICTED`

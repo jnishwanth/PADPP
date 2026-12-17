@@ -17,17 +17,17 @@ from tests.plugin import REPO
 CEILINGS_MB = {"ordinary": 1800, "largest": 1500}
 
 _CHILD = """
-import resource, sys
+import sys
 import numpy as np
 from pathlib import Path
 from padpp.readers.document import load_tools, read_document
 from padpp.readers.page_images import render_pages
 from padpp.readers.limits import Limits
 from synthetic.generate import make
+from tests.readers.memory import own_peak_bytes
 
 def peak_mb():
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return peak / 2**20 if sys.platform == "darwin" else peak / 2**10
+    return own_peak_bytes() / 2**20
 
 if __name__ == "__main__":
     tools = load_tools(Path(sys.argv[2]), models_folder=Path(sys.argv[3]))

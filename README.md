@@ -69,8 +69,8 @@ missing model turns off:
 machine could keep only Chitragupta (DESIGN.md §6). That is not the default, because every
 result was measured with both.
 
-**Platforms:** tested on macOS (Apple Silicon). Linux should work (everything is a Python
-package, and Linux gets the CPU-only torch), but I have not run it there. Windows is not
+**Platforms:** tested on macOS (Apple Silicon). The tests have also been run on Linux (x86-64)
+without the detector models, and everything that does not need them passes. Windows is not
 supported (the worker's time limit uses a Unix signal); WSL2 should work as Linux does. There is
 no Docker file: the brief allows "a single documented command".
 
@@ -212,9 +212,11 @@ never counts towards a requirement, so `--requirements` needs the full run. The 
 the models (run `uv run padpp` once, then stop it: two copies of the models will not fit on a
 small machine). `PADPP_MODELS_FOLDER` points the tests at another models folder.
 
-**Linux:** the PDF-bomb and sandbox tests used to count the libraries' own memory, which is much
-larger with a CUDA build of torch, so 14 of them failed on one reviewer's Linux machine although
-every refusal was right. They now measure only what reading adds. I have not run them on Linux.
+**Linux:** the PDF-bomb and sandbox tests check how much memory a read takes. Linux keeps a
+process's `ru_maxrss` across fork and exec, so a child started from a big test worker reported the
+worker's peak, and 14 of these tests once failed there although every refusal was right. They now
+read each process's own peak (`VmHWM` on Linux), and `tests/readers/test_memory_measure.py` checks
+that this sees a real peak and ignores a parent's.
 
 The measured results (tests, field accuracy, PII recall and precision, leaks, speed, documents
 nobody tuned on) and how to read them with care are in [SUBMISSION.md](SUBMISSION.md) and
