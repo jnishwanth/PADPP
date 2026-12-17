@@ -17,7 +17,7 @@ flowchart TD
     subgraph trusted["TRUSTED ZONE: raw personal data exists only here"]
         direction TB
         s1["<b>1 · ingestion</b> · readers/<br/>PDF text in a sandbox · RapidOCR · DOCX · HTML · tables"]
-        s2["<b>2 · classification</b> · classify/<br/>keyword scores → type · UNKNOWN → RESTRICTED<br/>(a local model may suggest a type)"]
+        s2["<b>2 · classification</b> · classify/<br/>keyword scores → type · UNKNOWN → RESTRICTED<br/>(a local model may suggest a type,<br/>or name its kind: GENERIC)"]
         s3["<b>3 · extraction</b> · doctypes/<br/>rules per type · one YAML file per board"]
         s4["<b>4 · validation</b> · doctypes/<br/>units vs readings · total vs parts · price in words"]
         s5["<b>5 · redaction</b> · privacy/<br/>ID rules · context · GLiNER · Chitragupta · safety net<br/>→ tokens, masks or removal → CleanText"]
@@ -170,7 +170,10 @@ notices costs more than that average. A local model has no fee per token, only t
   its owner. A privileged caller gets every value back (reasons in DECISIONS.md).
 - **Keyword classification** is explainable and never sends raw text, but a new type needs
   keywords. It typed 17 of 20 unseen documents right, every miss stricter. A local model, when one
-  is set up, may suggest a type for an `UNKNOWN` document; it stays `RESTRICTED`.
+  is set up, may suggest a type for an `UNKNOWN` document, or name a kind and fields of its own
+  (`GENERIC`, generic.py); either way it stays `RESTRICTED`. A `GENERIC` document's values are
+  all hidden from viewers, because no rule knows which of its fields are personal, and the finder
+  checks the kind and the field names, which viewers see as they are.
 - **Two NER models** cost memory (about 6 GB together) for a large gain in names found. A smaller
   machine would keep only Chitragupta.
 - The hardening (sandboxed PDF reading, bomb limits) went beyond the brief; it took time that an
@@ -227,8 +230,8 @@ This is the one full list; README.md and docs/results.md point here.
 
 **Scope**
 - English only: OCR, keywords and labels. A regional-language-only document is `UNKNOWN` and
-  `RESTRICTED`. Rental agreements, encumbrance certificates and water or gas bills are `UNKNOWN`;
-  a gift deed is read as a sale deed.
+  `RESTRICTED`. Rental agreements, encumbrance certificates and water or gas bills are `UNKNOWN`
+  without a local model and `GENERIC` with one; a gift deed is read as a sale deed.
 - A spreadsheet's first sheet only (a warning says so). Without the detectors a text cell is
   blanked; a personal column is still a token or a mask.
 - No image-level redaction of scans (a bonus). No native Anthropic provider; any

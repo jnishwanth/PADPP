@@ -23,6 +23,7 @@ from padpp.confidence import after_checks, gaps
 from padpp.filling import filled, merge_answers, resolve_tokens
 from padpp.gateway.gateway import GapRequest, Outcome
 from padpp.gateway.injection import looks_like_instructions
+from padpp.generic import GENERIC, discover, may_try
 from padpp.languages import get_language
 from padpp.models import DocType, Field, Issue, RawDocument, Sensitivity, Source
 from padpp.privacy.clean_text import CleanText
@@ -82,7 +83,10 @@ class Pipeline:
             return Result(
                 document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, not_read, trace=trace
             )
-        handler = self.services.handlers[found_type]
+        if found_type == DocType.GENERIC:
+            handler = GENERIC
+        else:
+            handler = self.services.handlers[found_type]
         fields = self._rules(handler, doc, trace)
         checked, issues, wanted, injected = self._check(handler, doc, fields, trace)
         cleaned = self._clean(
@@ -104,6 +108,19 @@ class Pipeline:
                     bool(cleaned.searched.findings),
                     shown["summary"],
                     record,
+                )
+        elif found_type == DocType.GENERIC:
+            with self._step(trace, "llm") as record:
+                checked = discover(self.services, document_id, doc, cleaned, record)
+                if checked is not None:
+                    # New tokens were made for the values the cleaning had not hidden.
+                    shown = self._shown_all(cleaned, checked, doc)
+                    self._save(document_id, cleaned)
+            if checked is None:
+                # Nobody could say what it is: UNKNOWN and RESTRICTED, as with no model at all.
+                warnings = [*not_read, *cleaned.problems]
+                return Result(
+                    document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, warnings, trace=trace
                 )
         else:
             with self._step(trace, "llm") as record:
@@ -163,6 +180,10 @@ class Pipeline:
                 return classified.doc_type, False
             # The keywords could not type it: the local model may suggest a type (suggest.py).
             found_type = suggest_type(self.services, document_id, doc, record)
+            if found_type == DocType.UNKNOWN and may_try(self.services, doc):
+                # None of the types: the local model may still name it (generic.py).
+                record["generic"] = True
+                found_type = DocType.GENERIC
         return found_type, found_type != DocType.UNKNOWN
 
     def _rules(self, handler, doc: RawDocument, trace: list[dict]) -> dict[str, Field]:
@@ -244,12 +265,18 @@ class Pipeline:
             if doc.table is not None and doc.table.other_sheets_ignored:
                 cleaned.problems.append(Issue("other_sheets_ignored", ()))
             record["hidden"] = dict(Counter(str(f.kind) for f in found))
-            services.vault.save(book, level)
-            services.documents.set_id_fingerprints(
-                document_id,
-                id_fingerprints(services.settings.fingerprint_key, book.originals()),
-            )
+            self._save(document_id, cleaned)
         return cleaned
+
+    def _save(self, document_id: str, cleaned: _Cleaned) -> None:
+        """The vault gets every value behind a token, and the document the fingerprints of its
+        IDs. Saving again replaces both, so it is run again when new tokens are made."""
+        services = self.services
+        services.vault.save(cleaned.book, cleaned.level)
+        services.documents.set_id_fingerprints(
+            document_id,
+            id_fingerprints(services.settings.fingerprint_key, cleaned.book.originals()),
+        )
 
     def _fill(self, document_id, handler, doc, fields, wanted, injected, cleaned, record):
         """Asks the gateway for the gaps, with the cleaned text only. When an answer filled a

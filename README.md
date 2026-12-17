@@ -236,9 +236,13 @@ nobody tuned on) and how to read them with care are in [docs/results.md](docs/re
 - A deed is always RESTRICTED: only a local model may see it, and only cleaned.
 - A public notice may go out as written only after the detectors find nothing personal in it.
 - Documents the keyword scores don't recognise (rental agreements, water or gas invoices, an
-  encumbrance certificate) are `UNKNOWN` and `RESTRICTED`, with no fields. When a local model is
-  set up it may suggest a type from cleaned text; the document stays `RESTRICTED` and every field
-  is flagged for review (DECISIONS.md). A gift deed is read as a sale deed.
+  encumbrance certificate) are `UNKNOWN` and `RESTRICTED`, with no fields, when no local model is
+  set up. With one, the model may suggest one of the types from cleaned text, or else name the
+  document's kind and its fields itself: the type is `GENERIC`, with a `document_kind` field
+  and the fields it named. Every `GENERIC` value is hidden from viewers (a privileged caller gets
+  it back), the document is `RESTRICTED`, and every field is flagged for review. Any doubt (no
+  kind, a reply out of shape, a value not in the text) leaves it `UNKNOWN`. No new type or
+  template is written for these. A gift deed is still read as a sale deed.
 
 ## Known limitations
 

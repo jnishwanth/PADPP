@@ -13,7 +13,7 @@ The tests use the service from outside, as a user would. **LLM spies** are stand
 | ING-3 | Multi-page documents | A 5-page deed returns fields from its first and last pages |
 | CLS-1 | Find the document type | Every sample gets its true type. Unrelated text gets `UNKNOWN`. |
 | CLS-2 | Find the sensitivity level | Every sample gets its expected level. A bill containing a PAN rises to `RESTRICTED`. |
-| CLS-3 | Never classify by sending raw content out | No LLM spy is called before the type is decided, or at all for `UNKNOWN` when no local model is set up. With one, only the local model is asked, with cleaned text (`tests/integration/test_type_suggestion.py`) |
+| CLS-3 | Never classify by sending raw content out | No LLM spy is called before the type is decided, or at all for `UNKNOWN` when no local model is set up. With one, only the local model is asked, with cleaned text (`tests/integration/test_type_suggestion.py`, `tests/integration/test_generic_type.py`) |
 
 ## Reading each type (4.3)
 

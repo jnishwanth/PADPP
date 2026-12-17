@@ -13,7 +13,9 @@
    invalid_reply or unavailable. Never another zone instead.
 6. Each answer must be in the text that was sent, or it is dropped. A summary cannot be checked
    that way, so it is dropped if it holds anything shaped like an ID. A type (the classify task)
-   must be one of the fixed list, exactly.
+   must be one of the fixed list, exactly. A discover reply (a document of no known type) keeps
+   only fields whose names are plain and whose values are in the text, and a kind of at most four
+   words that are in the text too.
 
 Every try, and every block, is recorded by the audit. When the outcome is not ok, the caller
 keeps the rules' results: the service still answers, with less filled in.
@@ -21,6 +23,7 @@ keeps the rules' results: the service still answers, with less filled in.
 
 import hashlib
 import json
+import re
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -33,7 +36,16 @@ from padpp.gateway.audit import Audit, Call
 from padpp.gateway.grounding import is_grounded
 from padpp.gateway.injection import looks_like_instructions
 from padpp.gateway.policy import ZONES, Decision, Policy
-from padpp.gateway.prompts import TYPES, build_prompt, schema_for
+from padpp.gateway.prompts import (
+    MAX_FIELDS,
+    MAX_KIND,
+    MAX_NAME,
+    MAX_VALUE,
+    TYPES,
+    build_prompt,
+    discover_schema,
+    schema_for,
+)
 from padpp.gateway.providers.base import LlmProvider
 from padpp.gateway.scan import id_shape_hits, scan_prompt
 from padpp.models import Sensitivity
@@ -42,6 +54,12 @@ from padpp.privacy.clean_text import CleanText, is_genuine
 TRIES = 3
 FIRST_WAIT = 1.0  # seconds before the second try; twice that before the third
 TIME_LIMIT = 60.0  # seconds one answer may take. A local model on a laptop is slow.
+TASKS = ("fill", "summary", "classify", "discover")
+# A field name a model made up: lowercase words and digits joined by underscores. It reaches the
+# result's keys, the logs and a screen, so nothing else is let through.
+NAME = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
+# A document's kind: plain words only, no digits or marks that could carry a number or a tag.
+KIND = re.compile(r"[a-z]+(?:[ -][a-z]+){0,3}")
 # What a connector raises when its model cannot be reached. Anything else (a wrong key, say)
 # would only fail again, so it is not retried.
 TRY_AGAIN = (ConnectionError, TimeoutError)
@@ -63,7 +81,7 @@ class GapRequest:
     sensitivity: Sensitivity
     fields: tuple[FieldSpec, ...]
     text: CleanText
-    task: Literal["fill", "summary", "classify"] = "fill"
+    task: Literal["fill", "summary", "classify", "discover"] = "fill"
 
 
 @dataclass(frozen=True)
@@ -76,6 +94,7 @@ class GapAnswer:
     provider: str | None
     zone: str | None
     policy: str
+    kind: str | None = None  # a discover reply's kind of document, when it passed its checks
 
 
 class LlmGateway:
@@ -107,8 +126,8 @@ class LlmGateway:
         text = request.text
         if not (isinstance(text, CleanText) and is_genuine(text)):
             raise TypeError("the gateway takes only clean text made by privacy/")
-        if request.task not in ("fill", "summary", "classify") or not request.fields:
-            raise ValueError("a request needs a task of fill, summary or classify, and fields")
+        if request.task not in TASKS or not request.fields:
+            raise ValueError("a request needs a task of fill, summary, classify or discover")
         started = time.monotonic()
         decision = self._policy.decide(request.sensitivity, text.confirmed_public, self._providers)
         if decision.zone is None:
@@ -117,7 +136,7 @@ class LlmGateway:
         if looks_like_instructions(text.text, self._languages):
             return self._blocked(request, decision, provider, Outcome.blocked_injection, started)
         prompt = build_prompt(request.task, request.fields, text.text)
-        schema = schema_for(request.fields)
+        schema = discover_schema() if request.task == "discover" else schema_for(request.fields)
         # The schema goes to the provider too, so it is scanned with the prompt.
         if scan_prompt(f"{prompt}\n{json.dumps(schema, ensure_ascii=False)}", text):
             return self._blocked(request, decision, provider, Outcome.blocked_scan, started)
@@ -140,6 +159,8 @@ class LlmGateway:
                     wait *= 2
                 continue
             usage = (_count(reply.input_tokens), _count(reply.output_tokens))
+            if request.task == "discover":
+                return self._discovered(request, decision, provider, digest, began, usage, reply)
             values = _read(reply.text, request.fields)
             if values is None:
                 self._record(
@@ -152,6 +173,26 @@ class LlmGateway:
             self._record(request, decision, provider, digest, outcome, began, usage)
             return GapAnswer(kept, outcome, provider.name, provider.zone, decision.name)
         return GapAnswer({}, failed, provider.name, provider.zone, decision.name)
+
+    def _discovered(self, request, decision, provider, digest, began, usage, reply) -> GapAnswer:
+        """A discover reply out of shape is not asked for again: a model that cannot keep to it
+        once is not trusted to name a document's fields."""
+        read = _read_discover(reply.text)
+        if read is None:
+            self._record(request, decision, provider, digest, Outcome.invalid_reply, began, usage)
+            return GapAnswer({}, Outcome.invalid_reply, provider.name, provider.zone, decision.name)
+        kind, fields = read
+        # A kind is shown as it is, so it must be the document's own words, not the model's.
+        kind = kind if kind is not None and is_grounded(kind, request.text) else None
+        kept = {}
+        for name, value in fields:
+            if name not in kept and len(kept) < MAX_FIELDS and is_grounded(value, request.text):
+                kept[name] = value
+        # Without a kind nothing is kept: fields of a document nobody can name are not shown.
+        outcome = Outcome.ok if kind else Outcome.not_found
+        kept = kept if kind else {}
+        self._record(request, decision, provider, digest, outcome, began, usage)
+        return GapAnswer(kept, outcome, provider.name, provider.zone, decision.name, kind)
 
     def _blocked(
         self, request, decision: Decision, provider, outcome: Outcome, started
@@ -189,6 +230,33 @@ def _read(reply: object, fields: tuple[FieldSpec, ...]) -> dict[str, str] | None
     if any(value is not None and not isinstance(value, str) for value in data.values()):
         return None
     return {name: value for name, value in data.items() if value is not None and value.strip()}
+
+
+def _read_discover(reply: object) -> tuple[str | None, list[tuple[str, str]]] | None:
+    """The kind and the (name, value) pairs in a discover reply, or None if its shape is wrong.
+    A pair with a name that is not plain, or a value too long, is dropped, not the whole reply."""
+    try:
+        data = json.loads(reply)  # type: ignore[arg-type]
+    except (TypeError, ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or set(data) != {"kind", "fields"}:
+        return None
+    kind, fields = data["kind"], data["fields"] or []
+    if not (kind is None or isinstance(kind, str)) or not isinstance(fields, list):
+        return None
+    if kind is not None:
+        kind = " ".join(kind.casefold().split())
+        kind = kind if len(kind) <= MAX_KIND and KIND.fullmatch(kind) else None
+    pairs = []
+    for item in fields:
+        if not (isinstance(item, dict) and set(item) == {"name", "value"}):
+            return None
+        name, value = item["name"], item["value"]
+        if not (isinstance(name, str) and isinstance(value, str)):
+            return None
+        if len(name) <= MAX_NAME and NAME.fullmatch(name) and 0 < len(value) <= MAX_VALUE:
+            pairs.append((name, value))
+    return kind, pairs
 
 
 def _checked(value: str, request: GapRequest) -> bool:

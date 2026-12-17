@@ -10,6 +10,8 @@ class DocType(StrEnum):
     SALE_DEED = "SALE_DEED"
     STRUCTURED_DATA = "STRUCTURED_DATA"
     PUBLIC_NOTICE = "PUBLIC_NOTICE"
+    # None of the above: the local model named its kind and read its fields (generic.py).
+    GENERIC = "GENERIC"
     UNKNOWN = "UNKNOWN"
 
 

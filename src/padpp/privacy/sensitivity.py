@@ -2,12 +2,14 @@
 
 from padpp.models import DocType, Kind, Sensitivity
 
-# The least a type can be. A deed and an unknown document are RESTRICTED before anyone looks inside.
+# The least a type can be. A deed, a document only the local model named (GENERIC) and an
+# unknown one are RESTRICTED before anyone looks inside.
 FLOOR = {
     DocType.PUBLIC_NOTICE: Sensitivity.PUBLIC,
     DocType.STRUCTURED_DATA: Sensitivity.INTERNAL,
     DocType.EB_BILL: Sensitivity.CONFIDENTIAL,
     DocType.SALE_DEED: Sensitivity.RESTRICTED,
+    DocType.GENERIC: Sensitivity.RESTRICTED,
     DocType.UNKNOWN: Sensitivity.RESTRICTED,
 }
 
