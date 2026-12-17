@@ -16,7 +16,7 @@ nothing else. The error's own message may quote the document.
 import time
 from collections import Counter
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from padpp.classify.classifier import classify
 from padpp.confidence import after_checks, gaps
@@ -24,13 +24,14 @@ from padpp.filling import filled, merge_answers, resolve_tokens
 from padpp.gateway.gateway import GapRequest, Outcome
 from padpp.gateway.injection import looks_like_instructions
 from padpp.languages import get_language
-from padpp.models import DocType, Field, Issue, Sensitivity, Source
+from padpp.models import DocType, Field, Issue, RawDocument, Sensitivity, Source
+from padpp.privacy.clean_text import CleanText
 from padpp.privacy.cleaner import DetectionUnavailable, clean
 from padpp.privacy.crypto import KeyGone
 from padpp.privacy.fields import allowed_of, as_text, kinds_of, known_of
 from padpp.privacy.fingerprints import id_fingerprints
 from padpp.privacy.inline import hide_inside
-from padpp.privacy.searched import search
+from padpp.privacy.searched import Searched, search
 from padpp.privacy.sensitivity import decide_sensitivity
 from padpp.privacy.tables import hide_found_columns, hide_in_table
 from padpp.privacy.tokens import TokenBook
@@ -52,13 +53,89 @@ class StepFailed(Exception):
         self.error = error
 
 
+@dataclass
+class _Cleaned:
+    """What the clean step made, which the steps after it read."""
+
+    checked: dict[str, Field]  # the fields after their checks, with any hidden column emptied
+    shown: dict[str, Shown]
+    clean_text: CleanText | None
+    problems: list[Issue]
+    book: TokenBook
+    searched: Searched
+    level: Sensitivity
+    language: str
+    allowed: frozenset[str] | set[str]
+    offices: bool
+
+
 class Pipeline:
     def __init__(self, services: Services):
         self.services = services
 
     def process(self, document_id: str) -> Result:
-        services, trace = self.services, []
+        trace: list[dict] = []
+        doc, not_read = self._read(document_id, trace)
+        found_type, suggested = self._classify(document_id, doc, trace)
+        if found_type == DocType.UNKNOWN:
+            # No rules, no cleaning: nothing is read, and nothing will be sent to an LLM.
+            return Result(
+                document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, not_read, trace=trace
+            )
+        handler = self.services.handlers[found_type]
+        fields = self._rules(handler, doc, trace)
+        checked, issues, wanted, injected = self._check(handler, doc, fields, trace)
+        cleaned = self._clean(
+            document_id, found_type, handler, doc, checked, wanted, suggested, trace
+        )
+        checked, shown, problems = cleaned.checked, cleaned.shown, cleaned.problems
 
+        if handler.summarises:
+            # A notice's LLM call writes its summary. Its other fields are not filled by an LLM.
+            with self._step(trace, "llm") as record:
+                shown["summary"] = write_summary(
+                    self.services,
+                    handler,
+                    document_id,
+                    cleaned.level,
+                    doc.text,
+                    cleaned.searched,
+                    cleaned.clean_text,
+                    bool(cleaned.searched.findings),
+                    shown["summary"],
+                    record,
+                )
+        else:
+            with self._step(trace, "llm") as record:
+                refilled = self._fill(
+                    document_id, handler, doc, fields, wanted, injected, cleaned, record
+                )
+                if refilled is not None:
+                    checked, issues, shown = refilled
+
+        missing = [name for name in gaps(checked, handler) if checked[name].value is None]
+        if suggested:
+            # Read by the rules of a type a model chose: a person looks at every field.
+            shown = {name: replace(field, needs_review=True) for name, field in shown.items()}
+            problems.append(Issue("type_from_local_model", ()))
+        warnings = [*not_read, *issues, *problems]
+        errors = [Issue("required_field_missing", tuple(missing))] if missing else []
+        return Result(
+            document_id,
+            found_type,
+            cleaned.level,
+            shown,
+            warnings,
+            errors,
+            trace,
+            cleaned.clean_text,
+        )
+
+    # ---- the steps, in the order `process` runs them ----
+
+    def _read(self, document_id: str, trace: list[dict]) -> tuple[RawDocument, list[Issue]]:
+        """The document as read, and a warning if a scanned page gave no text."""
+        services = self.services
         with self._step(trace, "read") as record:
             try:
                 data, _name = services.files.load(document_id)
@@ -72,33 +149,36 @@ class Pipeline:
             record["unread_pages"] = unread = sum(
                 p.is_scan and not p.text.strip() for p in doc.pages
             )
-            not_read = [Issue("page_not_read", ())] if unread else []
+        return doc, [Issue("page_not_read", ())] if unread else []
 
+    def _classify(
+        self, document_id: str, doc: RawDocument, trace: list[dict]
+    ) -> tuple[DocType, bool]:
+        """The type, and whether a local model suggested it (the keywords could not tell)."""
         with self._step(trace, "classify") as record:
-            classified = classify(doc, services.handlers)
+            classified = classify(doc, self.services.handlers)
             record["document_type"] = str(classified.doc_type)
             record["confidence"] = classified.confidence
-            found_type, suggested = classified.doc_type, False
-            if found_type == DocType.UNKNOWN:
-                # The keywords could not type it: the local model may suggest a type (suggest.py).
-                found_type = suggest_type(services, document_id, doc, record)
-                suggested = found_type != DocType.UNKNOWN
-        if found_type == DocType.UNKNOWN:
-            # No rules, no cleaning: nothing is read, and nothing will be sent to an LLM.
-            return Result(
-                document_id, DocType.UNKNOWN, Sensitivity.RESTRICTED, {}, not_read, trace=trace
-            )
-        handler = services.handlers[found_type]
+            if classified.doc_type != DocType.UNKNOWN:
+                return classified.doc_type, False
+            # The keywords could not type it: the local model may suggest a type (suggest.py).
+            found_type = suggest_type(self.services, document_id, doc, record)
+        return found_type, found_type != DocType.UNKNOWN
 
+    def _rules(self, handler, doc: RawDocument, trace: list[dict]) -> dict[str, Field]:
         with self._step(trace, "rules") as record:
             fields = handler.extract(doc)
             record["found"] = sum(field.value is not None for field in fields.values())
             record["missing"] = len(fields) - record["found"]
+        return fields
 
+    def _check(self, handler, doc: RawDocument, fields: dict[str, Field], trace: list[dict]):
+        """The fields after their checks, the issues, the gaps worth an LLM's look, and whether
+        the document looks like it holds instructions."""
         with self._step(trace, "check") as record:
             issues = handler.check(fields)
             injected = looks_like_instructions(
-                doc.text, services.settings.config_folder / "languages"
+                doc.text, self.services.settings.config_folder / "languages"
             )
             if injected:
                 # Seen here, in the document itself, so the rules' results stand and the gateway
@@ -107,7 +187,12 @@ class Pipeline:
             checked = after_checks(fields, issues)
             wanted = gaps(checked, handler)
             record["issues"] = len(issues)
+        return checked, issues, wanted, injected
 
+    def _clean(self, document_id, found_type, handler, doc, checked, wanted, suggested, trace):
+        """Where privacy happens: the search, the level, the fields as shown, the vault, and the
+        cleaned text (None when a detector was missing, so that nothing can be sent)."""
+        services = self.services
         with self._step(trace, "clean") as record:
             # `search` neutralises the text, so that what a document prints as a token is never
             # one of ours, and `clean` accepts only what `search` made from this very text.
@@ -138,97 +223,89 @@ class Pipeline:
             except KeyError:  # a language with no file of words: English, as the detectors do
                 titles = get_language("en", words).titles
             book = TokenBook(document_id, titles)
-            shown = self._shown_all(
-                book, checked, level, doc, text, searched, language, allowed, offices
+            cleaned = _Cleaned(
+                checked, {}, None, [], book, searched, level, language, allowed, offices
             )
-            record["tokens"] = sum(1 for field in shown.values() if field.token)
-            clean_text, problems = None, []
+            cleaned.shown = self._shown_all(cleaned, checked, doc)
+            record["tokens"] = sum(1 for field in cleaned.shown.values() if field.token)
             # Only the parts of the text that can hold the missing values go to an LLM.
             spans = handler.sections(doc, wanted) if wanted else None
             try:
-                clean_text = clean(text, searched, book, services.rules, level, allowed, spans)
+                cleaned.clean_text = clean(
+                    text, searched, book, services.rules, level, allowed, spans
+                )
             except DetectionUnavailable:
                 # A detector is missing, so the text was not fully searched. Nothing is made
                 # from it: no CleanText, so nothing can be sent to an LLM.
                 record["pii_detection"] = "unavailable"
-                problems.append(Issue("pii_detection_unavailable", ()))
+                cleaned.problems.append(Issue("pii_detection_unavailable", ()))
             if doc.table is not None and doc.table.truncated:
-                problems.append(Issue("rows_limited", ("rows",)))
+                cleaned.problems.append(Issue("rows_limited", ("rows",)))
             if doc.table is not None and doc.table.other_sheets_ignored:
-                problems.append(Issue("other_sheets_ignored", ()))
+                cleaned.problems.append(Issue("other_sheets_ignored", ()))
             record["hidden"] = dict(Counter(str(f.kind) for f in found))
             services.vault.save(book, level)
             services.documents.set_id_fingerprints(
                 document_id,
                 id_fingerprints(services.settings.fingerprint_key, book.originals()),
             )
+        return cleaned
 
-        if handler.summarises:
-            # A notice's LLM call writes its summary. Its other fields are not filled by an LLM.
-            with self._step(trace, "llm") as record:
-                shown["summary"] = write_summary(
-                    services,
-                    handler,
-                    document_id,
-                    level,
-                    text,
-                    searched,
-                    clean_text,
-                    bool(found),
-                    shown["summary"],
-                    record,
-                )
-        else:
-            with self._step(trace, "llm") as record:
-                record["used"] = False
-                if wanted and handler.uses_llm and clean_text is None:
-                    record["skipped"] = "pii_detection_unavailable"
-                elif wanted and handler.uses_llm and injected:
-                    # The gateway sees only the sections that can hold a gap, and the trap may
-                    # be outside them. The warning found in the whole document stops the call.
-                    record["skipped"] = "possible_injection"
-                elif wanted and handler.uses_llm:
-                    specs = {spec.name: spec for spec in handler.fields}
-                    answer = services.gateway.ask(
-                        GapRequest(document_id, level, tuple(specs[n] for n in wanted), clean_text)
-                    )
-                    # A blocked call sent nothing. Any other outcome means a model was sent the text.
-                    record["used"] = not answer.outcome.startswith("blocked")
-                    record["model"] = answer.provider
-                    record["policy"] = answer.policy
-                    record["outcome"] = str(answer.outcome)
-                    record["asked"] = wanted
-                    if answer.outcome == Outcome.unavailable:
-                        problems.append(Issue("llm_unavailable", tuple(wanted)))
-                    source = Source.local_model if answer.zone == "local" else Source.llm
-                    answers = resolve_tokens(answer.values, specs, clean_text)
-                    merged = merge_answers(fields, answers, handler, source, language)
-                    record["filled"] = filled(fields, merged)
-                    if record["filled"]:
-                        # The checks run again, from the rules' own confidence.
-                        issues = handler.check(merged)
-                        checked = after_checks(merged, issues)
-                        # A filled personal value is one the cleaning hid, so it has its token
-                        # already, and the vault holds it.
-                        shown = self._shown_all(
-                            book, checked, level, doc, text, searched, language, allowed, offices
-                        )
+    def _fill(self, document_id, handler, doc, fields, wanted, injected, cleaned, record):
+        """Asks the gateway for the gaps, with the cleaned text only. When an answer filled a
+        field, the checked fields, the issues and the fields as shown, made again; else None."""
+        record["used"] = False
+        if not (wanted and handler.uses_llm):
+            return None
+        if cleaned.clean_text is None:
+            record["skipped"] = "pii_detection_unavailable"
+            return None
+        if injected:
+            # The gateway sees only the sections that can hold a gap, and the trap may be
+            # outside them. The warning found in the whole document stops the call.
+            record["skipped"] = "possible_injection"
+            return None
+        specs = {spec.name: spec for spec in handler.fields}
+        answer = self.services.gateway.ask(
+            GapRequest(
+                document_id, cleaned.level, tuple(specs[n] for n in wanted), cleaned.clean_text
+            )
+        )
+        # A blocked call sent nothing. Any other outcome means a model was sent the text.
+        record["used"] = not answer.outcome.startswith("blocked")
+        record["model"] = answer.provider
+        record["policy"] = answer.policy
+        record["outcome"] = str(answer.outcome)
+        record["asked"] = wanted
+        if answer.outcome == Outcome.unavailable:
+            cleaned.problems.append(Issue("llm_unavailable", tuple(wanted)))
+        source = Source.local_model if answer.zone == "local" else Source.llm
+        answers = resolve_tokens(answer.values, specs, cleaned.clean_text)
+        merged = merge_answers(fields, answers, handler, source, cleaned.language)
+        record["filled"] = filled(fields, merged)
+        if not record["filled"]:
+            return None
+        # The checks run again, from the rules' own confidence.
+        issues = handler.check(merged)
+        checked = after_checks(merged, issues)
+        # A filled personal value is one the cleaning hid, so it has its token already, and
+        # the vault holds it.
+        return checked, issues, self._shown_all(cleaned, checked, doc)
 
-        missing = [name for name in gaps(checked, handler) if checked[name].value is None]
-        if suggested:
-            # Read by the rules of a type a model chose: a person looks at every field.
-            shown = {name: replace(field, needs_review=True) for name, field in shown.items()}
-            problems.append(Issue("type_from_local_model", ()))
-        warnings = [*not_read, *issues, *problems]
-        errors = [Issue("required_field_missing", tuple(missing))] if missing else []
-        return Result(document_id, found_type, level, shown, warnings, errors, trace, clean_text)
-
-    def _shown_all(self, book, fields, level, doc, text, searched, language, allowed, offices):
+    def _shown_all(self, cleaned: _Cleaned, fields: dict[str, Field], doc: RawDocument):
         """The fields as shown, and for a table also each cell the finder found something in."""
-        shown = self._shown(book, fields, level, language, allowed, offices)
+        c = cleaned
+        shown = self._shown(c.book, fields, c.level, c.language, c.allowed, c.offices)
         if doc.table is not None:
             shown = hide_in_table(
-                doc.table, text, doc.table_offset, shown, searched, book, self.services.rules, level
+                doc.table,
+                doc.text,
+                doc.table_offset,
+                shown,
+                c.searched,
+                c.book,
+                self.services.rules,
+                c.level,
             )
         return shown
 
